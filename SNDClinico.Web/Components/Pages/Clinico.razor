@@ -1,5 +1,6 @@
 @page "/clinico"
 @inject Microsoft.JSInterop.IJSRuntime JS
+@inject NavigationManager Navigation
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.AspNetCore.Components.Forms
@@ -18,7 +19,7 @@
             @foreach (var item in MenuItems)
             {
                 <button class="nav-item @(ActiveSection == item.Key ? "active" : "")" @onclick="() => SelectSection(item.Key)">
-                    <span class="nav-icon">@((MarkupString)item.Icon)</span><span>@item.Label</span>
+                    <span class="nav-icon"><img src="@item.Icon" alt="" /></span><span>@item.Label</span>
                     @if (item.Key == "triagem")
                     {
                         <span class="nav-count">8</span>
@@ -26,7 +27,16 @@
                 </button>
             }
         </nav>
-        <div class="sidebar-profile"><div class="avatar">NC</div><div><b>Nutrição Clínica</b><small>Equipe assistencial</small></div><span class="dots">•••</span></div>
+        <div class="sidebar-footer">
+            <button type="button" class="sidebar-home-button" @onclick="ReturnToHome" title="Retornar à página inicial">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M3.5 10.5 12 3.8l8.5 6.7"></path>
+                    <path d="M5.5 9.5v10h13v-10M9.5 19.5v-6h5v6"></path>
+                </svg>
+                <span>Retornar à página inicial</span>
+                <span class="sidebar-home-arrow" aria-hidden="true">→</span>
+            </button>
+        </div>
     </aside>
 
     <main class="main-area">
@@ -285,18 +295,18 @@
                                                         <div class="triage-actions-menu">
                                                             <button type="button" class="action-edit" @onclick="() => EditTriage(patient)">
                                                                 <span class="action-menu-icon action-menu-icon-edit" aria-hidden="true">
-                                                                    <svg viewBox="0 0 24 24"><path d="M4 16.5V20h3.5L18 9.5 14.5 6 4 16.5Z" /><path d="m12.8 7.7 3.5 3.5M14.5 6l1.2-1.2a1.8 1.8 0 0 1 2.5 0l1 1a1.8 1.8 0 0 1 0 2.5L18 9.5" /></svg>
+                                                                    <img src="images/clinico/triagem/icone-editar-triagem-3d.png" alt="" />
                                                                 </span><span class="action-menu-copy"><strong>Editar triagem</strong><small>Atualizar avaliação nutricional</small></span>
                                                             </button>
                                                             <button type="button" class="action-return" @onclick="() => RegisterReturn(patient)">
                                                                 <span class="action-menu-icon action-menu-icon-return" aria-hidden="true">
-                                                                    <svg viewBox="0 0 24 24"><path d="M4.5 10a7.5 7.5 0 1 1-.1 4" /><path d="M4.5 5.5V10h4.5" /></svg>
+                                                                    <img src="images/clinico/triagem/icone-registrar-retorno-3d.png" alt="" />
                                                                 </span><span class="action-menu-copy"><strong>Registrar retorno</strong><small>Adicionar uma reavaliação</small></span>
                                                             </button>
                                                             <div class="action-menu-divider"></div>
                                                             <button type="button" class="discharge" @onclick="() => DischargeTriage(patient)">
                                                                 <span class="action-menu-icon action-menu-icon-discharge" aria-hidden="true">
-                                                                    <svg viewBox="0 0 24 24"><path d="M8 16 17.5 6.5M9 6.5h8.5V15" /><path d="M5 5v14h14" /></svg>
+                                                                    <img src="images/clinico/triagem/icone-registrar-alta-3d.png" alt="" />
                                                                 </span><span class="action-menu-copy"><strong>Registrar alta</strong><small>Encerrar acompanhamento</small></span>
                                                             </button>
                                                         </div>
@@ -997,7 +1007,8 @@
                                                     <option value="2.7">Braço — 2,7%</option>
                                                     <option value="5">Membro superior completo — 5,0%</option>
                                                     <option value="1.5">Pé — 1,5%</option>
-                                                    <option value="4.4">Perna abaixo do joelho — 4,4%</option>                                                    <option value="5.9">Perna abaixo do joelho + pé — 5,9%</option>
+                                                    <option value="4.4">Perna abaixo do joelho — 4,4%</option>
+                                                    <option value="5.9">Perna abaixo do joelho + pé — 5,9%</option>
                                                     <option value="10.1">Coxa + joelho — 10,1%</option>
                                                     <option value="16">Membro inferior completo — 16,0%</option>
                                                 </select>
@@ -1996,7 +2007,8 @@
                     if (arm is null || abdomen is null || calf is null) return null;
                     return 0.5759m * arm.Value + 0.5263m * abdomen.Value + 1.2452m * calf.Value - 4.8689m * sex - 32.9241m;
                 case "peso-idoso":
-                    if (arm is null || calf is null || knee is null || subscap is null) return null;                    return sex == 1m
+                    if (arm is null || calf is null || knee is null || subscap is null) return null;
+                    return sex == 1m
                         ? 0.98m * calf.Value + 1.16m * knee.Value + 1.73m * arm.Value + 0.37m * subscap.Value - 81.69m
                         : 1.27m * calf.Value + 0.87m * knee.Value + 0.98m * arm.Value + 0.40m * subscap.Value - 62.35m;
                 case "altura-adulto":
@@ -2995,7 +3007,8 @@
     private void ConfirmDischarge()
     {
         if (SelectedTriageAction is null) return;
-        SelectedTriageAction.Status = "alta";        ShowDischargeModal = false;
+        SelectedTriageAction.Status = "alta";
+        ShowDischargeModal = false;
         ToastMessage = $"Alta demonstrativa registrada para {SelectedTriageAction.Name}. O histórico foi preservado.";
     }
 
@@ -3044,18 +3057,19 @@
     private sealed record MenuItem(string Key, string Label, string Icon, string Description);
     private readonly List<MenuItem> MenuItems = new()
     {
-        new("indicadores", "Indicadores", "<svg viewBox='0 0 24 24'><path d='M4 20V4M4 20h17M8 16v-5M13 16V7M18 16V3'/></svg>", "Visualize indicadores e relatórios da assistência nutricional."),
-        new("triagem", "Triagem nutricional", "<svg viewBox='0 0 24 24'><circle cx='10.5' cy='10.5' r='6.5'/><path d='m16 16 5 5M10.5 7v7M7 10.5h7'/></svg>", "Acompanhe as triagens, classificações e reavaliações nutricionais."),
-        new("mapa-adulto", "Mapa de dietas adulto", "<svg viewBox='0 0 24 24'><path d='M4 5h16v15H4zM8 9h8M8 13h8M8 17h4'/></svg>", "Consulte a distribuição de dietas dos pacientes adultos."),
-        new("mapa-pediatrico", "Mapa de dietas pediátrico", "<svg viewBox='0 0 24 24'><path d='M4 5h16v15H4zM8 9h8M8 13h8M8 17h4'/></svg>", "Consulte a distribuição de dietas dos pacientes pediátricos."),
-        new("aceitacao", "Aceitação alimentar", "<svg viewBox='0 0 24 24'><path d='M4 4v7a4 4 0 0 0 8 0V4M8 4v16M17 4v16M17 4c3 2 3 6 0 8'/></svg>", "Registre e acompanhe a aceitação das refeições."),
-        new("npo", "NPO", "<svg viewBox='0 0 24 24'><circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 2'/></svg>", "Monitore pacientes em jejum e o tempo de permanência em NPO."),
-        new("jejum", "Abreviação de jejum", "<svg viewBox='0 0 24 24'><path d='M4 7h16M6 4v6M18 4v6M5 12h14v8H5z'/></svg>", "Acompanhe a abreviação do jejum no pré-operatório."),
-        new("calculadora", "Calculadora", "<svg viewBox='0 0 24 24'><rect x='4' y='2.5' width='16' height='19' rx='2'/><path d='M8 6h8M8 11h2m4 0h2M8 15h2m4 0h2M8 19h2m4 0h2'/></svg>", "Cálculos antropométricos e estimativas nutricionais."),
-        new("configuracoes", "Configurações", "<svg viewBox='0 0 24 24'><circle cx='12' cy='12' r='3'/><path d='m19 13 2 1-2 4-2-1-2 1v2h-5v-2l-2-1-2 1-2-4 2-1v-2l-2-1 2-4 2 1 2-1V4h5v2l2 1 2-1 2 4-2 1z'/></svg>", "Área de configuração dos parâmetros do sistema.")
+        new("indicadores", "Indicadores", "images/clinico/menu/icone-menu-indicadores.png", "Visualize indicadores e relatórios da assistência nutricional."),
+        new("triagem", "Triagem nutricional", "images/clinico/menu/icone-menu-triagem-nutricional.png", "Acompanhe as triagens, classificações e reavaliações nutricionais."),
+        new("mapa-adulto", "Mapa de dietas adulto", "images/clinico/menu/icone-menu-mapa-dietas-adulto.png", "Consulte a distribuição de dietas dos pacientes adultos."),
+        new("mapa-pediatrico", "Mapa de dietas pediátrico", "images/clinico/menu/icone-menu-mapa-dietas-pediatrico.png", "Consulte a distribuição de dietas dos pacientes pediátricos."),
+        new("aceitacao", "Aceitação alimentar", "images/clinico/menu/icone-menu-aceitacao-alimentar.png", "Registre e acompanhe a aceitação das refeições."),
+        new("npo", "NPO", "images/clinico/menu/icone-menu-npo.png", "Monitore pacientes em jejum e o tempo de permanência em NPO."),
+        new("jejum", "Abreviação de jejum", "images/clinico/menu/icone-menu-abreviacao-jejum.png", "Acompanhe a abreviação do jejum no pré-operatório."),
+        new("calculadora", "Calculadora", "images/clinico/menu/icone-menu-calculadora.png", "Cálculos antropométricos e estimativas nutricionais."),
+        new("configuracoes", "Configurações", "images/clinico/menu/icone-menu-configuracoes.png", "Área de configuração dos parâmetros do sistema.")
     }; private string CurrentTitle => MenuItems.FirstOrDefault(x => x.Key == ActiveSection)?.Label ?? "SND Clínico";
     private string CurrentDescription => MenuItems.FirstOrDefault(x => x.Key == ActiveSection)?.Description ?? "";
     private void SelectSection(string key) { ActiveSection = key; ShowCalculatorModal = false; ToastMessage = ""; }
+    private void ReturnToHome() => Navigation.NavigateTo("/");
     private void SelectIndicator(string key) { SelectedIndicator = key; }
     private void CloseIndicatorModal() { SelectedIndicator = null; }
     private void HandleIndicatorKey(KeyboardEventArgs e, string key)
@@ -3699,20 +3713,21 @@
         }
 
     .nav-icon {
-        width: 18px;
-        height: 18px;
+        width: 30px;
+        height: 30px;
         display: grid;
-        place-items: center
+        place-items: center;
+        flex: 0 0 30px;
+        overflow: visible;
     }
 
-        .nav-icon svg {
-            width: 17px;
-            height: 17px;
-            fill: none;
-            stroke: currentColor;
-            stroke-width: 1.7;
-            stroke-linecap: round;
-            stroke-linejoin: round
+        .nav-icon img {
+            display: block;
+            width: 30px;
+            height: 30px;
+            object-fit: contain;
+            background: transparent;
+            filter: drop-shadow(0 2px 3px rgba(23, 59, 104, .12));
         }
 
     .nav-count {
@@ -3994,7 +4009,8 @@
     }
 
     .activity > div {
-        display: flex;        flex-direction: column;
+        display: flex;
+        flex-direction: column;
         gap: 4px
     }
 
@@ -4993,7 +5009,8 @@
         width: min(100%,540px);
         height: 43px;
         padding: 0 15px;
-        border: 1px solid #d5e2ef;        border-radius: 10px;
+        border: 1px solid #d5e2ef;
+        border-radius: 10px;
         background: #fff;
         color: #6e89a5;
         box-shadow: 0 2px 7px #173b6808;
@@ -5572,6 +5589,30 @@
             filter: drop-shadow(0 1px 1px rgba(22, 75, 116, .18));
         }
 
+        .action-menu-icon img {
+            display: block;
+            width: 36px;
+            height: 36px;
+            flex: 0 0 36px;
+            object-fit: contain;
+            border-radius: 12px;
+            filter: drop-shadow(0 2px 3px rgba(35, 76, 112, .10));
+        }
+
+        /* Os PNGs já incluem o acabamento 3D e o fundo colorido do botão. */
+        .action-menu-icon:has(img) {
+            padding: 0;
+            border: 0;
+            background: transparent;
+            box-shadow: none;
+            overflow: hidden;
+        }
+
+            .action-menu-icon:has(img) img {
+                width: 36px;
+                height: 36px;
+            }
+
     .action-menu-icon-edit {
         background: linear-gradient(145deg, #f5fbff 0%, #d9efff 48%, #c4e4fa 100%);
         color: #2479bb;
@@ -5992,7 +6033,8 @@
 
     .triage-action-patient {
         padding: 11px 13px;
-        border: 1px solid #e1ebf4;        border-radius: 9px;
+        border: 1px solid #e1ebf4;
+        border-radius: 9px;
         background: #f8fbfe;
         color: #284b68;
         font-size: 12px;
@@ -6991,7 +7033,8 @@
         }
 
         .adult-modal {
-            max-height: 98vh;            border-radius: 12px;
+            max-height: 98vh;
+            border-radius: 12px;
         }
 
         .adult-modal-footer {
@@ -7990,7 +8033,8 @@
             cursor: pointer;
         }
 
-    .fasting-cancel {        border: 1px solid #d3e2ef;
+    .fasting-cancel {
+        border: 1px solid #d3e2ef;
         background: #f7fafd;
         color: #47647f;
     }
@@ -8989,6 +9033,7 @@
             grid-column: 1 / -1;
             text-align: right;
         }
+
         .triage-tabs {
             grid-template-columns: repeat(3, minmax(0, 1fr));
         }
@@ -9662,7 +9707,7 @@
         }
 
     /* Dieta em uma linha própria; suplementos abaixo ocupam toda a largura.
-                                                                   Isso elimina a coluna vazia que aparecia ao lado da dieta. */
+                                                                           Isso elimina a coluna vazia que aparecia ao lado da dieta. */
     .adult-form-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 11px;
@@ -9988,7 +10033,8 @@
 
     @@media(max-width:800px) {
         .calculator-cards {
-            grid-template-columns: repeat(2,minmax(0,1fr));            gap: 12px;
+            grid-template-columns: repeat(2,minmax(0,1fr));
+            gap: 12px;
         }
 
         .calculator-clinical-card {
@@ -10905,4 +10951,73 @@
         .triage-actions-menu button.discharge .action-menu-icon-discharge svg {
             stroke: currentColor;
         }
+
+
+    /* Rodapé do menu lateral: retorno à página inicial */
+    .sidebar-footer {
+        margin-top: auto;
+        padding: 16px 3px 0;
+        border-top: 1px solid var(--line);
+    }
+
+    .sidebar-home-button {
+        width: 100%;
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 0 12px;
+        border: 1px solid #e5edf6;
+        border-radius: 10px;
+        background: #f7faff;
+        color: #356b9f;
+        font: 600 12px Inter, Segoe UI, sans-serif;
+        text-align: left;
+        cursor: pointer;
+        transition: background .18s ease, border-color .18s ease, transform .18s ease;
+    }
+
+        .sidebar-home-button:hover {
+            background: #edf5ff;
+            border-color: #cbdff3;
+            transform: translateY(-1px);
+        }
+
+        .sidebar-home-button:focus-visible {
+            outline: 3px solid rgba(53, 107, 159, .22);
+            outline-offset: 2px;
+        }
+
+        .sidebar-home-button svg {
+            width: 19px;
+            height: 19px;
+            flex: 0 0 19px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+    .sidebar-home-arrow {
+        margin-left: auto;
+        font-size: 17px;
+        line-height: 1;
+        color: #7895b2;
+    }
+
+    @@media(max-width:720px) {
+        .sidebar-footer {
+            margin-top: 12px;
+            padding-top: 12px;
+        }
+
+        .sidebar-home-button {
+            justify-content: center;
+        }
+
+        .sidebar-home-arrow {
+            margin-left: 4px;
+        }
+    }
 </style>
