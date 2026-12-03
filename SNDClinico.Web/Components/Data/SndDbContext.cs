@@ -42,6 +42,11 @@ public class SndDbContext
     public DbSet<ContagemInventario> ContagensInventario => Set<ContagemInventario>();
     public DbSet<AjusteInventario> AjustesInventario => Set<AjusteInventario>();
 
+    // Núcleo clínico
+    public DbSet<PacienteClinico> PacientesClinicos => Set<PacienteClinico>();
+    public DbSet<TriagemNutricional> TriagensNutricionais => Set<TriagemNutricional>();
+    public DbSet<ImportacaoSalux> ImportacoesSalux => Set<ImportacaoSalux>();
+
     // Gestão
     public DbSet<ConfiguracaoProducao> ConfiguracoesProducao => Set<ConfiguracaoProducao>();
     public DbSet<HistoricoAuditoria> HistoricoAuditoria => Set<HistoricoAuditoria>();
@@ -312,6 +317,52 @@ public class SndDbContext
             entity.Property(x => x.Acao).HasMaxLength(40).IsRequired();
             entity.Property(x => x.UsuarioNome).HasMaxLength(150);
             entity.HasIndex(x => new { x.Entidade, x.EntidadeId, x.DataHora });
+        });
+
+        // Núcleo clínico: pacientes e internações
+        builder.Entity<PacienteClinico>(entity =>
+        {
+            entity.ToTable("PacientesClinicos");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.CodigoSalux).HasMaxLength(80);
+            entity.Property(x => x.NomeCompleto).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Sexo).HasMaxLength(30);
+            entity.Property(x => x.Leito).HasMaxLength(40);
+            entity.Property(x => x.Unidade).HasMaxLength(100);
+            entity.Property(x => x.EstadoNutricionalAtual).HasMaxLength(80);
+            entity.Property(x => x.UsuarioResponsavelId).HasMaxLength(450);
+            entity.HasIndex(x => x.CodigoSalux);
+            entity.HasIndex(x => new { x.InternacaoAtiva, x.NomeCompleto });
+            entity.HasIndex(x => new { x.DataInternacao, x.Leito });
+        });
+
+        builder.Entity<TriagemNutricional>(entity =>
+        {
+            entity.ToTable("TriagensNutricionais");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.EstadoNutricional).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.MetodoTriagem).HasMaxLength(100);
+            entity.Property(x => x.ResultadoTriagem).HasMaxLength(300);
+            entity.Property(x => x.Pontuacao).HasPrecision(8, 2);
+            entity.Property(x => x.NivelAssistencia).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.ResultadoRetriagem).HasMaxLength(300);
+            entity.Property(x => x.UsuarioResponsavelId).HasMaxLength(450);
+            entity.HasOne(x => x.Paciente).WithMany(x => x.Triagens)
+                .HasForeignKey(x => x.PacienteClinicoId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.TriagemOrigem).WithMany()
+                .HasForeignKey(x => x.TriagemOrigemId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => new { x.PacienteClinicoId, x.DataTriagem });
+            entity.HasIndex(x => new { x.DataPrevistaRetriagem, x.DataRetriagemRealizada });
+        });
+
+        builder.Entity<ImportacaoSalux>(entity =>
+        {
+            entity.ToTable("ImportacoesSalux");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.NomeArquivo).HasMaxLength(260).IsRequired();
+            entity.Property(x => x.Status).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.UsuarioResponsavelId).HasMaxLength(450);
+            entity.HasIndex(x => x.ImportadaEm);
         });
     }
 }
