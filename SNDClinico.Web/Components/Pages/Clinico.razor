@@ -1083,7 +1083,7 @@
                         <label class="adult-identification-name">Nome completo<input value="@AdultFormName" readonly placeholder="Nome completo do paciente" /></label>
                         <label>Data de nascimento<input value="@(AdultFormBirthDate?.ToString("dd/MM/yyyy") ?? "—")" readonly /></label>
                         <label>Idade<input value="@(string.IsNullOrWhiteSpace(AdultFormAge) ? "—" : AdultFormAge)" readonly /></label>
-                        <label>Estado nutricional<input value="@AdultFormNutritionalState" readonly /></label>
+                        <label>Estado nutricional<select @bind="AdultFormNutritionalState"><option>Não avaliado</option><option>Desnutrição</option><option>Eutrofia</option><option>Sobrepeso</option><option>Obesidade</option><option>Risco nutricional</option></select></label>
                         <label>Leito<input value="@(string.IsNullOrWhiteSpace(AdultFormBed) ? "—" : AdultFormBed)" readonly /></label>
                     </div>
                 </section>
@@ -1168,9 +1168,11 @@
                             Estado nutricional
                             <select @bind="PediatricFormNutritionalState">
                                 <option>Não avaliado</option>
-                                <option>Eutrofia</option>
-                                <option>Risco nutricional</option>
                                 <option>Desnutrição</option>
+                                <option>Eutrofia</option>
+                                <option>Sobrepeso</option>
+                                <option>Obesidade</option>
+                                <option>Risco nutricional</option>
                                 <option>Excesso de peso</option>
                             </select>
                         </label>
@@ -1368,7 +1370,7 @@
                     <h3>Avaliação nutricional</h3>
                     <div class="triage-form-grid">
                         <label>Data da triagem<input type="date" @bind="FormTriageDate" /></label>
-                        <label>Estado nutricional<select @bind="FormNutritionalState"><option>Não avaliado</option><option>Sem risco</option><option>Risco nutricional</option></select></label>
+                        <label>Estado nutricional<select @bind="FormNutritionalState"><option>Não avaliado</option><option>Desnutrição</option><option>Eutrofia</option><option>Sobrepeso</option><option>Obesidade</option><option>Sem risco</option><option>Risco nutricional</option></select></label>
                         <label>Triagem — pontuação ou resultado<input @bind="FormResult" placeholder="Ex.: 3 pontos / Com risco" /></label>
                         <label>Nível de assistência<select @bind="FormAssistance"><option>Não definido</option><option>Primário</option><option>Secundário</option><option>Terciário</option></select></label>
                         <label>Data da retriagem<input type="date" @bind="FormRetriageDate" /></label>
@@ -1910,7 +1912,7 @@
     private List<ClinicalSettingGroup> ClinicalSettingGroups { get; set; } = new()
     {
         new() { Title = "Métodos de triagem", Description = "Instrumentos utilizados para identificar risco nutricional.", Items = new() { new() { Name = "NRS-2002" }, new() { Name = "MAN-SF" }, new() { Name = "STRONGkids" }, new() { Name = "ASG" } } },
-        new() { Title = "Estado nutricional", Description = "Classificações disponíveis nos registros clínicos.", Items = new() { new() { Name = "Não avaliado" }, new() { Name = "Sem risco" }, new() { Name = "Risco nutricional" }, new() { Name = "Desnutrição" }, new() { Name = "Eutrofia" }, new() { Name = "Excesso de peso" } } },
+        new() { Title = "Estado nutricional", Description = "Classificações disponíveis nos registros clínicos.", Items = new() { new() { Name = "Não avaliado" }, new() { Name = "Sem risco" }, new() { Name = "Risco nutricional" }, new() { Name = "Desnutrição" }, new() { Name = "Eutrofia" }, new() { Name = "Sobrepeso" }, new() { Name = "Obesidade" }, new() { Name = "Excesso de peso" } } },
         new() { Title = "Nível de assistência", Description = "Níveis utilizados para organizar o acompanhamento nutricional.", Items = new() { new() { Name = "Primário" }, new() { Name = "Secundário" }, new() { Name = "Terciário" } } },
         new() { Title = "Métodos de diagnóstico", Description = "Métodos de avaliação e diagnóstico nutricional.", Items = new() { new() { Name = "GLIM" }, new() { Name = "ASG" }, new() { Name = "Outro" } } },
         new() { Title = "Dietas — Adulto", Description = "Opções de dieta utilizadas no mapa adulto.", Items = new() { new() { Name = "Oral" }, new() { Name = "Enteral" }, new() { Name = "Oral + enteral" }, new() { Name = "Jejum" } } },
