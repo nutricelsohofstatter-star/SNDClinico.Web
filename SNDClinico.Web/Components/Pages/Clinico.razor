@@ -20,10 +20,7 @@
             {
                 <button class="nav-item @(ActiveSection == item.Key ? "active" : "")" @onclick="() => SelectSection(item.Key)">
                     <span class="nav-icon"><img src="@item.Icon" alt="" /></span><span>@item.Label</span>
-                    @if (item.Key == "triagem")
-                    {
-                        <span class="nav-count">8</span>
-                    }
+
                 </button>
             }
         </nav>
