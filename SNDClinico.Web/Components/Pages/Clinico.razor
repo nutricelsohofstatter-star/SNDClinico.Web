@@ -388,7 +388,7 @@
                                             <td><b>@patient.Bed</b></td>
                                             <td class="adult-patient-name">@patient.Name</td>
                                             <td>@patient.Age</td>
-                                            <td><span class="adult-state @(patient.NutritionalState == "Desnutrição" ? "adult-risk" : "adult-normal")">@patient.NutritionalState</span></td>
+                                            <td><span class="adult-state @GetNutritionalStateCssClass(patient.NutritionalState)">@patient.NutritionalState</span></td>
                                             <td>@patient.Diet</td>
                                             <td>@patient.SupplementSummary</td>
                                             <td>@(patient.MechanicalVentilation ? "Sim" : "Não")</td>
@@ -472,7 +472,7 @@
                                             <td><b>@patient.Bed</b></td>
                                             <td class="adult-patient-name">@patient.Name</td>
                                             <td>@patient.Age</td>
-                                            <td><span class="adult-state @(patient.NutritionalState == "Desnutrição" ? "adult-risk" : "adult-normal")">@patient.NutritionalState</span></td>
+                                            <td><span class="adult-state @GetNutritionalStateCssClass(patient.NutritionalState)">@patient.NutritionalState</span></td>
                                             <td>@patient.Diet</td>
                                             <td>@(patient.MechanicalVentilation ? "Sim" : "Não")</td>
                                             <td>@(patient.Diarrhea ? "Sim" : "Não")</td>
@@ -2713,6 +2713,19 @@
         public DateTime AdmissionDate { get; set; }
         public string Unit { get; set; } = string.Empty;
         public bool IsDuplicate { get; set; }
+    }
+
+    private static string GetNutritionalStateCssClass(string? state)
+    {
+        var normalized = NormalizeSaluxHeader(state ?? string.Empty);
+        return normalized switch
+        {
+            "desnutricao" => "adult-state-undernourished",
+            "eutrofia" => "adult-state-eutrophy",
+            "sobrepeso" => "adult-state-overweight",
+            "obesidade" => "adult-state-obesity",
+            _ => "adult-risk"
+        };
     }
 
     private bool ShowSaluxImportModal { get; set; }
@@ -7072,14 +7085,22 @@
         font-weight: 750;
     }
 
-    .adult-risk {
-        background: #fff1e8;
-        color: #b85d2b;
+    .adult-risk,
+    .adult-state-undernourished,
+    .adult-state-obesity {
+        background: #fee2e2;
+        color: #b42318;
     }
 
-    .adult-normal {
-        background: #eaf7f0;
-        color: #287b5c;
+    .adult-normal,
+    .adult-state-eutrophy {
+        background: #dcfce7;
+        color: #15803d;
+    }
+
+    .adult-state-overweight {
+        background: #fef3c7;
+        color: #a16207;
     }
 
     .adult-row-action {
