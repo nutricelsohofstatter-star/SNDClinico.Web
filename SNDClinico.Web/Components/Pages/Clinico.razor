@@ -2750,7 +2750,12 @@
 
         try
         {
-            await using var input = file.OpenReadStream(10 * 1024 * 1024);
+            // O stream do InputFile do Blazor não oferece suporte a Seek em todos os hosts.
+            // O ExcelDataReader precisa de um stream reposicionável para detectar/ler XLS e XLSX.
+            await using var uploadedStream = file.OpenReadStream(10 * 1024 * 1024);
+            using var input = new MemoryStream();
+            await uploadedStream.CopyToAsync(input);
+            input.Position = 0;
 
             // ExcelDataReader lê diretamente os formatos XLS (BIFF antigo) e XLSX.
             // Assim, o arquivo original exportado pelo Salux não precisa ser convertido.
