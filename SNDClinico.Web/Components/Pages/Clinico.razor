@@ -20,10 +20,7 @@
             {
                 <button class="nav-item @(ActiveSection == item.Key ? "active" : "")" @onclick="() => SelectSection(item.Key)">
                     <span class="nav-icon"><img src="@item.Icon" alt="" /></span><span>@item.Label</span>
-                    @if (item.Key == "triagem")
-                    {
-                        <span class="nav-count">8</span>
-                    }
+
                 </button>
             }
         </nav>
@@ -1296,7 +1293,7 @@
             <div class="salux-import-body">
                 <div class="salux-import-instructions">
                     <strong>Formato esperado da planilha</strong>
-                    <span>Uma coluna com o nome completo do paciente e outra com a data de nascimento. A data pode estar no formato dd/MM/aaaa ou como data do Excel.</span>
+                    <span>A planilha deve conter as colunas dt_baixa (internação), nm_paciente (nome), dt_nascimento (nascimento) e nr_fia (identificação única). As datas podem estar no formato dd/MM/aaaa ou como data do Excel.</span>
                 </div>
                 <label class="salux-upload-area">
                     <InputFile OnChange="ReadSaluxFile" accept=".xlsx" />
@@ -1308,9 +1305,6 @@
                 {
                     <div class="salux-import-error">@SaluxImportError</div>
                 }
-                <div class="salux-import-dates single-date">
-                    <label>Data da internação<input type="date" @bind="SaluxAdmissionDate" /></label>
-                </div>
                 @if (SaluxPreview.Count > 0)
                 {
                     <div class="salux-preview-heading">
@@ -1319,11 +1313,12 @@
                     </div>
                     <div class="salux-preview-table-wrap">
                         <table class="salux-preview-table">
-                            <thead><tr><th>Paciente</th><th>Data de nascimento</th><th>Situação</th></tr></thead>
+                            <thead><tr><th>Nº FIA</th><th>Paciente</th><th>Data de nascimento</th><th>Situação</th></tr></thead>
                             <tbody>
                                 @foreach (var patient in SaluxPreview)
                                 {
                                     <tr>
+                                        <td>@patient.Fia</td>
                                         <td>@patient.Name</td>
                                         <td>@(patient.BirthDate?.ToString("dd/MM/yyyy") ?? "Não identificada")</td>
                                         <td><span class="salux-row-status @(patient.IsDuplicate ? "duplicate" : "new")">@(patient.IsDuplicate ? "Já consta nesta internação" : "Pronto para importar")</span></td>
@@ -1332,7 +1327,7 @@
                             </tbody>
                         </table>
                     </div>
-                    <p class="salux-import-footnote">A verificação considera nome, nascimento e data da internação. Como a planilha não contém um identificador único, confira os possíveis homônimos antes de confirmar.</p>
+                    <p class="salux-import-footnote">O número FIA é usado como identificador principal para evitar duplicidades. Confira os dados na prévia antes de confirmar.</p>
                 }
             </div>
             <footer class="triage-modal-footer">
@@ -2689,8 +2684,10 @@
     // Importação demonstrativa do Salux: os registros são mantidos em memória nesta prévia.
     private sealed class SaluxPatientPreview
     {
+        public string Fia { get; set; } = "";
         public string Name { get; set; } = "";
         public DateTime? BirthDate { get; set; }
+        public DateTime AdmissionDate { get; set; }
         public bool IsDuplicate { get; set; }
     }
 
@@ -2772,31 +2769,42 @@
             var headerCells = rows[0].Elements(main + "c").ToList();
             var headers = headerCells.ToDictionary(c => GetExcelColumnIndex((string?)c.Attribute("r") ?? ""),
                 c => NormalizeSaluxHeader(CellText(c)));
-            var nameColumn = headers.FirstOrDefault(x => x.Value.Contains("nome")).Key;
-            var birthColumn = headers.FirstOrDefault(x => x.Value.Contains("nascimento") || x.Value.Contains("data de nasc") || x.Value.Contains("dt nasc")).Key;
-            if (!headers.Values.Any(x => x.Contains("nome")) || !headers.Values.Any(x => x.Contains("nascimento") || x.Contains("data de nasc") || x.Contains("dt nasc")))
+            var admissionColumn = headers.FirstOrDefault(x => x.Value == "dt_baixa" || x.Value == "dt baixa").Key;
+            var nameColumn = headers.FirstOrDefault(x => x.Value == "nm_paciente" || x.Value == "nm paciente").Key;
+            var birthColumn = headers.FirstOrDefault(x => x.Value == "dt_nascimento" || x.Value == "dt nascimento").Key;
+            var fiaColumn = headers.FirstOrDefault(x => x.Value == "nr_fia" || x.Value == "nr fia").Key;
+            var unitHeader = headers.FirstOrDefault(x => x.Value == "sc_unidade" || x.Value == "sc unidade");
+            if (!headers.Values.Contains("dt_baixa") || !headers.Values.Contains("nm_paciente") || !headers.Values.Contains("dt_nascimento") || !headers.Values.Contains("nr_fia") || string.IsNullOrEmpty(unitHeader.Value))
             {
-                SaluxImportError = "Não encontrei as colunas de nome completo e data de nascimento. Confira os títulos da primeira linha.";
+                SaluxImportError = "A planilha precisa conter as cinco colunas: dt_baixa, nm_paciente, dt_nascimento, nr_fia e sc_unidade.";
                 return;
             }
+            var unitColumn = unitHeader.Key;
 
             foreach (var row in rows.Skip(1))
             {
                 var cells = row.Elements(main + "c").ToDictionary(c => GetExcelColumnIndex((string?)c.Attribute("r") ?? ""), c => c);
-                var name = cells.TryGetValue(nameColumn, out var nameCell) ? CellText(nameCell).Trim() : "";
+                var unit = cells.TryGetValue(unitColumn, out var unitCell) ? NormalizeSaluxHeader(CellText(unitCell)) : "";
+                if (unit is "hosp dia" or "hospital dia" or "maternidade") continue;
+
+                var name = cells.TryGetValue(nameColumn, out var nameCell) ? FormatSaluxPatientName(CellText(nameCell)) : "";
                 var birthText = cells.TryGetValue(birthColumn, out var birthCell) ? CellText(birthCell).Trim() : "";
-                if (string.IsNullOrWhiteSpace(name)) continue;
+                var admissionText = cells.TryGetValue(admissionColumn, out var admissionCell) ? CellText(admissionCell).Trim() : "";
+                var fia = cells.TryGetValue(fiaColumn, out var fiaCell) ? CellText(fiaCell).Trim() : "";
+                if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(fia)) continue;
 
                 DateTime? birth = ParseSaluxBirthDate(birthText);
-                var duplicate = TriageRows.Any(existing =>
-                    NormalizeSaluxHeader(existing.Name) == NormalizeSaluxHeader(name) &&
-                    existing.BirthDate.HasValue && birth.HasValue &&
-                    existing.BirthDate.Value.Date == birth.Value.Date &&
-                    ParseDate(existing.AdmissionDate)?.Date == SaluxAdmissionDate?.Date);
+                var admission = ParseSaluxBirthDate(admissionText);
+                if (!admission.HasValue)
+                {
+                    SaluxImportError = $"Não foi possível interpretar dt_baixa na linha {rows.IndexOf(row) + 1}.";
+                    return;
+                }
+                var duplicate = SaluxPreview.Any(existing => existing.Fia == fia) ||
+                    TriageRows.Any(existing => existing.Fia == fia);
 
-                SaluxPreview.Add(new SaluxPatientPreview { Name = name, BirthDate = birth, IsDuplicate = duplicate });
+                SaluxPreview.Add(new SaluxPatientPreview { Fia = fia, Name = name, BirthDate = birth, AdmissionDate = admission.Value, IsDuplicate = duplicate });
             }
-
             SaluxFileName = file.Name;
             if (SaluxPreview.Count == 0)
                 SaluxImportError = "Nenhum paciente válido foi encontrado na planilha.";
@@ -2821,6 +2829,12 @@
         return new string(normalized.Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray());
     }
 
+    private static string FormatSaluxPatientName(string value)
+    {
+        var cleaned = string.Join(" ", value.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return CultureInfo.GetCultureInfo("pt-BR").TextInfo.ToTitleCase(cleaned.ToLower(CultureInfo.GetCultureInfo("pt-BR")));
+    }
+
     private static DateTime? ParseSaluxBirthDate(string value)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
@@ -2835,12 +2849,6 @@
 
     private void ConfirmSaluxImport()
     {
-        if (!SaluxAdmissionDate.HasValue)
-        {
-            SaluxImportError = "Informe a data da internação.";
-            return;
-        }
-
         var imported = 0;
         foreach (var patient in SaluxPreview.Where(x => !x.IsDuplicate))
         {
@@ -2848,9 +2856,10 @@
             {
                 Id = TriageRows.Count == 0 ? 1 : TriageRows.Max(x => x.Id) + 1,
                 Name = patient.Name,
+                Fia = patient.Fia,
                 BirthDate = patient.BirthDate,
                 Age = patient.BirthDate.HasValue ? $"{(int)((DateTime.Today - patient.BirthDate.Value).TotalDays / 365.2425)} anos" : "—",
-                AdmissionDate = FormatDate(SaluxAdmissionDate),
+                AdmissionDate = FormatDate(patient.AdmissionDate),
                 TriageDate = FormatDate(DateTime.Today),
                 Bed = "—",
                 NutritionalState = "Não avaliado",
@@ -2874,6 +2883,7 @@
     private sealed class TriageRow
     {
         public int Id { get; set; }
+        public string Fia { get; set; } = "";
         public DateTime? BirthDate { get; set; }
         public string AdmissionDate { get; set; } = "";
         public string TriageDate { get; set; } = "";
