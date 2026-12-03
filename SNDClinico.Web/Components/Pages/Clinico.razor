@@ -1,6 +1,9 @@
 @page "/clinico"
 @inject Microsoft.JSInterop.IJSRuntime JS
 @inject NavigationManager Navigation
+@inject SNDClinico.Web.Data.SndDbContext Db
+@using Microsoft.EntityFrameworkCore
+@using SNDClinico.Web.Data
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.AspNetCore.Components.Forms
@@ -1293,7 +1296,7 @@
             <div class="salux-import-body">
                 <div class="salux-import-instructions">
                     <strong>Formato esperado da planilha</strong>
-                    <span>A planilha deve conter as colunas dt_baixa (internação), nm_paciente (nome), dt_nascimento (nascimento) e nr_fia (identificação única). As datas podem estar no formato dd/MM/aaaa ou como data do Excel.</span>
+                    <span>A planilha deve conter dt_baixa, nm_paciente, dt_nascimento, nr_fia e sc_unidade. Hospital Dia, Hosp Dia e Maternidade são excluídos automaticamente. O FIA é preservado como texto.</span>
                 </div>
                 <label class="salux-upload-area">
                     <InputFile OnChange="ReadSaluxFile" accept=".xlsx" />
@@ -1327,12 +1330,12 @@
                             </tbody>
                         </table>
                     </div>
-                    <p class="salux-import-footnote">O número FIA é usado como identificador principal para evitar duplicidades. Confira os dados na prévia antes de confirmar.</p>
+                    <p class="salux-import-footnote">A identificação é feita pelo FIA; cada internação é identificada pela combinação FIA + dt_baixa. Reimportações atualizam o cadastro sem apagar o histórico clínico.</p>
                 }
             </div>
             <footer class="triage-modal-footer">
                 <button type="button" class="triage-cancel" @onclick="CloseSaluxImport">Cancelar</button>
-                <button type="button" class="triage-save" disabled="@(SaluxPreview.Count == 0 || !SaluxAdmissionDate.HasValue)" @onclick="ConfirmSaluxImport">Confirmar importação</button>
+                <button type="button" class="triage-save" disabled="@(SaluxPreview.Count == 0)" @onclick="ConfirmSaluxImport">Confirmar importação</button>
             </footer>
         </section>
     </div>
@@ -2688,6 +2691,7 @@
         public string Name { get; set; } = "";
         public DateTime? BirthDate { get; set; }
         public DateTime AdmissionDate { get; set; }
+        public string Unit { get; set; } = string.Empty;
         public bool IsDuplicate { get; set; }
     }
 
@@ -2800,10 +2804,24 @@
                     SaluxImportError = $"Não foi possível interpretar dt_baixa na linha {rows.IndexOf(row) + 1}.";
                     return;
                 }
-                var duplicate = SaluxPreview.Any(existing => existing.Fia == fia) ||
-                    TriageRows.Any(existing => existing.Fia == fia);
-
-                SaluxPreview.Add(new SaluxPatientPreview { Fia = fia, Name = name, BirthDate = birth, AdmissionDate = admission.Value, IsDuplicate = duplicate });
+                var duplicate = SaluxPreview.Any(existing => existing.Fia == fia && existing.AdmissionDate.Date == admission.Value.Date);
+                SaluxPreview.Add(new SaluxPatientPreview
+                {
+                    Fia = fia, Name = name, BirthDate = birth,
+                    AdmissionDate = admission.Value, Unit = unit, IsDuplicate = duplicate
+                });
+            }
+            var importedFias = SaluxPreview.Select(x => x.Fia).Distinct().ToList();
+            if (importedFias.Count > 0)
+            {
+                var existingAdmissions = await Db.InternacoesClinicas.AsNoTracking()
+                    .Where(x => importedFias.Contains(x.Paciente.NumeroFia))
+                    .Select(x => new { x.Paciente.NumeroFia, x.DataInternacao }).ToListAsync();
+                var existingKeys = existingAdmissions
+                    .Select(x => $"{x.NumeroFia}|{x.DataInternacao:yyyy-MM-dd}")
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (var patient in SaluxPreview)
+                    patient.IsDuplicate |= existingKeys.Contains($"{patient.Fia}|{DateOnly.FromDateTime(patient.AdmissionDate):yyyy-MM-dd}");
             }
             SaluxFileName = file.Name;
             if (SaluxPreview.Count == 0)
@@ -2847,37 +2865,103 @@
         return null;
     }
 
-    private void ConfirmSaluxImport()
+    private async Task ConfirmSaluxImport()
     {
-        var imported = 0;
-        foreach (var patient in SaluxPreview.Where(x => !x.IsDuplicate))
+        if (SaluxPreview.Count == 0 || string.IsNullOrWhiteSpace(SaluxFileName))
         {
-            var row = new TriageRow
-            {
-                Id = TriageRows.Count == 0 ? 1 : TriageRows.Max(x => x.Id) + 1,
-                Name = patient.Name,
-                Fia = patient.Fia,
-                BirthDate = patient.BirthDate,
-                Age = patient.BirthDate.HasValue ? $"{(int)((DateTime.Today - patient.BirthDate.Value).TotalDays / 365.2425)} anos" : "—",
-                AdmissionDate = FormatDate(patient.AdmissionDate),
-                TriageDate = FormatDate(DateTime.Today),
-                Bed = "—",
-                NutritionalState = "Não avaliado",
-                Result = "Pendente",
-                Assistance = "Não definido",
-                RetriageDate = "—",
-                RetriageResult = "—",
-                Status = "pendente"
-            };
-            TriageRows.Add(row);
-            imported++;
+            SaluxImportError = "Selecione e valide uma planilha antes de confirmar.";
+            return;
         }
 
-        ShowSaluxImportModal = false;
-        TriageFilter = "todos";
-        ToastMessage = imported == 0
-            ? "Nenhum novo paciente foi importado: todos já constavam nesta internação."
-            : $"{imported} paciente(s) importado(s) para a lista de triagem. Complete a avaliação nutricional de cada registro.";
+        var inserted = 0;
+        var updated = 0;
+        await using var transaction = await Db.Database.BeginTransactionAsync();
+        try
+        {
+            foreach (var item in SaluxPreview)
+            {
+                var patient = await Db.PacientesClinicos.FirstOrDefaultAsync(x => x.NumeroFia == item.Fia);
+                if (patient is null)
+                {
+                    patient = new PacienteClinico
+                    {
+                        NumeroFia = item.Fia, NomeCompleto = item.Name,
+                        DataNascimento = item.BirthDate.HasValue ? DateOnly.FromDateTime(item.BirthDate.Value) : null
+                    };
+                    Db.PacientesClinicos.Add(patient);
+                }
+                else
+                {
+                    patient.NomeCompleto = item.Name;
+                    if (item.BirthDate.HasValue) patient.DataNascimento = DateOnly.FromDateTime(item.BirthDate.Value);
+                    patient.AtualizadoEm = DateTime.UtcNow;
+                }
+                await Db.SaveChangesAsync();
+
+                var admissionDate = DateOnly.FromDateTime(item.AdmissionDate);
+                var admission = await Db.InternacoesClinicas.FirstOrDefaultAsync(x =>
+                    x.PacienteClinicoId == patient.Id && x.DataInternacao == admissionDate);
+                if (admission is null)
+                {
+                    admission = new InternacaoClinica
+                    {
+                        PacienteClinicoId = patient.Id, DataInternacao = admissionDate,
+                        Unidade = item.Unit, Ativa = true,
+                        ImportadaEm = DateTime.UtcNow, AtualizadaEm = DateTime.UtcNow
+                    };
+                    Db.InternacoesClinicas.Add(admission);
+                    inserted++;
+                }
+                else
+                {
+                    admission.Unidade = item.Unit;
+                    admission.Ativa = true;
+                    admission.AtualizadaEm = DateTime.UtcNow;
+                    updated++;
+                }
+                await Db.SaveChangesAsync();
+
+                Db.ImportacoesSaluxRegistros.Add(new ImportacaoSaluxRegistro
+                {
+                    InternacaoClinicaId = admission.Id, NomeArquivo = SaluxFileName,
+                    ImportadoEm = DateTime.UtcNow
+                });
+            }
+
+            await Db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            await LoadCentralAdmissionsAsync();
+            ShowSaluxImportModal = false;
+            TriageFilter = "todos";
+            ToastMessage = $"Importação concluída: {inserted} internação(ões) nova(s) e {updated} atualização(ões). Histórico clínico preservado.";
+        }
+        catch (Exception ex)
+        {
+            await transaction.RollbackAsync();
+            SaluxImportError = "Não foi possível gravar a importação. Nenhuma alteração foi confirmada; verifique a conexão e tente novamente.";
+            Console.Error.WriteLine($"Falha na importação Salux: {ex}");
+        }
+    }
+
+    protected override async Task OnInitializedAsync() => await LoadCentralAdmissionsAsync();
+
+    private async Task LoadCentralAdmissionsAsync()
+    {
+        var admissions = await Db.InternacoesClinicas.AsNoTracking()
+            .Include(x => x.Paciente).OrderByDescending(x => x.DataInternacao).ToListAsync();
+        TriageRows = admissions.Select(admission => new TriageRow
+        {
+            Id = admission.Id, Fia = admission.Paciente.NumeroFia,
+            Name = admission.Paciente.NomeCompleto,
+            BirthDate = admission.Paciente.DataNascimento?.ToDateTime(TimeOnly.MinValue),
+            Age = admission.Paciente.DataNascimento.HasValue
+                ? $"{(int)((DateOnly.FromDateTime(DateTime.Today).DayNumber - admission.Paciente.DataNascimento.Value.DayNumber) / 365.2425)} anos"
+                : "—",
+            AdmissionDate = admission.DataInternacao.ToString("dd/MM/yyyy"),
+            TriageDate = "—", Bed = "—", NutritionalState = "Não avaliado",
+            Result = "Pendente", Assistance = "Não definido",
+            RetriageDate = "—", RetriageResult = "—", Status = "pendente"
+        }).ToList();
     }
 
     private sealed class TriageRow
@@ -2903,12 +2987,7 @@
         public string Status { get; set; } = "aberto";
     }
 
-    private List<TriageRow> TriageRows = new()
-    {
-        new() { Id=1, AdmissionDate="26/11/2026", TriageDate="26/11/2026", Bed="204-1", Name="Mariana Oliveira", Age="58 anos", NutritionalState="Risco nutricional", Method="NRS-2002", Result="4 pontos", Assistance="Secundário", DiagnosisMethod="GLIM", Diagnosis="Desnutrição moderada", RetriageDate="03/12/2026", RetriageResult="Pendente", NextReturn="03/12/2026", Status="aberto" },
-        new() { Id=2, AdmissionDate="25/11/2026", TriageDate="25/11/2026", Bed="108-2", Name="Roberto Almeida", Age="67 anos", NutritionalState="Sem risco", Method="NRS-2002", Result="1 ponto", Assistance="Primário", DiagnosisMethod="—", Diagnosis="Sem diagnóstico", RetriageDate="—", RetriageResult="—", NextReturn="—", Status="pendente" },
-        new() { Id=3, AdmissionDate="27/11/2026", TriageDate="27/11/2026", Bed="315-1", Name="Carolina Mendes", Age="42 anos", NutritionalState="Risco nutricional", Method="NRS-2002", Result="3 pontos", Assistance="Terciário", DiagnosisMethod="GLIM", Diagnosis="Risco de desnutrição", RetriageDate="26/11/2026", RetriageResult="Reavaliar", NextReturn="26/11/2026", Status="atrasado" }
-    };
+    private List<TriageRow> TriageRows = new();
     private string TriageSearch { get; set; } = "";
     private string TriageFilter { get; set; } = "aberto";
     private int TriageSelectedMonth { get; set; } = DateTime.Today.Month;
