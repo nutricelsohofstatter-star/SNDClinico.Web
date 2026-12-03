@@ -3,6 +3,7 @@
 @inject NavigationManager Navigation
 @inject SNDClinico.Web.Data.SndDbContext Db
 @using Microsoft.EntityFrameworkCore
+@using System.Text.Json
 @using SNDClinico.Web.Data
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Web
@@ -3060,18 +3061,56 @@
         FormRetriageDate = ParseDate(row.RetriageDate); FormRetriageDone = null; FormRetriageResult = row.RetriageResult == "—" ? "" : row.RetriageResult;
         OpenActionId = 0; ShowTriageModal = true;
     }
-    private void SaveTriage()
+    private async Task SaveTriage()
     {
         if (string.IsNullOrWhiteSpace(FormName)) { ToastMessage = "Informe o nome completo do paciente."; return; }
-        var row = EditingTriageId == 0 ? new TriageRow { Id = TriageRows.Count == 0 ? 1 : TriageRows.Max(x => x.Id) + 1 } : TriageRows.First(x => x.Id == EditingTriageId);
-        row.Name = FormName; row.Bed = FormBed; row.AdmissionDate = FormatDate(FormAdmissionDate); row.TriageDate = FormatDate(FormTriageDate);
-        row.BirthDate = FormBirthDate;
-        row.Age = FormBirthDate.HasValue ? $"{(int)((DateTime.Today - FormBirthDate.Value).TotalDays / 365.2425)} anos" : row.Age;
-        row.NutritionalState = FormNutritionalState; row.Result = FormResult; row.Assistance = FormAssistance;
+        var admission = await Db.InternacoesClinicas.AsNoTracking()
+            .Include(x => x.Paciente).FirstOrDefaultAsync(x => x.Id == EditingTriageId);
+        if (admission is null)
+        {
+            ToastMessage = "Selecione uma internação importada do Salux antes de registrar a triagem.";
+            return;
+        }
+
+        var triageDate = FormTriageDate ?? DateTime.Today;
+        var payload = JsonSerializer.Serialize(new
+        {
+            paciente = admission.Paciente.NomeCompleto,
+            fia = admission.Paciente.NumeroFia,
+            leito = FormBed,
+            dataTriagem = triageDate,
+            metodo = FormMethod,
+            estadoNutricional = FormNutritionalState,
+            resultado = FormResult,
+            nivelAssistencia = FormAssistance,
+            metodoDiagnostico = FormDiagnosisMethod,
+            diagnostico = FormDiagnosis,
+            dataRetrIagemPrevista = FormRetriageDate
+        });
+        Db.RegistrosClinicos.Add(new SNDClinico.Web.Data.RegistroClinico
+        {
+            InternacaoClinicaId = admission.Id,
+            Modulo = "TRIAGEM",
+            DataReferencia = DateOnly.FromDateTime(triageDate),
+            ConteudoJson = payload,
+            CriadoEm = DateTime.UtcNow,
+            AtualizadoEm = DateTime.UtcNow
+        });
+        await Db.SaveChangesAsync();
+
+        var row = TriageRows.First(x => x.Id == admission.Id);
+        row.Bed = FormBed;
+        row.TriageDate = FormatDate(triageDate);
+        row.NutritionalState = FormNutritionalState;
+        row.Result = FormResult;
+        row.Assistance = FormAssistance;
+        row.Method = FormMethod;
+        row.DiagnosisMethod = FormDiagnosisMethod;
+        row.Diagnosis = FormDiagnosis;
         row.RetriageDate = FormatDate(FormRetriageDate);
-        row.RetriageResult = string.IsNullOrWhiteSpace(FormRetriageResult) ? "—" : FormRetriageResult;
-        if (EditingTriageId == 0) TriageRows.Add(row);
-        ShowTriageModal = false; ToastMessage = "Triagem registrada nesta pré-visualização.";
+        row.Status = "aberto";
+        ShowTriageModal = false;
+        ToastMessage = "Triagem salva no banco de dados.";
     }
     private void RegisterReturn(TriageRow row)
     {
