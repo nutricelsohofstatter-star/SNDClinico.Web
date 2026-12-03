@@ -2788,8 +2788,10 @@
             foreach (var row in rows.Skip(1))
             {
                 var cells = row.Elements(main + "c").ToDictionary(c => GetExcelColumnIndex((string?)c.Attribute("r") ?? ""), c => c);
-                var unit = cells.TryGetValue(unitColumn, out var unitCell) ? NormalizeSaluxHeader(CellText(unitCell)) : "";
-                if (unit is "hosp dia" or "hospital dia" or "maternidade") continue;
+                var unitText = cells.TryGetValue(unitColumn, out var unitCell) ? CellText(unitCell).Trim() : "";
+                var normalizedUnit = NormalizeSaluxHeader(unitText);
+                if (normalizedUnit is "hosp dia" or "hospital dia" or "maternidade") continue;
+                var unit = FormatSaluxPatientName(unitText);
 
                 var name = cells.TryGetValue(nameColumn, out var nameCell) ? FormatSaluxPatientName(CellText(nameCell)) : "";
                 var birthText = cells.TryGetValue(birthColumn, out var birthCell) ? CellText(birthCell).Trim() : "";
