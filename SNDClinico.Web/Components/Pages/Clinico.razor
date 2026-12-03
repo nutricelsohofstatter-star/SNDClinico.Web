@@ -2538,8 +2538,9 @@
     private string PediatricMapDateDisplay => PediatricMapDate?.ToString("dd/MM/yyyy") ?? "—";
     private string PediatricMapSearch { get; set; } = "";
     private IEnumerable<PediatricMapPatient> FilteredPediatricPatients => PediatricMapPatients.Where(x =>
-        string.IsNullOrWhiteSpace(PediatricMapSearch) ||
-        $"{x.Name} {x.Bed} {x.Diet} {x.NutritionalState}".Contains(PediatricMapSearch, StringComparison.OrdinalIgnoreCase));
+        x.MapDate == PediatricMapDateDisplay &&
+        (string.IsNullOrWhiteSpace(PediatricMapSearch) ||
+        $"{x.Name} {x.Bed} {x.Diet} {x.NutritionalState}".Contains(PediatricMapSearch, StringComparison.OrdinalIgnoreCase)));
     private bool ShowPediatricPatientModal { get; set; }
     private int EditingPediatricPatientId { get; set; }
     private string PediatricFormName { get; set; } = "";
