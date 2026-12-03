@@ -140,6 +140,19 @@ builder.Services.AddRazorComponents()
 var app = builder.Build();
 
 // =====================================================
+// MIGRACOES DO BANCO DE DADOS
+// Aplica somente migrations pendentes do EF Core.
+// As migrations clínicas são aditivas e preservam os dados existentes.
+// =====================================================
+
+await using (var migrationScope = app.Services.CreateAsyncScope())
+{
+    var db = migrationScope.ServiceProvider.GetRequiredService<SndDbContext>();
+    await db.Database.MigrateAsync();
+}
+
+
+// =====================================================
 // PIPELINE HTTP
 // =====================================================
 
