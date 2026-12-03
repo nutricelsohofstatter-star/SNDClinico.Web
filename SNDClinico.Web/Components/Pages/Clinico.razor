@@ -1562,12 +1562,9 @@
         public int? Ceia { get; set; }
         public string Supplement { get; set; } = "";
         public int TriageId { get; set; }
+        public string Notes { get; set; } = "";
     }
-    private List<AcceptanceRecord> AcceptanceRecords = new() {
-        new() { Id=1, Date=DateTime.Today, PatientName="Mariana Oliveira", Bed="204-1", Age="58 anos", MealsRegistered=3, AverageAcceptance=75, Desjejum=75, Almoco=100, LancheTarde=50, Jantar=null, Ceia=null, Supplement="Cubitan", TriageId=1 },
-        new() { Id=2, Date=DateTime.Today, PatientName="Roberto Almeida", Bed="108-2", Age="67 anos", MealsRegistered=3, AverageAcceptance=75, Desjejum=75, Almoco=75, LancheTarde=75, Jantar=null, Ceia=null, Supplement="—", TriageId=2 },
-        new() { Id=3, Date=DateTime.Today, PatientName="Carolina Mendes", Bed="315-1", Age="42 anos", MealsRegistered=3, AverageAcceptance=33, Desjejum=25, Almoco=50, LancheTarde=25, Jantar=null, Ceia=null, Supplement="Ensure", TriageId=3 }
-    };
+    private List<AcceptanceRecord> AcceptanceRecords = new();
     private DateTime AcceptanceSelectedDate { get; set; } = DateTime.Today;
     private DateTime AcceptanceAppliedDate { get; set; } = DateTime.Today;
     private DateTime AcceptanceFormDate { get; set; } = DateTime.Today;
@@ -1604,41 +1601,49 @@
     private void CloseAcceptanceModal() => ShowAcceptanceModal = false;
     private void LoadAcceptancePatient() { var patient = TriageRows.FirstOrDefault(x => x.Id == AcceptanceFormTriageId); if (patient is not null) { AcceptanceFormName = patient.Name; AcceptanceFormBed = patient.Bed; AcceptanceFormAge = patient.Age; } }
     private void EditAcceptance(AcceptanceRecord record) { ResetAcceptanceForm(); EditingAcceptanceId = record.Id; AcceptanceFormTriageId = record.TriageId; AcceptanceFormName = record.PatientName; AcceptanceFormBed = record.Bed; AcceptanceFormAge = record.Age; AcceptanceFormDate = record.Date; AcceptanceFormSupplement = record.Supplement; LoadAcceptancePatient(); LoadAcceptanceMealValues(record); ShowAcceptanceModal = true; }
-    private void SaveAcceptance()
+    private async Task SaveAcceptance()
     {
-        if (string.IsNullOrWhiteSpace(AcceptanceFormName)) { ToastMessage = "Selecione um paciente da triagem."; return; }
+        var admissionId = AcceptanceFormTriageId;
+        if (admissionId <= 0 || !TriageRows.Any(x => x.Id == admissionId))
+        {
+            ToastMessage = "Selecione uma internação válida da triagem.";
+            return;
+        }
+
         var offered = AcceptanceMeals.Where(x => x.Offered == "Ofertada").ToList();
-        var average = offered.Count == 0 ? 0 : (int)Math.Round(offered.Average(x => x.Percent));
         var record = new AcceptanceRecord
         {
-            Id = EditingAcceptanceId == 0 ? (AcceptanceRecords.Count == 0 ? 1 : AcceptanceRecords.Max(x => x.Id) + 1) : EditingAcceptanceId,
+            Id = EditingAcceptanceId,
             Date = AcceptanceFormDate,
             PatientName = AcceptanceFormName,
             Bed = AcceptanceFormBed,
             Age = AcceptanceFormAge,
             MealsRegistered = offered.Count,
-            AverageAcceptance = average,
+            AverageAcceptance = offered.Count == 0 ? 0 : (int)Math.Round(offered.Average(x => x.Percent)),
             Desjejum = GetAcceptanceMealPercent("Desjejum"),
             Almoco = GetAcceptanceMealPercent("Almoço"),
             LancheTarde = GetAcceptanceMealPercent("Lanche da tarde"),
             Jantar = GetAcceptanceMealPercent("Jantar"),
             Ceia = GetAcceptanceMealPercent("Ceia"),
             Supplement = AcceptanceFormSupplementOffered == "Sim" ? AcceptanceFormSupplement : "—",
-            TriageId = AcceptanceFormTriageId
+            TriageId = admissionId,
+            Notes = AcceptanceFormNotes
         };
-        if (EditingAcceptanceId != 0) AcceptanceRecords.RemoveAll(x => x.Id == EditingAcceptanceId);
-        AcceptanceRecords.Add(record);
+
+        await SaveClinicalRecordAsync(admissionId, "ACEITACAO", AcceptanceFormDate, record, EditingAcceptanceId);
+        await LoadAcceptanceRecordsAsync();
         AcceptanceSelectedDate = AcceptanceFormDate.Date;
         AcceptanceAppliedDate = AcceptanceFormDate.Date;
         ShowAcceptanceModal = false;
-        ToastMessage = "Registro de aceitação alimentar salvo nesta pré-visualização.";
+        ToastMessage = "Aceitação alimentar salva no histórico do paciente.";
     }
-    private void SaveAcceptanceAndNext() { SaveAcceptance(); if (!ShowAcceptanceModal) OpenAcceptanceModal(); }
+    private async Task SaveAcceptanceAndNext() { await SaveAcceptance(); if (!ShowAcceptanceModal) OpenAcceptanceModal(); }
 
     // Controle de NPO — registros demonstrativos, sem persistência em banco nesta etapa.
     private sealed class NpoRecord
     {
         public int Id { get; set; }
+        public int TriageId { get; set; }
         public string PatientName { get; set; } = "";
         public string Age { get; set; } = "";
         public string Bed { get; set; } = "";
@@ -1649,11 +1654,7 @@
         public string ExitTime { get; set; } = "";
     }
 
-    private List<NpoRecord> NpoRecords = new()
-    {
-        new() { Id = 1, PatientName = "Roberto Almeida", Age = "67 anos", Bed = "108-2", Unit = "UTI adulto", EntryDate = DateTime.Today, EntryTime = "06:00" },
-        new() { Id = 2, PatientName = "Carolina Mendes", Age = "42 anos", Bed = "315-1", Unit = "Clínica cirúrgica", EntryDate = DateTime.Today.AddDays(-1), EntryTime = "22:00", ExitDate = DateTime.Today, ExitTime = "10:00" }
-    };
+    private List<NpoRecord> NpoRecords = new();
 
     private string NpoFilter { get; set; } = "todos";
     private string NpoSearch { get; set; } = "";
@@ -1740,15 +1741,22 @@
 
     private void CloseNpoModal() => ShowNpoModal = false;
 
-    private void SaveNpo()
+    private async Task SaveNpo()
     {
+        var admissionId = NpoRecords.FirstOrDefault(x => x.Id == EditingNpoId)?.TriageId
+            ?? TriageRows.FirstOrDefault(x => x.Name.Equals(NpoFormPatientName.Trim(), StringComparison.OrdinalIgnoreCase))?.Id
+            ?? 0;
+        if (admissionId <= 0)
+        {
+            ToastMessage = "O paciente precisa estar cadastrado nas internações importadas do Salux.";
+            return;
+        }
         if (string.IsNullOrWhiteSpace(NpoFormPatientName) || string.IsNullOrWhiteSpace(NpoFormBed) ||
             string.IsNullOrWhiteSpace(NpoFormUnit) || !NpoFormEntryDate.HasValue || !NpoFormEntryTime.HasValue)
         {
             ToastMessage = "Preencha paciente, leito, unidade, data e hora de entrada.";
             return;
         }
-
         if (NpoFormExitDate.HasValue && !NpoFormExitTime.HasValue)
         {
             ToastMessage = "Informe a hora de saída para calcular o período de NPO.";
@@ -1757,45 +1765,36 @@
 
         var updated = new NpoRecord
         {
-            Id = EditingNpoId == 0 ? (NpoRecords.Count == 0 ? 1 : NpoRecords.Max(x => x.Id) + 1) : EditingNpoId,
+            Id = EditingNpoId,
+            TriageId = admissionId,
             PatientName = NpoFormPatientName.Trim(),
             Age = NpoFormAge.Trim(),
             Bed = NpoFormBed.Trim(),
             Unit = NpoFormUnit.Trim(),
             EntryDate = NpoFormEntryDate,
-            EntryTime = NpoFormEntryTime?.ToString("HH:mm") ?? "",
+            EntryTime = NpoFormEntryTime.Value.ToString("HH:mm"),
             ExitDate = NpoFormExitDate,
             ExitTime = NpoFormExitTime?.ToString("HH:mm") ?? ""
         };
-
         if (updated.ExitDate.HasValue && BuildNpoDateTime(updated.ExitDate, updated.ExitTime) < BuildNpoDateTime(updated.EntryDate, updated.EntryTime))
         {
             ToastMessage = "A saída do NPO não pode ser anterior à entrada.";
             return;
         }
 
-        if (EditingNpoId == 0)
-            NpoRecords.Add(updated);
-        else
-        {
-            var index = NpoRecords.FindIndex(x => x.Id == EditingNpoId);
-            if (index >= 0) NpoRecords[index] = updated;
-        }
-
-        if (NpoFormEntryDate.HasValue)
-        {
-            NpoSelectedMonth = NpoFormEntryDate.Value.Month;
-            NpoSelectedYear = NpoFormEntryDate.Value.Year;
-        }
-
+        await SaveClinicalRecordAsync(admissionId, "NPO", updated.EntryDate!.Value, updated, EditingNpoId);
+        await LoadNpoRecordsAsync();
+        NpoSelectedMonth = updated.EntryDate.Value.Month;
+        NpoSelectedYear = updated.EntryDate.Value.Year;
         ShowNpoModal = false;
-        ToastMessage = "Registro NPO atualizado nesta pré-visualização.";
+        ToastMessage = "Registro NPO salvo no histórico do paciente.";
     }
 
     // Abreviação de jejum pré-operatório — dados demonstrativos nesta etapa.
     private sealed class FastingRecord
     {
         public int Id { get; set; }
+        public int TriageId { get; set; }
         public DateTime? Date { get; set; }
         public TimeOnly? Time { get; set; }
         public string Bed { get; set; } = "";
@@ -1806,11 +1805,7 @@
         public string Emesis { get; set; } = "Não informado";
     }
 
-    private List<FastingRecord> FastingRecords = new()
-    {
-        new() { Id=1, Date=DateTime.Today, Time=new TimeOnly(6,0), Bed="108-2", PatientName="Roberto Almeida", Age="67 anos", Procedure="Colecistectomia", ReceivedMalto="Sim", Emesis="Não" },
-        new() { Id=2, Date=DateTime.Today, Time=new TimeOnly(22,0), Bed="315-1", PatientName="Carolina Mendes", Age="42 anos", Procedure="Herniorrafia", ReceivedMalto="Não", Emesis="Não" }
-    };
+    private List<FastingRecord> FastingRecords = new();
     private string FastingSearch { get; set; } = "";
     private bool ShowFastingModal { get; set; }
     private int EditingFastingId { get; set; }
@@ -1865,17 +1860,25 @@
         ShowFastingModal = true;
     }
     private void CloseFastingModal() => ShowFastingModal = false;
-    private void SaveFasting()
+    private async Task SaveFasting()
     {
+        var admissionId = FastingFormTriageId;
+        if (admissionId <= 0 || !TriageRows.Any(x => x.Id == admissionId))
+        {
+            ToastMessage = "Selecione um paciente com internação válida importada do Salux.";
+            return;
+        }
         if (string.IsNullOrWhiteSpace(FastingFormPatientName) || string.IsNullOrWhiteSpace(FastingFormBed) ||
             !FastingFormDate.HasValue || !FastingFormTime.HasValue || string.IsNullOrWhiteSpace(FastingFormProcedure))
         {
             ToastMessage = "Preencha paciente, leito, data, horário e procedimento cirúrgico.";
             return;
         }
+
         var item = new FastingRecord
         {
-            Id = EditingFastingId == 0 ? (FastingRecords.Count == 0 ? 1 : FastingRecords.Max(x => x.Id) + 1) : EditingFastingId,
+            Id = EditingFastingId,
+            TriageId = admissionId,
             Date = FastingFormDate,
             Time = FastingFormTime,
             Bed = FastingFormBed.Trim(),
@@ -1885,14 +1888,10 @@
             ReceivedMalto = FastingFormReceivedMalto,
             Emesis = FastingFormEmesis
         };
-        if (EditingFastingId == 0) FastingRecords.Add(item);
-        else
-        {
-            var index = FastingRecords.FindIndex(x => x.Id == EditingFastingId);
-            if (index >= 0) FastingRecords[index] = item;
-        }
+        await SaveClinicalRecordAsync(admissionId, "ABREVIACAO_JEJUM", FastingFormDate.Value, item, EditingFastingId);
+        await LoadFastingRecordsAsync();
         ShowFastingModal = false;
-        ToastMessage = "Abreviação de jejum salva nesta pré-visualização.";
+        ToastMessage = "Abreviação de jejum salva no histórico do paciente.";
     }
 
     private sealed class ClinicalSettingOption
@@ -2946,7 +2945,92 @@
         }
     }
 
-    protected override async Task OnInitializedAsync() => await LoadCentralAdmissionsAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCentralAdmissionsAsync();
+        await LoadAcceptanceRecordsAsync();
+        await LoadNpoRecordsAsync();
+        await LoadFastingRecordsAsync();
+        await LoadAdultMapRecordsAsync();
+        await LoadPediatricMapRecordsAsync();
+    }
+
+    private async Task<int> ResolveAdmissionIdAsync(int requestedId, string patientName)
+    {
+        if (requestedId > 0 && await Db.InternacoesClinicas.AnyAsync(x => x.Id == requestedId))
+            return requestedId;
+        if (string.IsNullOrWhiteSpace(patientName)) return 0;
+        return await (from admission in Db.InternacoesClinicas
+                      join patient in Db.PacientesClinicos on admission.PacienteClinicoId equals patient.Id
+                      where patient.NomeCompleto.ToLower() == patientName.Trim().ToLower()
+                      orderby admission.DataInternacao descending
+                      select admission.Id).FirstOrDefaultAsync();
+    }
+
+    private async Task SaveClinicalRecordAsync<T>(int admissionId, string module, DateTime date, T payload, int existingId = 0)
+    {
+        var referenceDate = DateOnly.FromDateTime(date);
+        RegistroClinico? entity = existingId > 0
+            ? await Db.RegistrosClinicos.FirstOrDefaultAsync(x => x.Id == existingId && x.InternacaoClinicaId == admissionId && x.Modulo == module)
+            : null;
+
+        entity ??= await Db.RegistrosClinicos.FirstOrDefaultAsync(x =>
+            x.InternacaoClinicaId == admissionId && x.Modulo == module && x.DataReferencia == referenceDate);
+
+        if (entity is null)
+        {
+            entity = new RegistroClinico
+            {
+                InternacaoClinicaId = admissionId,
+                Modulo = module,
+                DataReferencia = referenceDate,
+                CriadoEm = DateTime.UtcNow
+            };
+            Db.RegistrosClinicos.Add(entity);
+        }
+        entity.ConteudoJson = JsonSerializer.Serialize(payload);
+        entity.AtualizadoEm = DateTime.UtcNow;
+        await Db.SaveChangesAsync();
+    }
+
+    private async Task LoadAcceptanceRecordsAsync()
+    {
+        var rows = await Db.RegistrosClinicos.AsNoTracking().Where(x => x.Modulo == "ACEITACAO")
+            .OrderByDescending(x => x.DataReferencia).ToListAsync();
+        AcceptanceRecords = rows.Select(x =>
+        {
+            var item = JsonSerializer.Deserialize<AcceptanceRecord>(x.ConteudoJson) ?? new AcceptanceRecord();
+            item.Id = checked((int)x.Id);
+            item.TriageId = x.InternacaoClinicaId;
+            return item;
+        }).ToList();
+    }
+
+    private async Task LoadNpoRecordsAsync()
+    {
+        var rows = await Db.RegistrosClinicos.AsNoTracking().Where(x => x.Modulo == "NPO")
+            .OrderByDescending(x => x.DataReferencia).ToListAsync();
+        NpoRecords = rows.Select(x =>
+        {
+            var item = JsonSerializer.Deserialize<NpoRecord>(x.ConteudoJson) ?? new NpoRecord();
+            item.Id = checked((int)x.Id);
+            item.TriageId = x.InternacaoClinicaId;
+            return item;
+        }).ToList();
+    }
+
+    private async Task LoadFastingRecordsAsync()
+    {
+        var rows = await Db.RegistrosClinicos.AsNoTracking().Where(x => x.Modulo == "ABREVIACAO_JEJUM")
+            .OrderByDescending(x => x.DataReferencia).ToListAsync();
+        FastingRecords = rows.Select(x =>
+        {
+            var item = JsonSerializer.Deserialize<FastingRecord>(x.ConteudoJson) ?? new FastingRecord();
+            item.Id = checked((int)x.Id);
+            item.TriageId = x.InternacaoClinicaId;
+            return item;
+        }).ToList();
+    }
 
     private async Task LoadCentralAdmissionsAsync()
     {
