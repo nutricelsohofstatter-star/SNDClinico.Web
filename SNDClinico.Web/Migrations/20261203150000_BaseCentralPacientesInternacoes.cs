@@ -1,11 +1,15 @@
 using System;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using SNDClinico.Web.Data;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
 namespace SNDClinico.Web.Migrations;
 
+[DbContext(typeof(SndDbContext))]
+[Migration("20261203150000_BaseCentralPacientesInternacoes")]
 public partial class BaseCentralPacientesInternacoes : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
