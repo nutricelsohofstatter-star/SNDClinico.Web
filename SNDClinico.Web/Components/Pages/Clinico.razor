@@ -294,8 +294,8 @@
                                                     </button>
                                                     @if (OpenActionId == patient.Id)
                                                     {
-                                                        <div class="triage-actions-menu">
-                                                            <button type="button" class="action-edit" @onclick="() => EditTriage(patient)">
+                                                        <div class="triage-actions-menu" @onclick:stopPropagation="true">
+                                                            <button type="button" class="action-edit" @onclick="() => EditTriage(patient)" @onclick:stopPropagation="true">
                                                                 <span class="action-menu-icon action-menu-icon-edit" aria-hidden="true">
                                                                     <img src="images/clinico/triagem/icone-editar-triagem-3d.png" alt="" />
                                                                 </span><span class="action-menu-copy"><strong>Editar triagem</strong><small>Atualizar avaliação nutricional</small></span>
@@ -1380,8 +1380,8 @@
                 </section>
             </div>
             <footer class="triage-modal-footer">
-                <button class="triage-cancel" @onclick="CloseTriageModal">Cancelar</button>
-                <button class="triage-save" @onclick="SaveTriage">Salvar triagem</button>
+                <button type="button" class="triage-cancel" @onclick="CloseTriageModal">Cancelar</button>
+                <button type="button" class="triage-save" @onclick="SaveTriage">Salvar triagem</button>
             </footer>
         </section>
     </div>
