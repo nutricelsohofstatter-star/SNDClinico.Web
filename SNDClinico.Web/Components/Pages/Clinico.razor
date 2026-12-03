@@ -1308,9 +1308,6 @@
                 {
                     <div class="salux-import-error">@SaluxImportError</div>
                 }
-                <div class="salux-import-dates single-date">
-                    <label>Data da internação<input type="date" @bind="SaluxAdmissionDate" /></label>
-                </div>
                 @if (SaluxPreview.Count > 0)
                 {
                     <div class="salux-preview-heading">
@@ -2851,12 +2848,6 @@
 
     private void ConfirmSaluxImport()
     {
-        if (!SaluxAdmissionDate.HasValue)
-        {
-            SaluxImportError = "Informe a data da internação.";
-            return;
-        }
-
         var imported = 0;
         foreach (var patient in SaluxPreview.Where(x => !x.IsDuplicate))
         {
