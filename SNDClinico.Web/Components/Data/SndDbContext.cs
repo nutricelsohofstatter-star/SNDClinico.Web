@@ -46,6 +46,7 @@ public class SndDbContext
     public DbSet<PacienteClinico> PacientesClinicos => Set<PacienteClinico>();
     public DbSet<InternacaoClinica> InternacoesClinicas => Set<InternacaoClinica>();
     public DbSet<ImportacaoSaluxRegistro> ImportacoesSaluxRegistros => Set<ImportacaoSaluxRegistro>();
+    public DbSet<RegistroClinico> RegistrosClinicos => Set<RegistroClinico>();
 
     // Gestão
     public DbSet<ConfiguracaoProducao> ConfiguracoesProducao => Set<ConfiguracaoProducao>();
@@ -338,6 +339,19 @@ public class SndDbContext
                 .HasForeignKey(x => x.PacienteClinicoId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(x => new { x.PacienteClinicoId, x.DataInternacao }).IsUnique();
             entity.HasIndex(x => new { x.Ativa, x.Unidade });
+        });
+
+        builder.Entity<RegistroClinico>(entity =>
+        {
+            entity.ToTable("RegistrosClinicos");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Modulo).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.ConteudoJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(x => x.UsuarioId).HasMaxLength(450);
+            entity.HasOne(x => x.Internacao).WithMany()
+                .HasForeignKey(x => x.InternacaoClinicaId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => new { x.InternacaoClinicaId, x.Modulo, x.DataReferencia });
+            entity.HasIndex(x => x.CriadoEm);
         });
 
         builder.Entity<ImportacaoSaluxRegistro>(entity =>
