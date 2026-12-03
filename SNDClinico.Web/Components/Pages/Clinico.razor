@@ -1600,7 +1600,7 @@
     private void OpenAcceptanceModal() { ResetAcceptanceForm(); ShowAcceptanceModal = true; }
     private void CloseAcceptanceModal() => ShowAcceptanceModal = false;
     private void LoadAcceptancePatient() { var patient = TriageRows.FirstOrDefault(x => x.Id == AcceptanceFormTriageId); if (patient is not null) { AcceptanceFormName = patient.Name; AcceptanceFormBed = patient.Bed; AcceptanceFormAge = patient.Age; } }
-    private void EditAcceptance(AcceptanceRecord record) { ResetAcceptanceForm(); EditingAcceptanceId = record.Id; AcceptanceFormTriageId = record.TriageId; AcceptanceFormName = record.PatientName; AcceptanceFormBed = record.Bed; AcceptanceFormAge = record.Age; AcceptanceFormDate = record.Date; AcceptanceFormSupplement = record.Supplement; LoadAcceptancePatient(); LoadAcceptanceMealValues(record); ShowAcceptanceModal = true; }
+    private void EditAcceptance(AcceptanceRecord record) { ResetAcceptanceForm(); EditingAcceptanceId = record.Id; AcceptanceFormTriageId = record.TriageId; AcceptanceFormName = record.PatientName; AcceptanceFormBed = record.Bed; AcceptanceFormAge = record.Age; AcceptanceFormDate = record.Date; AcceptanceFormSupplement = record.Supplement; AcceptanceFormNotes = record.Notes; LoadAcceptancePatient(); LoadAcceptanceMealValues(record); ShowAcceptanceModal = true; }
     private async Task SaveAcceptance()
     {
         var admissionId = AcceptanceFormTriageId;
@@ -2249,12 +2249,7 @@
         public string Quantity { get; set; } = "1";
     }
 
-    private List<AdultMapPatient> AdultMapPatients = new()
-    {
-        new() { Id=1, MapDate="30/11/2026", Bed="102C", Name="Paciente Demonstrativo 04", Age="74 anos", NutritionalState="Desnutrição", Diet="Enteral", Cubitan="0", Ensure="0", Just="0", Nutren="4", Proline="0", MechanicalVentilation=true, Diarrhea=false, VolumePrescribed="1.200", VolumeInfused="1.000", CaloriesRecommended="1.800", CaloriesPrescribed="1.500", CaloricAdequacy="83%", ProteinRecommended="90", ProteinPrescribed="75", ProteinAdequacy="83%" },
-        new() { Id=2, MapDate="30/11/2026", Bed="204-1", Name="Mariana Oliveira", Age="58 anos", NutritionalState="Risco nutricional", Diet="Oral", Cubitan="1", Ensure="1", Just="0", Nutren="0", Proline="0", VolumePrescribed="—", VolumeInfused="—", CaloriesRecommended="1.700", CaloriesPrescribed="1.500", CaloricAdequacy="88%", ProteinRecommended="85", ProteinPrescribed="70", ProteinAdequacy="82%" },
-        new() { Id=3, MapDate="30/11/2026", Bed="108-2", Name="Roberto Almeida", Age="67 anos", NutritionalState="Eutrofia", Diet="Enteral", Cubitan="0", Ensure="0", Just="0", Nutren="3", Proline="1", MechanicalVentilation=false, Diarrhea=true, VolumePrescribed="1.000", VolumeInfused="900", CaloriesRecommended="1.600", CaloriesPrescribed="1.600", CaloricAdequacy="100%", ProteinRecommended="80", ProteinPrescribed="80", ProteinAdequacy="100%" }
-    };
+    private List<AdultMapPatient> AdultMapPatients = new();
     private DateTime? MapDate { get; set; } = DateTime.Today;
     private DateTime? AdultMapDateApplied { get; set; } = DateTime.Today;
     private string AdultMapSearch { get; set; } = "";
@@ -2431,28 +2426,37 @@
         ProteinAdequacy = CalculateAdequacy(AdultFormProteinPrescribed, AdultFormProteinRecommended)
     };
 
-    private void SaveAdultPatient()
+    private async Task SaveAdultPatient()
     {
+        var admissionId = await ResolveAdmissionIdAsync(AdultFormTriageId, AdultFormName);
+        if (admissionId <= 0)
+        {
+            ToastMessage = "Selecione um paciente com internação válida importada do Salux.";
+            return;
+        }
         if (string.IsNullOrWhiteSpace(AdultFormName) || string.IsNullOrWhiteSpace(AdultFormBed))
         {
             ToastMessage = "Informe o nome completo e o leito do paciente.";
             return;
         }
-        if (EditingAdultPatientId == 0)
-            AdultMapPatients.Add(BuildAdultPatient(AdultMapPatients.Count == 0 ? 1 : AdultMapPatients.Max(x => x.Id) + 1));
-        else
+
+        var item = BuildAdultPatient(EditingAdultPatientId);
+        item.TriageId = admissionId;
+        if (!DateTime.TryParseExact(item.MapDate, "dd/MM/yyyy", CultureInfo.GetCultureInfo("pt-BR"), DateTimeStyles.None, out var mapDate))
         {
-            var existing = AdultMapPatients.First(x => x.Id == EditingAdultPatientId);
-            var index = AdultMapPatients.IndexOf(existing);
-            AdultMapPatients[index] = BuildAdultPatient(existing.Id);
+            ToastMessage = "Informe uma data válida para o mapa adulto.";
+            return;
         }
+        await SaveClinicalRecordAsync(admissionId, "MAPA_ADULTO", mapDate, item, EditingAdultPatientId);
+        await LoadAdultMapRecordsAsync();
+        AdultMapDateApplied = MapDate;
         ShowAdultPatientModal = false;
-        ToastMessage = "Registro nutricional atualizado nesta pré-visualização.";
+        ToastMessage = "Terapia nutricional adulta salva no histórico do paciente.";
     }
 
-    private void SaveAdultPatientAndNext()
+    private async Task SaveAdultPatientAndNext()
     {
-        SaveAdultPatient();
+        await SaveAdultPatient();
         if (!ShowAdultPatientModal)
             OpenAdultPatientModal();
     }
@@ -2507,6 +2511,7 @@
     private sealed class PediatricMapPatient
     {
         public int Id { get; set; }
+        public int TriageId { get; set; }
         public string MapDate { get; set; } = "";
         public string Bed { get; set; } = "";
         public string Name { get; set; } = "";
@@ -2525,11 +2530,7 @@
         public string ProteinAdequacy { get; set; } = "—";
     }
 
-    private List<PediatricMapPatient> PediatricMapPatients = new()
-    {
-        new() { Id=1, MapDate="30/11/2026", Bed="PED-01", Name="Paciente Pediátrico Demonstrativo", Age="2 anos", NutritionalState="Risco nutricional", Diet="Enteral", VolumePrescribed="600", VolumeInfused="540", CaloriesRecommended="720", CaloriesPrescribed="680", CaloricAdequacy="94%", ProteinRecommended="18", ProteinPrescribed="17", ProteinAdequacy="94%" },
-        new() { Id=2, MapDate="30/11/2026", Bed="PED-02", Name="Lucas Martins", Age="5 anos", NutritionalState="Eutrofia", Diet="Oral", VolumePrescribed="—", VolumeInfused="—", CaloriesRecommended="1.200", CaloriesPrescribed="1.150", CaloricAdequacy="96%", ProteinRecommended="25", ProteinPrescribed="24", ProteinAdequacy="96%" }
-    };
+    private List<PediatricMapPatient> PediatricMapPatients = new();
     private DateTime? PediatricMapDate { get; set; } = DateTime.Today;
     private string PediatricMapDateDisplay => PediatricMapDate?.ToString("dd/MM/yyyy") ?? "—";
     private string PediatricMapSearch { get; set; } = "";
@@ -2601,6 +2602,7 @@
     private PediatricMapPatient BuildPediatricPatient(int id) => new()
     {
         Id = id,
+        TriageId = 0,
         MapDate = PediatricMapDateDisplay,
         Bed = PediatricFormBed,
         Name = PediatricFormName,
@@ -2619,30 +2621,36 @@
         ProteinAdequacy = CalculateAdequacy(PediatricFormProteinPrescribed, PediatricFormProteinRecommended)
     };
 
-    private void SavePediatricPatient()
+    private async Task SavePediatricPatient()
     {
+        var admissionId = await ResolveAdmissionIdAsync(0, PediatricFormName);
+        if (admissionId <= 0)
+        {
+            ToastMessage = "O paciente pediátrico precisa estar cadastrado nas internações importadas do Salux.";
+            return;
+        }
         if (string.IsNullOrWhiteSpace(PediatricFormName) || string.IsNullOrWhiteSpace(PediatricFormBed))
         {
             ToastMessage = "Informe o nome completo e o leito do paciente pediátrico.";
             return;
         }
 
-        if (EditingPediatricPatientId == 0)
-            PediatricMapPatients.Add(BuildPediatricPatient(PediatricMapPatients.Count == 0 ? 1 : PediatricMapPatients.Max(x => x.Id) + 1));
-        else
+        var item = BuildPediatricPatient(EditingPediatricPatientId);
+        item.TriageId = admissionId;
+        if (!DateTime.TryParseExact(item.MapDate, "dd/MM/yyyy", CultureInfo.GetCultureInfo("pt-BR"), DateTimeStyles.None, out var mapDate))
         {
-            var existing = PediatricMapPatients.First(x => x.Id == EditingPediatricPatientId);
-            var index = PediatricMapPatients.IndexOf(existing);
-            PediatricMapPatients[index] = BuildPediatricPatient(existing.Id);
+            ToastMessage = "Informe uma data válida para o mapa pediátrico.";
+            return;
         }
-
+        await SaveClinicalRecordAsync(admissionId, "MAPA_PEDIATRICO", mapDate, item, EditingPediatricPatientId);
+        await LoadPediatricMapRecordsAsync();
         ShowPediatricPatientModal = false;
-        ToastMessage = "Registro pediátrico atualizado nesta pré-visualização.";
+        ToastMessage = "Terapia nutricional pediátrica salva no histórico do paciente.";
     }
 
-    private void SavePediatricPatientAndNext()
+    private async Task SavePediatricPatientAndNext()
     {
-        SavePediatricPatient();
+        await SavePediatricPatient();
         if (!ShowPediatricPatientModal)
             OpenPediatricPatientModal();
     }
@@ -2991,6 +2999,32 @@
         entity.ConteudoJson = JsonSerializer.Serialize(payload);
         entity.AtualizadoEm = DateTime.UtcNow;
         await Db.SaveChangesAsync();
+    }
+
+    private async Task LoadAdultMapRecordsAsync()
+    {
+        var rows = await Db.RegistrosClinicos.AsNoTracking().Where(x => x.Modulo == "MAPA_ADULTO")
+            .OrderByDescending(x => x.DataReferencia).ToListAsync();
+        AdultMapPatients = rows.Select(x =>
+        {
+            var item = JsonSerializer.Deserialize<AdultMapPatient>(x.ConteudoJson) ?? new AdultMapPatient();
+            item.Id = checked((int)x.Id);
+            item.TriageId = x.InternacaoClinicaId;
+            return item;
+        }).ToList();
+    }
+
+    private async Task LoadPediatricMapRecordsAsync()
+    {
+        var rows = await Db.RegistrosClinicos.AsNoTracking().Where(x => x.Modulo == "MAPA_PEDIATRICO")
+            .OrderByDescending(x => x.DataReferencia).ToListAsync();
+        PediatricMapPatients = rows.Select(x =>
+        {
+            var item = JsonSerializer.Deserialize<PediatricMapPatient>(x.ConteudoJson) ?? new PediatricMapPatient();
+            item.Id = checked((int)x.Id);
+            item.TriageId = x.InternacaoClinicaId;
+            return item;
+        }).ToList();
     }
 
     private async Task LoadAcceptanceRecordsAsync()
