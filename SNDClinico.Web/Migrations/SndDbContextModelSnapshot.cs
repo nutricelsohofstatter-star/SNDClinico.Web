@@ -173,6 +173,153 @@ namespace SNDClinico.Web.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("SNDClinico.Web.Data.PacienteClinico", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("DataNascimento")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("NomeCompleto")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("NumeroFia")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NumeroFia")
+                        .IsUnique();
+
+                    b.ToTable("PacientesClinicos", (string)null);
+                });
+
+            modelBuilder.Entity("SNDClinico.Web.Data.InternacaoClinica", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Ativa")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateOnly>("DataInternacao")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("AtualizadaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ImportadaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("PacienteClinicoId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Unidade")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Ativa", "Unidade");
+
+                    b.HasIndex("PacienteClinicoId", "DataInternacao")
+                        .IsUnique();
+
+                    b.ToTable("InternacoesClinicas", (string)null);
+                });
+
+            modelBuilder.Entity("SNDClinico.Web.Data.ImportacaoSaluxRegistro", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("InternacaoClinicaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("ImportadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("NomeArquivo")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)");
+
+                    b.Property<string>("UsuarioId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ImportadoEm");
+
+                    b.HasIndex("InternacaoClinicaId");
+
+                    b.ToTable("ImportacoesSaluxRegistros", (string)null);
+                });
+
+
+            modelBuilder.Entity("SNDClinico.Web.Data.RegistroClinico", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ConteudoJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateOnly>("DataReferencia")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("InternacaoClinicaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Modulo")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("UsuarioId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CriadoEm");
+
+                    b.HasIndex("InternacaoClinicaId", "Modulo", "DataReferencia");
+
+                    b.ToTable("RegistrosClinicos", (string)null);
+                });
+
             modelBuilder.Entity("SNDClinico.Web.Data.AjusteInventario", b =>
                 {
                     b.Property<int>("Id")
@@ -1240,6 +1387,39 @@ namespace SNDClinico.Web.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("SNDClinico.Web.Data.InternacaoClinica", b =>
+                {
+                    b.HasOne("SNDClinico.Web.Data.PacienteClinico", "Paciente")
+                        .WithMany("Internacoes")
+                        .HasForeignKey("PacienteClinicoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Paciente");
+                });
+
+            modelBuilder.Entity("SNDClinico.Web.Data.ImportacaoSaluxRegistro", b =>
+                {
+                    b.HasOne("SNDClinico.Web.Data.InternacaoClinica", "Internacao")
+                        .WithMany("HistoricoImportacoes")
+                        .HasForeignKey("InternacaoClinicaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Internacao");
+                });
+
+            modelBuilder.Entity("SNDClinico.Web.Data.RegistroClinico", b =>
+                {
+                    b.HasOne("SNDClinico.Web.Data.InternacaoClinica", "Internacao")
+                        .WithMany()
+                        .HasForeignKey("InternacaoClinicaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Internacao");
+                });
+
             modelBuilder.Entity("SNDClinico.Web.Data.AjusteInventario", b =>
                 {
                     b.HasOne("SNDClinico.Web.Data.Alimento", "Alimento")
@@ -1470,6 +1650,16 @@ namespace SNDClinico.Web.Migrations
                         .IsRequired();
 
                     b.Navigation("Cardapio");
+                });
+
+            modelBuilder.Entity("SNDClinico.Web.Data.InternacaoClinica", b =>
+                {
+                    b.Navigation("HistoricoImportacoes");
+                });
+
+            modelBuilder.Entity("SNDClinico.Web.Data.PacienteClinico", b =>
+                {
+                    b.Navigation("Internacoes");
                 });
 
             modelBuilder.Entity("SNDClinico.Web.Data.Cardapio", b =>

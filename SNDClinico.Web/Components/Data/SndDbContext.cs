@@ -42,6 +42,12 @@ public class SndDbContext
     public DbSet<ContagemInventario> ContagensInventario => Set<ContagemInventario>();
     public DbSet<AjusteInventario> AjustesInventario => Set<AjusteInventario>();
 
+    // Cadastro central do módulo Clínico
+    public DbSet<PacienteClinico> PacientesClinicos => Set<PacienteClinico>();
+    public DbSet<InternacaoClinica> InternacoesClinicas => Set<InternacaoClinica>();
+    public DbSet<ImportacaoSaluxRegistro> ImportacoesSaluxRegistros => Set<ImportacaoSaluxRegistro>();
+    public DbSet<RegistroClinico> RegistrosClinicos => Set<RegistroClinico>();
+
     // Gestão
     public DbSet<ConfiguracaoProducao> ConfiguracoesProducao => Set<ConfiguracaoProducao>();
     public DbSet<HistoricoAuditoria> HistoricoAuditoria => Set<HistoricoAuditoria>();
@@ -312,6 +318,51 @@ public class SndDbContext
             entity.Property(x => x.Acao).HasMaxLength(40).IsRequired();
             entity.Property(x => x.UsuarioNome).HasMaxLength(150);
             entity.HasIndex(x => new { x.Entidade, x.EntidadeId, x.DataHora });
+        });
+
+        // Base central de pacientes e internações importados do Salux
+        builder.Entity<PacienteClinico>(entity =>
+        {
+            entity.ToTable("PacientesClinicos");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.NumeroFia).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.NomeCompleto).HasMaxLength(200).IsRequired();
+            entity.HasIndex(x => x.NumeroFia).IsUnique();
+        });
+
+        builder.Entity<InternacaoClinica>(entity =>
+        {
+            entity.ToTable("InternacoesClinicas");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Unidade).HasMaxLength(120);
+            entity.HasOne(x => x.Paciente).WithMany(x => x.Internacoes)
+                .HasForeignKey(x => x.PacienteClinicoId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => new { x.PacienteClinicoId, x.DataInternacao }).IsUnique();
+            entity.HasIndex(x => new { x.Ativa, x.Unidade });
+        });
+
+        builder.Entity<RegistroClinico>(entity =>
+        {
+            entity.ToTable("RegistrosClinicos");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Modulo).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.ConteudoJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(x => x.UsuarioId).HasMaxLength(450);
+            entity.HasOne(x => x.Internacao).WithMany()
+                .HasForeignKey(x => x.InternacaoClinicaId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => new { x.InternacaoClinicaId, x.Modulo, x.DataReferencia });
+            entity.HasIndex(x => x.CriadoEm);
+        });
+
+        builder.Entity<ImportacaoSaluxRegistro>(entity =>
+        {
+            entity.ToTable("ImportacoesSaluxRegistros");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.NomeArquivo).HasMaxLength(260).IsRequired();
+            entity.Property(x => x.UsuarioId).HasMaxLength(450);
+            entity.HasOne(x => x.Internacao).WithMany(x => x.HistoricoImportacoes)
+                .HasForeignKey(x => x.InternacaoClinicaId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => x.ImportadoEm);
         });
     }
 }
