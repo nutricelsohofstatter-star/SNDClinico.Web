@@ -12,6 +12,7 @@
 @using System.Xml.Linq
 @using System.Globalization
 @using System.Text
+@using ExcelDataReader
 
 <PageTitle>SND Clínico</PageTitle>
 
@@ -1300,10 +1301,10 @@
                     <span>A planilha deve conter dt_baixa, nm_paciente, dt_nascimento, nr_fia e sc_unidade. Hospital Dia, Hosp Dia e Maternidade são excluídos automaticamente. O FIA é preservado como texto.</span>
                 </div>
                 <label class="salux-upload-area">
-                    <InputFile OnChange="ReadSaluxFile" accept=".xlsx" />
+                    <InputFile OnChange="ReadSaluxFile" accept=".xls,.xlsx" />
                     <span class="salux-upload-icon">⇧</span>
                     <strong>@(string.IsNullOrWhiteSpace(SaluxFileName) ? "Selecionar planilha do Salux" : SaluxFileName)</strong>
-                    <small>Clique para escolher um arquivo .xlsx</small>
+                    <small>Clique para escolher um arquivo .xls ou .xlsx</small>
                 </label>
                 @if (!string.IsNullOrWhiteSpace(SaluxImportError))
                 {
@@ -2735,122 +2736,138 @@
     {
         SaluxImportError = "";
         SaluxPreview.Clear();
+
         var file = e.File;
-        if (!file.Name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+        var extension = Path.GetExtension(file.Name);
+        if (!extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase) &&
+            !extension.Equals(".xls", StringComparison.OrdinalIgnoreCase))
         {
-            SaluxImportError = "Selecione um arquivo .xlsx exportado do LibreOffice ou Salux.";
+            SaluxImportError = "Selecione um arquivo .xls ou .xlsx exportado do LibreOffice ou Salux.";
             return;
         }
+
+        SaluxFileName = file.Name;
 
         try
         {
             await using var input = file.OpenReadStream(10 * 1024 * 1024);
-            using var memory = new MemoryStream();
-            await input.CopyToAsync(memory);
-            memory.Position = 0;
-            using var archive = new ZipArchive(memory, ZipArchiveMode.Read, leaveOpen: true);
 
-            var sharedStrings = new List<string>();
-            var sharedEntry = archive.GetEntry("xl/sharedStrings.xml");
-            if (sharedEntry is not null)
-            {
-                using var stream = sharedEntry.Open();
-                var sharedDoc = XDocument.Load(stream);
-                XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-                sharedStrings = sharedDoc.Root?.Elements(ns + "si")
-                    .Select(si => string.Concat(si.Descendants(ns + "t").Select(t => t.Value))).ToList() ?? new();
-            }
+            // ExcelDataReader lê diretamente os formatos XLS (BIFF antigo) e XLSX.
+            // Assim, o arquivo original exportado pelo Salux não precisa ser convertido.
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            using var reader = ExcelReaderFactory.CreateReader(input);
 
-            var sheetEntry = archive.GetEntry("xl/worksheets/sheet1.xml");
-            if (sheetEntry is null)
+            if (reader.FieldCount == 0 || !reader.Read())
             {
-                SaluxImportError = "Não foi possível localizar a primeira planilha do arquivo.";
+                SaluxImportError = "A planilha está vazia ou não possui cabeçalho.";
                 return;
             }
 
-            XDocument sheet;
-            using (var stream = sheetEntry.Open()) sheet = XDocument.Load(stream);
-            XNamespace main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-            var rows = sheet.Descendants(main + "row").ToList();
-            if (rows.Count < 2)
+            var headers = new Dictionary<int, string>();
+            for (var column = 0; column < reader.FieldCount; column++)
             {
-                SaluxImportError = "A planilha não possui linhas de dados suficientes.";
-                return;
+                var headerValue = reader.GetValue(column);
+                headers[column] = NormalizeSaluxHeader(Convert.ToString(headerValue, CultureInfo.InvariantCulture) ?? "");
             }
 
-            string CellText(XElement cell)
+            int? FindColumn(params string[] names)
             {
-                var type = (string?)cell.Attribute("t");
-                var value = cell.Element(main + "v")?.Value ?? "";
-                if (type == "s" && int.TryParse(value, out var index) && index >= 0 && index < sharedStrings.Count)
-                    return sharedStrings[index];
-                if (type == "inlineStr")
-                    return string.Concat(cell.Descendants(main + "t").Select(t => t.Value));
-                return value;
+                foreach (var header in headers)
+                    if (names.Contains(header.Value, StringComparer.OrdinalIgnoreCase))
+                        return header.Key;
+                return null;
             }
 
-            var headerCells = rows[0].Elements(main + "c").ToList();
-            var headers = headerCells.ToDictionary(c => GetExcelColumnIndex((string?)c.Attribute("r") ?? ""),
-                c => NormalizeSaluxHeader(CellText(c)));
-            var admissionColumn = headers.FirstOrDefault(x => x.Value == "dt_baixa" || x.Value == "dt baixa").Key;
-            var nameColumn = headers.FirstOrDefault(x => x.Value == "nm_paciente" || x.Value == "nm paciente").Key;
-            var birthColumn = headers.FirstOrDefault(x => x.Value == "dt_nascimento" || x.Value == "dt nascimento").Key;
-            var fiaColumn = headers.FirstOrDefault(x => x.Value == "nr_fia" || x.Value == "nr fia").Key;
-            var unitHeader = headers.FirstOrDefault(x => x.Value == "sc_unidade" || x.Value == "sc unidade");
-            if (!headers.Values.Contains("dt_baixa") || !headers.Values.Contains("nm_paciente") || !headers.Values.Contains("dt_nascimento") || !headers.Values.Contains("nr_fia") || string.IsNullOrEmpty(unitHeader.Value))
+            var admissionColumn = FindColumn("dt_baixa", "dt baixa");
+            var nameColumn = FindColumn("nm_paciente", "nm paciente");
+            var birthColumn = FindColumn("dt_nascimento", "dt nascimento");
+            var fiaColumn = FindColumn("nr_fia", "nr fia");
+            var unitColumn = FindColumn("sc_unidade", "sc unidade");
+
+            if (!admissionColumn.HasValue || !nameColumn.HasValue || !birthColumn.HasValue ||
+                !fiaColumn.HasValue || !unitColumn.HasValue)
             {
                 SaluxImportError = "A planilha precisa conter as cinco colunas: dt_baixa, nm_paciente, dt_nascimento, nr_fia e sc_unidade.";
                 return;
             }
-            var unitColumn = unitHeader.Key;
 
-            foreach (var row in rows.Skip(1))
+            string CellText(int column)
             {
-                var cells = row.Elements(main + "c").ToDictionary(c => GetExcelColumnIndex((string?)c.Attribute("r") ?? ""), c => c);
-                var unitText = cells.TryGetValue(unitColumn, out var unitCell) ? CellText(unitCell).Trim() : "";
+                var value = reader.GetValue(column);
+                return value switch
+                {
+                    null => "",
+                    DateTime date => date.ToString("dd/MM/yyyy HH:mm:ss", CultureInfo.GetCultureInfo("pt-BR")),
+                    double number => number.ToString("R", CultureInfo.InvariantCulture),
+                    float number => number.ToString("R", CultureInfo.InvariantCulture),
+                    decimal number => number.ToString(CultureInfo.InvariantCulture),
+                    _ => Convert.ToString(value, CultureInfo.InvariantCulture)?.Trim() ?? ""
+                };
+            }
+
+            var rowNumber = 1;
+            while (reader.Read())
+            {
+                rowNumber++;
+                var unitText = CellText(unitColumn.Value).Trim();
                 var normalizedUnit = NormalizeSaluxHeader(unitText);
                 if (normalizedUnit is "hosp dia" or "hospital dia" or "maternidade") continue;
-                var unit = FormatSaluxPatientName(unitText);
 
-                var name = cells.TryGetValue(nameColumn, out var nameCell) ? FormatSaluxPatientName(CellText(nameCell)) : "";
-                var birthText = cells.TryGetValue(birthColumn, out var birthCell) ? CellText(birthCell).Trim() : "";
-                var admissionText = cells.TryGetValue(admissionColumn, out var admissionCell) ? CellText(admissionCell).Trim() : "";
-                var fia = cells.TryGetValue(fiaColumn, out var fiaCell) ? CellText(fiaCell).Trim() : "";
+                var unit = FormatSaluxPatientName(unitText);
+                var name = FormatSaluxPatientName(CellText(nameColumn.Value));
+                var birthText = CellText(birthColumn.Value);
+                var admissionText = CellText(admissionColumn.Value);
+                var fia = CellText(fiaColumn.Value).Trim();
+
                 if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(fia)) continue;
 
-                DateTime? birth = ParseSaluxBirthDate(birthText);
+                var birth = ParseSaluxBirthDate(birthText);
                 var admission = ParseSaluxBirthDate(admissionText);
                 if (!admission.HasValue)
                 {
-                    SaluxImportError = $"Não foi possível interpretar dt_baixa na linha {rows.IndexOf(row) + 1}.";
+                    SaluxImportError = $"Não foi possível interpretar dt_baixa na linha {rowNumber}.";
+                    SaluxPreview.Clear();
                     return;
                 }
-                var duplicate = SaluxPreview.Any(existing => existing.Fia == fia && existing.AdmissionDate.Date == admission.Value.Date);
+
+                var duplicate = SaluxPreview.Any(existing =>
+                    existing.Fia == fia && existing.AdmissionDate.Date == admission.Value.Date);
+
                 SaluxPreview.Add(new SaluxPatientPreview
                 {
-                    Fia = fia, Name = name, BirthDate = birth,
-                    AdmissionDate = admission.Value, Unit = unit, IsDuplicate = duplicate
+                    Fia = fia,
+                    Name = name,
+                    BirthDate = birth,
+                    AdmissionDate = admission.Value,
+                    Unit = unit,
+                    IsDuplicate = duplicate
                 });
             }
+
             var importedFias = SaluxPreview.Select(x => x.Fia).Distinct().ToList();
             if (importedFias.Count > 0)
             {
                 var existingAdmissions = await Db.InternacoesClinicas.AsNoTracking()
                     .Where(x => importedFias.Contains(x.Paciente.NumeroFia))
-                    .Select(x => new { x.Paciente.NumeroFia, x.DataInternacao }).ToListAsync();
+                    .Select(x => new { x.Paciente.NumeroFia, x.DataInternacao })
+                    .ToListAsync();
+
                 var existingKeys = existingAdmissions
                     .Select(x => $"{x.NumeroFia}|{x.DataInternacao:yyyy-MM-dd}")
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
                 foreach (var patient in SaluxPreview)
-                    patient.IsDuplicate |= existingKeys.Contains($"{patient.Fia}|{DateOnly.FromDateTime(patient.AdmissionDate):yyyy-MM-dd}");
+                    patient.IsDuplicate |= existingKeys.Contains(
+                        $"{patient.Fia}|{DateOnly.FromDateTime(patient.AdmissionDate):yyyy-MM-dd}");
             }
-            SaluxFileName = file.Name;
+
             if (SaluxPreview.Count == 0)
                 SaluxImportError = "Nenhum paciente válido foi encontrado na planilha.";
         }
         catch (Exception ex)
         {
-            SaluxImportError = $"Não foi possível ler a planilha. Verifique se o arquivo .xlsx está íntegro. Detalhe: {ex.Message}";
+            SaluxPreview.Clear();
+            SaluxImportError = $"Não foi possível ler a planilha. Verifique se o arquivo está íntegro e no formato .xls ou .xlsx. Detalhe: {ex.Message}";
         }
     }
 
