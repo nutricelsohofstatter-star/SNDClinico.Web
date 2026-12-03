@@ -2776,15 +2776,20 @@
             var nameColumn = headers.FirstOrDefault(x => x.Value == "nm_paciente" || x.Value == "nm paciente").Key;
             var birthColumn = headers.FirstOrDefault(x => x.Value == "dt_nascimento" || x.Value == "dt nascimento").Key;
             var fiaColumn = headers.FirstOrDefault(x => x.Value == "nr_fia" || x.Value == "nr fia").Key;
-            if (!headers.Values.Contains("dt_baixa") || !headers.Values.Contains("nm_paciente") || !headers.Values.Contains("dt_nascimento") || !headers.Values.Contains("nr_fia"))
+            var unitHeader = headers.FirstOrDefault(x => x.Value == "sc_unidade" || x.Value == "sc unidade");
+            if (!headers.Values.Contains("dt_baixa") || !headers.Values.Contains("nm_paciente") || !headers.Values.Contains("dt_nascimento") || !headers.Values.Contains("nr_fia") || string.IsNullOrEmpty(unitHeader.Value))
             {
-                SaluxImportError = "A planilha precisa conter as quatro colunas: dt_baixa, nm_paciente, dt_nascimento e nr_fia.";
+                SaluxImportError = "A planilha precisa conter as cinco colunas: dt_baixa, nm_paciente, dt_nascimento, nr_fia e sc_unidade.";
                 return;
             }
+            var unitColumn = unitHeader.Key;
 
             foreach (var row in rows.Skip(1))
             {
                 var cells = row.Elements(main + "c").ToDictionary(c => GetExcelColumnIndex((string?)c.Attribute("r") ?? ""), c => c);
+                var unit = cells.TryGetValue(unitColumn, out var unitCell) ? NormalizeSaluxHeader(CellText(unitCell)) : "";
+                if (unit is "hosp dia" or "hospital dia" or "maternidade") continue;
+
                 var name = cells.TryGetValue(nameColumn, out var nameCell) ? FormatSaluxPatientName(CellText(nameCell)) : "";
                 var birthText = cells.TryGetValue(birthColumn, out var birthCell) ? CellText(birthCell).Trim() : "";
                 var admissionText = cells.TryGetValue(admissionColumn, out var admissionCell) ? CellText(admissionCell).Trim() : "";
@@ -2803,7 +2808,6 @@
 
                 SaluxPreview.Add(new SaluxPatientPreview { Fia = fia, Name = name, BirthDate = birth, AdmissionDate = admission.Value, IsDuplicate = duplicate });
             }
-
             SaluxFileName = file.Name;
             if (SaluxPreview.Count == 0)
                 SaluxImportError = "Nenhum paciente válido foi encontrado na planilha.";
