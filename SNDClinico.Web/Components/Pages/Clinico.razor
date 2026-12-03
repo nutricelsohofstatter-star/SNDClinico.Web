@@ -2951,20 +2951,111 @@
     private async Task LoadCentralAdmissionsAsync()
     {
         var admissions = await Db.InternacoesClinicas.AsNoTracking()
-            .Include(x => x.Paciente).OrderByDescending(x => x.DataInternacao).ToListAsync();
-        TriageRows = admissions.Select(admission => new TriageRow
+            .Include(x => x.Paciente)
+            .OrderByDescending(x => x.DataInternacao)
+            .ToListAsync();
+
+        var admissionIds = admissions.Select(x => x.Id).ToList();
+        var history = await Db.RegistrosClinicos.AsNoTracking()
+            .Where(x => admissionIds.Contains(x.InternacaoClinicaId))
+            .OrderBy(x => x.DataReferencia)
+            .ThenBy(x => x.CriadoEm)
+            .ToListAsync();
+
+        var rows = new List<TriageRow>();
+        foreach (var admission in admissions)
         {
-            Id = admission.Id, Fia = admission.Paciente.NumeroFia,
-            Name = admission.Paciente.NomeCompleto,
-            BirthDate = admission.Paciente.DataNascimento?.ToDateTime(TimeOnly.MinValue),
-            Age = admission.Paciente.DataNascimento.HasValue
-                ? $"{(int)((DateOnly.FromDateTime(DateTime.Today).DayNumber - admission.Paciente.DataNascimento.Value.DayNumber) / 365.2425)} anos"
-                : "—",
-            AdmissionDate = admission.DataInternacao.ToString("dd/MM/yyyy"),
-            TriageDate = "—", Bed = "—", NutritionalState = "Não avaliado",
-            Result = "Pendente", Assistance = "Não definido",
-            RetriageDate = "—", RetriageResult = "—", Status = "pendente"
-        }).ToList();
+            var row = new TriageRow
+            {
+                Id = admission.Id,
+                Fia = admission.Paciente.NumeroFia,
+                Name = admission.Paciente.NomeCompleto,
+                BirthDate = admission.Paciente.DataNascimento?.ToDateTime(TimeOnly.MinValue),
+                Age = admission.Paciente.DataNascimento.HasValue
+                    ? $"{(int)((DateOnly.FromDateTime(DateTime.Today).DayNumber - admission.Paciente.DataNascimento.Value.DayNumber) / 365.2425)} anos"
+                    : "—",
+                AdmissionDate = admission.DataInternacao.ToString("dd/MM/yyyy"),
+                TriageDate = "—",
+                Bed = "—",
+                NutritionalState = "Não avaliado",
+                Result = "Pendente",
+                Assistance = "Não definido",
+                RetriageDate = "—",
+                RetriageResult = "—",
+                Status = "pendente"
+            };
+
+            var patientHistory = history.Where(x => x.InternacaoClinicaId == admission.Id).ToList();
+            var latestTriage = patientHistory
+                .Where(x => x.Modulo == "TRIAGEM")
+                .OrderByDescending(x => x.DataReferencia)
+                .ThenByDescending(x => x.AtualizadoEm)
+                .FirstOrDefault();
+
+            if (latestTriage is not null)
+            {
+                using var document = JsonDocument.Parse(latestTriage.ConteudoJson);
+                var root = document.RootElement;
+                row.Bed = ReadPayloadString(root, "leito") ?? "—";
+                row.TriageDate = ReadPayloadDate(root, "dataTriagem")?.ToString("dd/MM/yyyy")
+                    ?? latestTriage.DataReferencia.ToString("dd/MM/yyyy");
+                row.NutritionalState = ReadPayloadString(root, "estadoNutricional") ?? "Não avaliado";
+                row.Result = ReadPayloadString(root, "resultado") ?? "Pendente";
+                row.Assistance = ReadPayloadString(root, "nivelAssistencia") ?? "Não definido";
+                row.Method = ReadPayloadString(root, "metodo") ?? "";
+                row.DiagnosisMethod = ReadPayloadString(root, "metodoDiagnostico") ?? "";
+                row.Diagnosis = ReadPayloadString(root, "diagnostico") ?? "";
+                row.RetriageDate = ReadPayloadDate(root, "dataRetrIagemPrevista")?.ToString("dd/MM/yyyy") ?? "—";
+                row.Status = "aberto";
+            }
+
+            var latestReturn = patientHistory
+                .Where(x => x.Modulo == "RETRIAGEM")
+                .OrderByDescending(x => x.DataReferencia)
+                .ThenByDescending(x => x.CriadoEm)
+                .FirstOrDefault();
+
+            if (latestReturn is not null)
+            {
+                using var document = JsonDocument.Parse(latestReturn.ConteudoJson);
+                var root = document.RootElement;
+                row.RetriageDate = latestReturn.DataReferencia.ToString("dd/MM/yyyy");
+                row.RetriageResult = ReadPayloadString(root, "resultado") ?? "—";
+                row.ReturnNotes = ReadPayloadString(root, "observacoes") ?? "";
+                row.Status = "aberto";
+            }
+
+            var latestDischarge = patientHistory
+                .Where(x => x.Modulo == "ALTA")
+                .OrderByDescending(x => x.DataReferencia)
+                .ThenByDescending(x => x.CriadoEm)
+                .FirstOrDefault();
+
+            if (latestDischarge is not null)
+                row.Status = "alta";
+
+            rows.Add(row);
+        }
+
+        TriageRows = rows;
+    }
+
+    private static string? ReadPayloadString(JsonElement root, string propertyName)
+    {
+        if (!root.TryGetProperty(propertyName, out var value) || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return null;
+
+        return value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : value.ToString();
+    }
+
+    private static DateTime? ReadPayloadDate(JsonElement root, string propertyName)
+    {
+        var value = ReadPayloadString(root, propertyName);
+        return DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
+            ? parsed
+            : null;
     }
 
     private sealed class TriageRow
@@ -3087,15 +3178,32 @@
             diagnostico = FormDiagnosis,
             dataRetrIagemPrevista = FormRetriageDate
         });
-        Db.RegistrosClinicos.Add(new SNDClinico.Web.Data.RegistroClinico
+        var referenceDate = DateOnly.FromDateTime(triageDate);
+        var existingEvaluation = await Db.RegistrosClinicos
+            .Where(x => x.InternacaoClinicaId == admission.Id
+                && x.Modulo == "TRIAGEM"
+                && x.DataReferencia == referenceDate)
+            .OrderByDescending(x => x.AtualizadoEm)
+            .FirstOrDefaultAsync();
+
+        if (existingEvaluation is null)
         {
-            InternacaoClinicaId = admission.Id,
-            Modulo = "TRIAGEM",
-            DataReferencia = DateOnly.FromDateTime(triageDate),
-            ConteudoJson = payload,
-            CriadoEm = DateTime.UtcNow,
-            AtualizadoEm = DateTime.UtcNow
-        });
+            Db.RegistrosClinicos.Add(new RegistroClinico
+            {
+                InternacaoClinicaId = admission.Id,
+                Modulo = "TRIAGEM",
+                DataReferencia = referenceDate,
+                ConteudoJson = payload,
+                CriadoEm = DateTime.UtcNow,
+                AtualizadoEm = DateTime.UtcNow
+            });
+        }
+        else
+        {
+            existingEvaluation.ConteudoJson = payload;
+            existingEvaluation.AtualizadoEm = DateTime.UtcNow;
+        }
+
         await Db.SaveChangesAsync();
 
         var row = TriageRows.First(x => x.Id == admission.Id);
@@ -3118,28 +3226,77 @@
         OpenActionId = 0; ShowReturnModal = true;
     }
     private void CloseReturnModal() => ShowReturnModal = false;
-    private void SaveReturn()
+    private async Task SaveReturn()
     {
         if (SelectedTriageAction is null) return;
         if (!ReturnFormDate.HasValue || string.IsNullOrWhiteSpace(ReturnFormResult))
-        { ToastMessage = "Informe a data e o resultado da retriagem."; return; }
+        {
+            ToastMessage = "Informe a data e o resultado da retriagem.";
+            return;
+        }
+
+        var payload = JsonSerializer.Serialize(new
+        {
+            resultado = ReturnFormResult.Trim(),
+            observacoes = ReturnFormNotes.Trim(),
+            paciente = SelectedTriageAction.Name,
+            fia = SelectedTriageAction.Fia
+        });
+
+        Db.RegistrosClinicos.Add(new RegistroClinico
+        {
+            InternacaoClinicaId = SelectedTriageAction.Id,
+            Modulo = "RETRIAGEM",
+            DataReferencia = DateOnly.FromDateTime(ReturnFormDate.Value),
+            ConteudoJson = payload,
+            CriadoEm = DateTime.UtcNow,
+            AtualizadoEm = DateTime.UtcNow
+        });
+
+        await Db.SaveChangesAsync();
         SelectedTriageAction.RetriageDate = FormatDate(ReturnFormDate);
-        SelectedTriageAction.RetriageResult = ReturnFormResult;
-        SelectedTriageAction.ReturnNotes = ReturnFormNotes;
+        SelectedTriageAction.RetriageResult = ReturnFormResult.Trim();
+        SelectedTriageAction.ReturnNotes = ReturnFormNotes.Trim();
         SelectedTriageAction.Status = "aberto";
-        ShowReturnModal = false; ToastMessage = $"Retorno de {SelectedTriageAction.Name} registrado nesta pré-visualização.";
+        ShowReturnModal = false;
+        ToastMessage = $"Retorno de {SelectedTriageAction.Name} salvo no histórico clínico.";
     }
     private void DischargeTriage(TriageRow row)
     {
         SelectedTriageAction = row; OpenActionId = 0; ShowDischargeModal = true;
     }
     private void CloseDischargeModal() => ShowDischargeModal = false;
-    private void ConfirmDischarge()
+    private async Task ConfirmDischarge()
     {
         if (SelectedTriageAction is null) return;
+
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var alreadyDischarged = await Db.RegistrosClinicos.AnyAsync(x =>
+            x.InternacaoClinicaId == SelectedTriageAction.Id && x.Modulo == "ALTA");
+
+        if (!alreadyDischarged)
+        {
+            Db.RegistrosClinicos.Add(new RegistroClinico
+            {
+                InternacaoClinicaId = SelectedTriageAction.Id,
+                Modulo = "ALTA",
+                DataReferencia = today,
+                ConteudoJson = JsonSerializer.Serialize(new
+                {
+                    paciente = SelectedTriageAction.Name,
+                    fia = SelectedTriageAction.Fia,
+                    dataAlta = today
+                }),
+                CriadoEm = DateTime.UtcNow,
+                AtualizadoEm = DateTime.UtcNow
+            });
+
+            await Db.SaveChangesAsync();
+        }
+
         SelectedTriageAction.Status = "alta";
         ShowDischargeModal = false;
-        ToastMessage = $"Alta demonstrativa registrada para {SelectedTriageAction.Name}. O histórico foi preservado.";
+        ToastMessage = $"Alta de {SelectedTriageAction.Name} registrada no histórico clínico.";
     }
 
     private sealed record IndicatorMetric(string Label, string Value, string Detail);
