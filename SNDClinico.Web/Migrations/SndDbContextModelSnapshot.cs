@@ -277,6 +277,49 @@ namespace SNDClinico.Web.Migrations
                     b.ToTable("ImportacoesSaluxRegistros", (string)null);
                 });
 
+
+            modelBuilder.Entity("SNDClinico.Web.Data.RegistroClinico", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ConteudoJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateOnly>("DataReferencia")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("InternacaoClinicaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Modulo")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("UsuarioId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CriadoEm");
+
+                    b.HasIndex("InternacaoClinicaId", "Modulo", "DataReferencia");
+
+                    b.ToTable("RegistrosClinicos", (string)null);
+                });
+
             modelBuilder.Entity("SNDClinico.Web.Data.AjusteInventario", b =>
                 {
                     b.Property<int>("Id")
@@ -1359,6 +1402,17 @@ namespace SNDClinico.Web.Migrations
                 {
                     b.HasOne("SNDClinico.Web.Data.InternacaoClinica", "Internacao")
                         .WithMany("HistoricoImportacoes")
+                        .HasForeignKey("InternacaoClinicaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Internacao");
+                });
+
+            modelBuilder.Entity("SNDClinico.Web.Data.RegistroClinico", b =>
+                {
+                    b.HasOne("SNDClinico.Web.Data.InternacaoClinica", "Internacao")
+                        .WithMany()
                         .HasForeignKey("InternacaoClinicaId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
