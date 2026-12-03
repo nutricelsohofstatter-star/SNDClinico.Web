@@ -163,7 +163,7 @@
                                 <button type="button" class="modal-close" aria-label="Fechar" @onclick="CloseIndicatorModal">×</button>
                             </div>
                             <div class="modal-period-row">
-                                <span class="overview-period">Dados demonstrativos</span>
+                                <span class="overview-period">Dados do histórico clínico</span>
                             </div>
                             <div class="overview-metrics">
                                 @foreach (var metric in selectedSummary.Metrics)
@@ -177,13 +177,13 @@
                             </div>
                             <div class="overview-footnote">
                                 <span>ⓘ</span>
-                                Indicadores ilustrativos para definição do painel. Os valores serão conectados aos registros do sistema posteriormente.
+                                Indicadores calculados a partir dos registros persistidos no histórico clínico. Módulos sem registros apresentam zero.
                             </div>
                         </section>
                     </div>
                 }
 
-                <div class="demo-note">Esta é uma pré-visualização visual. Os indicadores exibidos são demonstrativos e não representam dados reais de pacientes.</div>
+                <div class="demo-note">Os indicadores são calculados a partir dos registros disponíveis no banco de dados.</div>
             }
             else if (ActiveSection == "triagem")
             {
@@ -1782,7 +1782,7 @@
             return;
         }
 
-        await SaveClinicalRecordAsync(admissionId, "NPO", updated.EntryDate!.Value, updated, EditingNpoId);
+        await SaveClinicalRecordAsync(admissionId, "NPO", updated.EntryDate!.Value, updated, EditingNpoId, allowMultiplePerDay: true);
         await LoadNpoRecordsAsync();
         NpoSelectedMonth = updated.EntryDate.Value.Month;
         NpoSelectedYear = updated.EntryDate.Value.Year;
@@ -1888,7 +1888,7 @@
             ReceivedMalto = FastingFormReceivedMalto,
             Emesis = FastingFormEmesis
         };
-        await SaveClinicalRecordAsync(admissionId, "ABREVIACAO_JEJUM", FastingFormDate.Value, item, EditingFastingId);
+        await SaveClinicalRecordAsync(admissionId, "ABREVIACAO_JEJUM", FastingFormDate.Value, item, EditingFastingId, allowMultiplePerDay: true);
         await LoadFastingRecordsAsync();
         ShowFastingModal = false;
         ToastMessage = "Abreviação de jejum salva no histórico do paciente.";
@@ -2469,7 +2469,7 @@
         ToastMessage = "Dados anteriores carregados para conferência.";
     }
 
-    private void CopyLastAdultMap()
+    private async Task CopyLastAdultMap()
     {
         if (!AdultMapPatients.Any()) { ToastMessage = "Não há mapa anterior para copiar."; return; }
         var lastMap = AdultMapPatients.Select(x => x.MapDate).Distinct().LastOrDefault();
@@ -2478,7 +2478,8 @@
         {
             var clone = new AdultMapPatient
             {
-                Id = AdultMapPatients.Max(x => x.Id) + 1,
+                Id = 0,
+                TriageId = patient.TriageId,
                 MapDate = MapDateDisplay,
                 Bed = patient.Bed,
                 Name = patient.Name,
@@ -2501,8 +2502,10 @@
                 CaloricAdequacy = patient.CaloricAdequacy,
                 ProteinAdequacy = patient.ProteinAdequacy
             };
-            AdultMapPatients.Add(clone);
+            if (clone.TriageId > 0 && DateTime.TryParseExact(clone.MapDate, "dd/MM/yyyy", CultureInfo.GetCultureInfo("pt-BR"), DateTimeStyles.None, out var copyDate))
+                await SaveClinicalRecordAsync(clone.TriageId, "MAPA_ADULTO", copyDate, clone);
         }
+        await LoadAdultMapRecordsAsync();
         ToastMessage = $"{copied.Count} paciente(s) copiado(s) para o mapa de {MapDateDisplay}.";
     }
 
@@ -2655,7 +2658,7 @@
             OpenPediatricPatientModal();
     }
 
-    private void CopyLastPediatricMap()
+    private async Task CopyLastPediatricMap()
     {
         if (!PediatricMapPatients.Any())
         {
@@ -2669,7 +2672,8 @@
         {
             PediatricMapPatients.Add(new PediatricMapPatient
             {
-                Id = PediatricMapPatients.Max(x => x.Id) + 1,
+                Id = 0,
+                TriageId = patient.TriageId,
                 MapDate = PediatricMapDateDisplay,
                 Bed = patient.Bed,
                 Name = patient.Name,
@@ -2689,6 +2693,12 @@
             });
         }
 
+        foreach (var clone in PediatricMapPatients.Where(x => x.MapDate == PediatricMapDateDisplay && x.Id == 0).ToList())
+        {
+            if (clone.TriageId > 0 && DateTime.TryParseExact(clone.MapDate, "dd/MM/yyyy", CultureInfo.GetCultureInfo("pt-BR"), DateTimeStyles.None, out var copyDate))
+                await SaveClinicalRecordAsync(clone.TriageId, "MAPA_PEDIATRICO", copyDate, clone);
+        }
+        await LoadPediatricMapRecordsAsync();
         ToastMessage = $"{previousPatients.Count} paciente(s) copiado(s) para o mapa pediátrico de {PediatricMapDateDisplay}.";
     }
 
@@ -2975,15 +2985,16 @@
                       select admission.Id).FirstOrDefaultAsync();
     }
 
-    private async Task SaveClinicalRecordAsync<T>(int admissionId, string module, DateTime date, T payload, int existingId = 0)
+    private async Task SaveClinicalRecordAsync<T>(int admissionId, string module, DateTime date, T payload, int existingId = 0, bool allowMultiplePerDay = false)
     {
         var referenceDate = DateOnly.FromDateTime(date);
         RegistroClinico? entity = existingId > 0
             ? await Db.RegistrosClinicos.FirstOrDefaultAsync(x => x.Id == existingId && x.InternacaoClinicaId == admissionId && x.Modulo == module)
             : null;
 
-        entity ??= await Db.RegistrosClinicos.FirstOrDefaultAsync(x =>
-            x.InternacaoClinicaId == admissionId && x.Modulo == module && x.DataReferencia == referenceDate);
+        if (entity is null && !allowMultiplePerDay)
+            entity = await Db.RegistrosClinicos.FirstOrDefaultAsync(x =>
+                x.InternacaoClinicaId == admissionId && x.Modulo == module && x.DataReferencia == referenceDate);
 
         if (entity is null)
         {
@@ -3420,45 +3431,81 @@
     private sealed record IndicatorMetric(string Label, string Value, string Detail);
     private sealed record IndicatorSummary(string Key, string Title, string Description, List<IndicatorMetric> Metrics);
 
-    private readonly List<IndicatorSummary> IndicatorSummaries = new()
+    private List<IndicatorSummary> IndicatorSummaries => BuildIndicatorSummaries();
+
+    private List<IndicatorSummary> BuildIndicatorSummaries()
     {
-        new("triagem", "Triagem nutricional", "Panorama das triagens realizadas, dos prazos de atendimento e da classificação de risco nutricional.",
-            new() {
-                new("Triagens realizadas", "186", "No período demonstrativo"),
-                new("Dentro do prazo de 48h", "92%", "Conformidade do processo"),
-                new("Pendentes", "14", "Aguardando avaliação")
-            }),
-        new("mapa-adulto", "Mapa de dietas adulto", "Panorama da distribuição de dietas e do perfil de atendimento nutricional dos pacientes adultos.",
-            new() {
-                new("Pacientes com dieta", "124", "Censo demonstrativo"),
-                new("Dieta oral", "78", "Pacientes acompanhados"),
-                new("Dieta enteral", "32", "Pacientes acompanhados")
-            }),
-        new("mapa-pediatrico", "Mapa de dietas pediatria", "Panorama da distribuição de dietas e do acompanhamento nutricional dos pacientes pediátricos.",
-            new() {
-                new("Pacientes pediátricos", "28", "Censo demonstrativo"),
-                new("Dieta oral", "19", "Pacientes acompanhados"),
-                new("Dieta enteral", "6", "Pacientes acompanhados")
-            }),
-        new("aceitacao", "Aceitação alimentar", "Visão geral da aceitação das refeições e identificação de pacientes com consumo alimentar reduzido.",
-            new() {
-                new("Aceitação média", "76%", "Média demonstrativa"),
-                new("Baixa aceitação", "12", "Pacientes em atenção"),
-                new("Refeições monitoradas", "348", "Registros demonstrativos")
-            }),
-        new("npo", "NPO", "Panorama dos pacientes em NPO, tempo de permanência e situações que exigem acompanhamento.",
-            new() {
-                new("Pacientes em NPO", "9", "Situação demonstrativa"),
-                new("Tempo médio", "11h 20min", "Permanência em NPO"),
-                new("Acima de 24 horas", "2", "Casos em atenção")
-            }),
-        new("jejum", "Abreviação de jejum", "Panorama da aplicação do protocolo de abreviação do jejum no período pré-operatório.",
-            new() {
-                new("Procedimentos avaliados", "42", "Período demonstrativo"),
-                new("Protocolo aplicado", "88%", "Adesão demonstrativa"),
-                new("Pendentes de registro", "5", "Aguardando informação")
-            })
-    };
+        var triaged = TriageRows.Where(x => x.TriageDate != "—").ToList();
+        var within48 = triaged.Count(x =>
+        {
+            var admission = ParseDate(x.AdmissionDate);
+            var triage = ParseDate(x.TriageDate);
+            return admission.HasValue && triage.HasValue && (triage.Value.Date - admission.Value.Date).TotalHours <= 48;
+        });
+        var adult = AdultMapPatients.ToList();
+        var pediatric = PediatricMapPatients.ToList();
+        var acceptanceMeals = AcceptanceRecords.Sum(x => x.MealsRegistered);
+        var acceptedValues = AcceptanceRecords.SelectMany(x => new int?[] { x.Desjejum, x.Almoco, x.LancheTarde, x.Jantar, x.Ceia })
+            .Where(x => x.HasValue).Select(x => x!.Value).ToList();
+        var acceptanceAverage = acceptedValues.Count == 0 ? 0 : (int)Math.Round(acceptedValues.Average());
+        var lowAcceptance = AcceptanceRecords.Count(x => x.AverageAcceptance < 50);
+        var activeNpo = NpoRecords.Where(x => !x.ExitDate.HasValue).ToList();
+        var npoDurations = NpoRecords.Select(x =>
+        {
+            var start = BuildNpoDateTime(x.EntryDate, x.EntryTime);
+            var end = BuildNpoDateTime(x.ExitDate, x.ExitTime) ?? (x.ExitDate.HasValue ? (DateTime?)null : DateTime.Now);
+            return start.HasValue && end.HasValue && end >= start ? (double?)(end.Value - start.Value).TotalMinutes : null;
+        }).Where(x => x.HasValue).Select(x => x!.Value).ToList();
+        var averageNpo = npoDurations.Count == 0 ? "—" : TimeSpan.FromMinutes(npoDurations.Average()).ToString(@"h'h 'mm'min'");
+        var over24 = activeNpo.Count(x =>
+        {
+            var start = BuildNpoDateTime(x.EntryDate, x.EntryTime);
+            return start.HasValue && DateTime.Now - start.Value > TimeSpan.FromHours(24);
+        });
+        var fasting = FastingRecords.ToList();
+        var malto = fasting.Count(x => x.ReceivedMalto == "Sim");
+        var maltoRate = fasting.Count == 0 ? "0%" : $"{Math.Round(malto * 100d / fasting.Count):0}%";
+
+        return new()
+        {
+            new("triagem", "Triagem nutricional", "Indicadores calculados a partir das triagens registradas no histórico dos pacientes.",
+                new() {
+                    new("Triagens realizadas", triaged.Count.ToString(CultureInfo.InvariantCulture), "Registros persistidos"),
+                    new("Dentro de 48 horas", triaged.Count == 0 ? "—" : $"{Math.Round(within48 * 100d / triaged.Count):0}%", "Considerando admissão e triagem"),
+                    new("Internações sem triagem", TriageRows.Count(x => x.TriageDate == "—").ToString(CultureInfo.InvariantCulture), "Aguardando avaliação")
+                }),
+            new("mapa-adulto", "Mapa de dietas adulto", "Distribuição baseada nos mapas adultos persistidos.",
+                new() {
+                    new("Registros no mapa", adult.Count.ToString(CultureInfo.InvariantCulture), "Registros persistidos"),
+                    new("Dieta oral", adult.Count(x => x.Diet.Contains("oral", StringComparison.OrdinalIgnoreCase)).ToString(CultureInfo.InvariantCulture), "Registros classificados como oral"),
+                    new("Dieta enteral", adult.Count(x => x.Diet.Contains("enteral", StringComparison.OrdinalIgnoreCase)).ToString(CultureInfo.InvariantCulture), "Registros classificados como enteral")
+                }),
+            new("mapa-pediatrico", "Mapa de dietas pediatria", "Distribuição baseada nos mapas pediátricos persistidos.",
+                new() {
+                    new("Registros pediátricos", pediatric.Count.ToString(CultureInfo.InvariantCulture), "Registros persistidos"),
+                    new("Dieta oral", pediatric.Count(x => x.Diet.Contains("oral", StringComparison.OrdinalIgnoreCase)).ToString(CultureInfo.InvariantCulture), "Registros classificados como oral"),
+                    new("Dieta enteral", pediatric.Count(x => x.Diet.Contains("enteral", StringComparison.OrdinalIgnoreCase)).ToString(CultureInfo.InvariantCulture), "Registros classificados como enteral")
+                }),
+            new("aceitacao", "Aceitação alimentar", "Médias calculadas a partir das refeições efetivamente registradas.",
+                new() {
+                    new("Aceitação média", acceptedValues.Count == 0 ? "—" : $"{acceptanceAverage}%", "Média das refeições registradas"),
+                    new("Registros abaixo de 50%", lowAcceptance.ToString(CultureInfo.InvariantCulture), "Pacientes com baixa aceitação média"),
+                    new("Refeições monitoradas", acceptanceMeals.ToString(CultureInfo.InvariantCulture), "Refeições ofertadas registradas")
+                }),
+            new("npo", "NPO", "Acompanhamento dos períodos de NPO persistidos.",
+                new() {
+                    new("Em andamento", activeNpo.Count.ToString(CultureInfo.InvariantCulture), "Registros sem saída"),
+                    new("Tempo médio", averageNpo, "Dos períodos com início e fim registrados"),
+                    new("Acima de 24 horas", over24.ToString(CultureInfo.InvariantCulture), "Registros em andamento")
+                }),
+            new("jejum", "Abreviação de jejum", "Dados dos procedimentos e registros de abreviação de jejum persistidos.",
+                new() {
+                    new("Procedimentos registrados", fasting.Count.ToString(CultureInfo.InvariantCulture), "Registros persistidos"),
+                    new("Receberam maltodextrina", maltoRate, "Percentual dos registros"),
+                    new("Com êmese", fasting.Count(x => x.Emesis == "Sim").ToString(CultureInfo.InvariantCulture), "Registros com êmese informada")
+                })
+        };
+    }
     private sealed record MenuItem(string Key, string Label, string Icon, string Description);
     private readonly List<MenuItem> MenuItems = new()
     {
