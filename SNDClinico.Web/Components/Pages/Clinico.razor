@@ -154,7 +154,7 @@
                 {
                     var selectedSummary = IndicatorSummaries.First(x => x.Key == SelectedIndicator);
                     <div class="indicator-modal-backdrop" @onclick="CloseIndicatorModal">
-                        <section class="indicator-modal" role="dialog" aria-modal="true" aria-labelledby="indicator-modal-title" @onclick:stopPropagation="true">
+                        <section class="indicator-modal @(SelectedIndicator == "triagem" ? "triage-indicator-premium" : "")" role="dialog" aria-modal="true" aria-labelledby="indicator-modal-title" @onclick:stopPropagation="true">
                             <div class="indicator-modal-header">
                                 <div>
                                     <span class="overview-eyebrow">VISÃO GERAL DO INDICADOR</span>
@@ -163,6 +163,58 @@
                                 </div>
                                 <button type="button" class="modal-close" aria-label="Fechar" @onclick="CloseIndicatorModal">×</button>
                             </div>
+                            @if (SelectedIndicator == "triagem")
+                            {
+                                var cohort = TriageRows.Where(x => ParseDate(x.AdmissionDate) is DateTime d && d.Month == IndicatorMonth.Month && d.Year == IndicatorMonth.Year).ToList();
+                                var done = cohort.Where(x => ParseDate(x.TriageDate).HasValue).ToList();
+                                var early = cohort.Count(x => !ParseDate(x.TriageDate).HasValue && IndicatorDischargeDays(x) == 0);
+                                var late = cohort.Count(x => !ParseDate(x.TriageDate).HasValue && IndicatorDischargeDays(x) >= 3);
+                                var days = cohort.GroupBy(x => ParseDate(x.AdmissionDate)!.Value.Date).OrderBy(x => x.Key).ToList();
+                                var goodDays = days.Count(g => g.Count(x => ParseDate(x.TriageDate).HasValue) * 100m / g.Count() > 80m);
+                                var coverage = cohort.Count == 0 ? 0m : done.Count * 100m / cohort.Count;
+                                <div class="ti-period">
+                                    <div><small>PERÍODO SELECIONADO</small><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong></div>
+                                    <div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div>
+                                </div>
+                                <div class="overview-metrics">
+                                    <div class="overview-metric"><span>Total de internações</span><strong>@cohort.Count</strong><small>Internações registradas no período</small></div>
+                                    <div class="overview-metric"><span>Triagens realizadas</span><strong>@done.Count</strong><small>Uma por internação</small></div>
+                                    <div class="overview-metric"><span>Cobertura de triagem</span><strong style="color:@(coverage > 80m ? "#16805c" : "#b45309")">@IndicatorPercent(done.Count, cohort.Count)</strong><small>Meta: acima de 80%</small></div>
+                                    <div class="overview-metric"><span>Altas antes de 24h sem triagem (aprox.)</span><strong>@early</strong><small>@IndicatorPercent(early, cohort.Count) · alta no mesmo dia</small></div>
+                                    <div class="overview-metric"><span>Altas após 48h sem triagem (aprox.)</span><strong style="color:#b45309">@late</strong><small>@IndicatorPercent(late, cohort.Count) · diferença de 3 dias ou mais</small></div>
+                                    <div class="overview-metric"><span>Dias com cobertura acima de 80%</span><strong>@goodDays / @days.Count</strong><small>@IndicatorPercent(goodDays, days.Count) dos dias com internações</small></div>
+                                </div>
+                                <div class="ti-panels">
+                                    <div class="ti-panel"><h3>Estado nutricional</h3><small>Distribuição entre pacientes triados</small>
+                                        @foreach (var group in done.GroupBy(x => string.IsNullOrWhiteSpace(x.NutritionalState) ? "Não avaliado" : x.NutritionalState).OrderByDescending(x => x.Count()))
+                                        {
+                                            var pct = group.Count() * 100m / done.Count;
+                                            <div class="ti-stat"><span>@group.Key</span><b>@group.Count() · @IndicatorPercent(group.Count(), done.Count)</b></div>
+                                            <div class="ti-track"><div style="@($"width:{pct.ToString(CultureInfo.InvariantCulture)}%;background:{IndicatorStateColor(group.Key)}")"></div></div>
+                                        }
+                                        @if (done.Count == 0) { <p>Sem triagens no período.</p> }
+                                    </div>
+                                    <div class="ti-panel"><h3>Cobertura por dia de internação</h3><small>Meta: acima de 80%</small>
+                                        <div class="ti-chart">
+                                            @foreach (var day in days)
+                                            {
+                                                var pct = day.Count(x => ParseDate(x.TriageDate).HasValue) * 100m / day.Count();
+                                                <div class="ti-column" title="@($"{day.Key:dd/MM}: {pct:0.0}%")"><div class="ti-bar" style="@($"height:{pct.ToString(CultureInfo.InvariantCulture)}%;background:{(pct > 80m ? "#16805c" : "#d97706")}")"></div><small>@day.Key.Day</small></div>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="ti-panel"><h3>Resumo diário</h3><div class="ti-table-wrap"><table class="ti-table"><thead><tr><th>Data</th><th>Internações</th><th>Triagens</th><th>Cobertura</th><th>Meta</th></tr></thead><tbody>
+                                    @foreach (var day in days)
+                                    {
+                                        var count = day.Count(x => ParseDate(x.TriageDate).HasValue);
+                                        <tr><td>@day.Key.ToString("dd/MM/yyyy")</td><td>@day.Count()</td><td>@count</td><td>@IndicatorPercent(count, day.Count())</td><td>@(count * 100m / day.Count() > 80m ? "Atingida" : "Não atingida")</td></tr>
+                                    }
+                                </tbody></table></div></div>
+                                <div class="overview-footnote">Cobertura por coorte de internação, incluindo altas precoces no denominador. Altas calculadas por datas de calendário, sem horários; intervalos de 1–2 dias não classificados nos extremos. Triagens posteriores são atribuídas à data da internação. Registros excluídos da triagem não integram esta base.</div>
+                            }
+                            else
+                            {
                             <div class="modal-period-row">
                                 <span class="overview-period">Dados do histórico clínico</span>
                             </div>
@@ -180,6 +232,7 @@
                                 <span>ⓘ</span>
                                 Indicadores calculados a partir dos registros persistidos no histórico clínico. Módulos sem registros apresentam zero.
                             </div>
+                            }
                         </section>
                     </div>
                 }
@@ -3712,6 +3765,7 @@
 
             if (latestDischarge is not null)
             {
+                row.IndicatorDischargeDate = latestDischarge.DataReferencia.ToDateTime(TimeOnly.MinValue);
                 if (latestTriage is null)
                 {
                     row.Status = "alta-sem-triagem";
@@ -3755,6 +3809,7 @@
         public string Fia { get; set; } = "";
         public DateTime? BirthDate { get; set; }
         public string AdmissionDate { get; set; } = "";
+        public DateTime? IndicatorDischargeDate { get; set; }
         public string TriageDate { get; set; } = "";
         public string Bed { get; set; } = "";
         public string Name { get; set; } = "";
@@ -4030,10 +4085,20 @@
             await Db.SaveChangesAsync();
         }
 
+        SelectedTriageAction.IndicatorDischargeDate = today.ToDateTime(TimeOnly.MinValue);
         SelectedTriageAction.Status = "alta";
         ShowDischargeModal = false;
         ToastMessage = $"Alta de {SelectedTriageAction.Name} registrada no histórico clínico.";
     }
+
+    private DateTime IndicatorMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private void ShiftIndicatorMonth(int delta) => IndicatorMonth = IndicatorMonth.AddMonths(delta);
+    private static int? IndicatorDischargeDays(TriageRow row) => row.IndicatorDischargeDate.HasValue && ParseDate(row.AdmissionDate) is DateTime d ? (row.IndicatorDischargeDate.Value.Date - d.Date).Days : null;
+    private static string IndicatorPercent(int n, int total) => total == 0 ? "—" : $"{n * 100m / total:0.0}%";
+    private static string IndicatorStateColor(string state) => state.ToLowerInvariant() switch
+    {
+        "eutrofia" => "#16805c", "desnutrição" => "#dc4545", "sobrepeso" => "#e5a22b", "obesidade" => "#e87932", _ => "#7894ad"
+    };
 
     private sealed record IndicatorMetric(string Label, string Value, string Detail);
     private sealed record IndicatorSummary(string Key, string Title, string Description, List<IndicatorMetric> Metrics);
@@ -5732,6 +5797,27 @@
         animation: indicatorModalIn .2s ease-out;
     }
 
+    .indicator-modal.triage-indicator-premium { width:min(1240px,100%); max-height:90vh; background:#f4f8fc; padding:20px; }
+    .triage-indicator-premium .indicator-modal-header { background:linear-gradient(110deg,#e2f2ff,#f2f8ff); padding:20px; border-radius:14px; }
+    .ti-period,.ti-panel { background:white; border:1px solid #dce7f3; border-radius:12px; padding:16px; margin:14px 0; }
+    .ti-period { display:flex; align-items:center; justify-content:space-between; }
+    .ti-period small,.ti-period strong { display:block; }
+    .ti-period small,.ti-panel small { color:#60788e; font-size:12px; }
+    .ti-nav { display:flex; gap:8px; }
+    .ti-nav button { border:1px solid #c8dced; background:#edf6ff; border-radius:8px; padding:6px 16px; color:#16466e; font-size:22px; cursor:pointer; }
+    .ti-panels { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px; }
+    .ti-panel h3 { margin:0 0 8px; color:#173b68; font-size:16px; }
+    .ti-stat { display:flex; justify-content:space-between; gap:8px; margin-top:12px; font-size:12px; }
+    .ti-track { height:8px; background:#edf2f7; border-radius:6px; overflow:hidden; margin-top:5px; }
+    .ti-track div { height:100%; }
+    .ti-chart { display:flex; gap:5px; height:160px; align-items:stretch; margin:20px 0; }
+    .ti-column { flex:1; min-width:0; display:flex; flex-direction:column; justify-content:flex-end; text-align:center; position:relative; }
+    .ti-bar { border-radius:4px 4px 0 0; min-height:1px; }
+    .ti-column small { font-size:9px; }
+    .ti-table-wrap { overflow:auto; }
+    .ti-table { width:100%; border-collapse:collapse; font-size:12px; }
+    .ti-table th,.ti-table td { text-align:left; padding:10px; border-bottom:1px solid #e4edf5; }
+    .ti-table th { background:#e8f2fc; color:#173b68; }
     .indicator-modal-header {
         display: flex;
         align-items: flex-start;
