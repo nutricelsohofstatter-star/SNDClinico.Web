@@ -361,11 +361,20 @@
                                 <span>Data do mapa</span>
                                 <input type="date" @bind="MapDate" />
                             </label>
-                            <button type="button" class="adult-refresh-button" @onclick="RefreshAdultMap">↻ Atualizar mapa</button>
+                            <button type="button" class="adult-refresh-button" @onclick="RefreshAdultMap">
+                                <img src="images/clinico/mapa-adulto/icone-atualizar-mapa-3d.svg" alt="" />
+                                <span>Atualizar mapa</span>
+                            </button>
                         </div>
                         <div class="adult-map-buttons">
-                            <button class="adult-add-button" @onclick="OpenAdultPatientModal">＋ Adicionar paciente</button>
-                            <button class="adult-copy-button" @onclick="CopyLastAdultMap">Copiar último mapa</button>
+                            <button type="button" class="adult-add-button" @onclick="OpenAdultPatientModal">
+                                <img src="images/clinico/mapa-adulto/icone-adicionar-paciente-3d.svg" alt="" />
+                                <span>Adicionar paciente</span>
+                            </button>
+                            <button type="button" class="adult-copy-button" @onclick="CopyLastAdultMap">
+                                <img src="images/clinico/mapa-adulto/icone-copiar-mapa-3d.svg" alt="" />
+                                <span>Copiar último mapa</span>
+                            </button>
                         </div>
                     </div>
 
@@ -416,7 +425,28 @@
                                             <td>@patient.CaloricAdequacy</td>
                                             <td><div class="adult-value-stack"><span><small>Recomendada</small>@patient.ProteinRecommended</span><span><small>Prescrita</small>@patient.ProteinPrescribed</span></div></td>
                                             <td>@patient.ProteinAdequacy</td>
-                                            <td><button type="button" class="adult-row-action" @onclick="() => EditAdultPatient(patient)">Editar</button></td>
+                                            <td>
+                                                <div class="adult-row-actions">
+                                                    <button type="button" class="adult-actions-trigger" @onclick="() => ToggleAdultRowActions(patient.Id)" aria-expanded="@(OpenAdultActionId == patient.Id)">
+                                                        <img src="images/clinico/triagem/icone-editar-triagem-3d.png" alt="" />
+                                                        <span>Ações</span><span class="adult-actions-chevron">⌄</span>
+                                                    </button>
+                                                    @if (OpenAdultActionId == patient.Id)
+                                                    {
+                                                        <div class="adult-actions-menu">
+                                                            <button type="button" class="adult-action-edit" @onclick="() => EditAdultPatient(patient)">
+                                                                <span class="adult-action-icon"><img src="images/clinico/triagem/icone-editar-triagem-3d.png" alt="" /></span>
+                                                                <span><strong>Editar registro</strong><small>Atualizar terapia nutricional</small></span>
+                                                            </button>
+                                                            <div class="adult-actions-divider"></div>
+                                                            <button type="button" class="adult-action-delete" @onclick="() => OpenDeleteAdultPatient(patient)">
+                                                                <span class="adult-action-icon"><img src="images/clinico/triagem/icone-excluir-registro-3d.svg" alt="" /></span>
+                                                                <span><strong>Excluir registro</strong><small>Retirar paciente deste mapa</small></span>
+                                                            </button>
+                                                        </div>
+                                                    }
+                                                </div>
+                                            </td>
                                         </tr>
                                     }
                                 </tbody>
@@ -1071,6 +1101,27 @@
         </div>
     </main>
 </div>
+@if (ShowDeleteAdultPatientModal && SelectedAdultPatientForDelete is not null)
+{
+    <div class="adult-modal-backdrop" @onclick="CloseDeleteAdultPatient">
+        <section class="adult-modal adult-delete-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="adult-delete-title" @onclick:stopPropagation="true">
+            <header class="adult-modal-header">
+                <div class="adult-modal-brand adult-delete-brand">!</div>
+                <div class="adult-modal-title"><h2 id="adult-delete-title">Excluir registro do mapa adulto</h2></div>
+                <button type="button" class="adult-modal-close" @onclick="CloseDeleteAdultPatient">×</button>
+            </header>
+            <div class="adult-modal-body">
+                <p><strong>@SelectedAdultPatientForDelete.Name</strong> · Leito @SelectedAdultPatientForDelete.Bed</p>
+                <p class="adult-delete-message">O registro será retirado deste mapa. A internação e todo o histórico clínico do paciente serão preservados no banco de dados.</p>
+            </div>
+            <footer class="adult-delete-footer">
+                <button type="button" class="adult-cancel" @onclick="CloseDeleteAdultPatient">Cancelar</button>
+                <button type="button" class="adult-confirm-delete" @onclick="ConfirmDeleteAdultPatient">Excluir registro</button>
+            </footer>
+        </section>
+    </div>
+}
+
 @if (ShowAdultPatientModal)
 {
     <div class="adult-modal-backdrop" @onclick="CloseAdultPatientModal">
@@ -2296,6 +2347,9 @@
     private DateTime? AdultMapDateApplied { get; set; } = DateTime.Today;
     private string AdultMapSearch { get; set; } = "";
     private bool ShowAdultPatientModal { get; set; }
+    private int OpenAdultActionId { get; set; }
+    private bool ShowDeleteAdultPatientModal { get; set; }
+    private AdultMapPatient? SelectedAdultPatientForDelete { get; set; }
     private int EditingAdultPatientId { get; set; }
     private IEnumerable<AdultMapPatient> FilteredAdultPatients => AdultMapPatients.Where(x =>
         DateTime.TryParseExact(x.MapDate, "dd/MM/yyyy", CultureInfo.GetCultureInfo("pt-BR"), DateTimeStyles.None, out var mapDay) &&
@@ -2401,6 +2455,59 @@
         AdultFormBed = triage.Bed;
         AdultFormAge = triage.Age;
         AdultFormNutritionalState = triage.NutritionalState;
+    }
+
+    private void ToggleAdultRowActions(int patientId)
+    {
+        OpenAdultActionId = OpenAdultActionId == patientId ? 0 : patientId;
+    }
+
+    private void OpenDeleteAdultPatient(AdultMapPatient patient)
+    {
+        SelectedAdultPatientForDelete = patient;
+        OpenAdultActionId = 0;
+        ShowDeleteAdultPatientModal = true;
+    }
+
+    private void CloseDeleteAdultPatient() => ShowDeleteAdultPatientModal = false;
+
+    private async Task ConfirmDeleteAdultPatient()
+    {
+        if (SelectedAdultPatientForDelete is null || SelectedAdultPatientForDelete.Id <= 0)
+        {
+            ToastMessage = "Não foi possível identificar o registro do mapa para exclusão.";
+            return;
+        }
+
+        var recordId = (long)SelectedAdultPatientForDelete.Id;
+        var alreadyExcluded = await Db.RegistrosClinicos.AnyAsync(x =>
+            x.Modulo == "MAPA_ADULTO_EXCLUSAO" && x.ConteudoJson.Contains(recordId.ToString()));
+
+        if (!alreadyExcluded)
+        {
+            Db.RegistrosClinicos.Add(new RegistroClinico
+            {
+                InternacaoClinicaId = SelectedAdultPatientForDelete.TriageId,
+                Modulo = "MAPA_ADULTO_EXCLUSAO",
+                DataReferencia = DateOnly.FromDateTime(DateTime.Today),
+                ConteudoJson = JsonSerializer.Serialize(new
+                {
+                    mapaRegistroId = recordId,
+                    paciente = SelectedAdultPatientForDelete.Name,
+                    motivo = "Registro retirado manualmente do mapa adulto",
+                    preservaHistorico = true
+                }),
+                CriadoEm = DateTime.UtcNow,
+                AtualizadoEm = DateTime.UtcNow
+            });
+            await Db.SaveChangesAsync();
+        }
+
+        var patientName = SelectedAdultPatientForDelete.Name;
+        AdultMapPatients.RemoveAll(x => x.Id == SelectedAdultPatientForDelete.Id);
+        SelectedAdultPatientForDelete = null;
+        ShowDeleteAdultPatientModal = false;
+        ToastMessage = $"Registro de {patientName} retirado do mapa. O histórico clínico foi preservado.";
     }
 
     private void EditAdultPatient(AdultMapPatient patient)
@@ -3091,8 +3198,26 @@
 
     private async Task LoadAdultMapRecordsAsync()
     {
-        var rows = await Db.RegistrosClinicos.AsNoTracking().Where(x => x.Modulo == "MAPA_ADULTO")
+        var rows = await Db.RegistrosClinicos.AsNoTracking()
+            .Where(x => x.Modulo == "MAPA_ADULTO" || x.Modulo == "MAPA_ADULTO_EXCLUSAO")
             .OrderByDescending(x => x.DataReferencia).ToListAsync();
+
+        var excludedRecordIds = rows
+            .Where(x => x.Modulo == "MAPA_ADULTO_EXCLUSAO")
+            .Select(x =>
+            {
+                try
+                {
+                    using var document = JsonDocument.Parse(x.ConteudoJson);
+                    return document.RootElement.TryGetProperty("mapaRegistroId", out var id) && id.TryGetInt64(out var value)
+                        ? value : 0L;
+                }
+                catch { return 0L; }
+            })
+            .Where(id => id > 0)
+            .ToHashSet();
+
+        rows = rows.Where(x => x.Modulo == "MAPA_ADULTO" && !excludedRecordIds.Contains(x.Id)).ToList();
         AdultMapPatients = rows.Select(x =>
         {
             var item = JsonSerializer.Deserialize<AdultMapPatient>(x.ConteudoJson) ?? new AdultMapPatient();
@@ -7230,6 +7355,71 @@
         background: #fef3c7;
         color: #a16207;
     }
+
+    .adult-refresh-button,
+    .adult-add-button,
+    .adult-copy-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        min-height: 42px;
+        padding: 0 15px;
+        border: 1px solid #d8e5f2;
+        border-radius: 12px;
+        background: #fff;
+        color: #176bb1;
+        box-shadow: 0 3px 12px rgba(24, 60, 96, .045);
+        font: 750 11px Inter,sans-serif;
+        cursor: pointer;
+        transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+    }
+    .adult-refresh-button img,
+    .adult-add-button img,
+    .adult-copy-button img {
+        width: 29px;
+        height: 29px;
+        object-fit: contain;
+        flex: 0 0 29px;
+    }
+    .adult-add-button { border-color: #d8e5f2; background: #fff; color: #176bb1; box-shadow: 0 3px 12px rgba(24,60,96,.045); }
+    .adult-copy-button { border-color: #d8e5f2; background: #fff; color: #176bb1; }
+    .adult-refresh-button:hover,
+    .adult-add-button:hover,
+    .adult-copy-button:hover { border-color: #9fc9ed; background: #f8fbff; transform: translateY(-1px); box-shadow: 0 5px 15px rgba(24,92,145,.09); }
+    .adult-row-actions { position: relative; display: flex; justify-content: center; }
+    .adult-actions-trigger {
+        display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+        min-height: 34px; padding: 0 10px; border: 1px solid #d8e5f1; border-radius: 9px;
+        background: #fff; color: #285b88; font: 750 10px Inter,sans-serif; cursor: pointer;
+        box-shadow: 0 2px 7px rgba(24,60,96,.04);
+    }
+    .adult-actions-trigger img { width: 25px; height: 25px; object-fit: contain; }
+    .adult-actions-trigger:hover { border-color: #9fc5e5; background: #f5faff; }
+    .adult-actions-chevron { color: #6c8298; font-size: 13px; }
+    .adult-actions-menu {
+        position: absolute; z-index: 30; top: calc(100% + 7px); right: 0; width: 230px;
+        padding: 8px; border: 1px solid #e1eaf2; border-radius: 15px; background: #fff;
+        box-shadow: 0 14px 35px rgba(24,53,83,.16);
+    }
+    .adult-action-edit, .adult-action-delete {
+        display: flex; width: 100%; align-items: center; gap: 10px; padding: 9px 8px;
+        border: 0; border-radius: 10px; background: transparent; text-align: left; cursor: pointer;
+    }
+    .adult-action-edit:hover { background: #f0f7fd; }
+    .adult-action-delete:hover { background: #fff1f2; }
+    .adult-action-icon { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border-radius: 10px; background: #f1f7fc; }
+    .adult-action-icon img { width: 34px; height: 34px; object-fit: contain; }
+    .adult-action-delete .adult-action-icon { background: #fff0f1; }
+    .adult-action-edit strong, .adult-action-delete strong { display: block; color: #284b68; font: 800 11px Inter,sans-serif; }
+    .adult-action-edit small, .adult-action-delete small { display: block; margin-top: 3px; color: #8494a5; font: 10px Inter,sans-serif; }
+    .adult-action-delete strong { color: #b42332; }
+    .adult-actions-divider { height: 1px; margin: 5px 4px; background: #edf1f5; }
+    .adult-delete-confirm-modal { max-width: 480px; }
+    .adult-delete-brand { background: #fff0f1; color: #b42332; }
+    .adult-delete-message { margin: 0; color: #62788e; font-size: 12px; line-height: 1.6; }
+    .adult-delete-footer { display: flex; justify-content: flex-end; gap: 9px; padding: 14px 20px 18px; }
+    .adult-confirm-delete { min-height: 36px; padding: 0 15px; border: 1px solid #b42332; border-radius: 9px; background: linear-gradient(135deg,#e34b5b,#b42332); color: #fff; font: 750 11px Inter,sans-serif; cursor: pointer; }
 
     .adult-row-action {
         height: 27px;
