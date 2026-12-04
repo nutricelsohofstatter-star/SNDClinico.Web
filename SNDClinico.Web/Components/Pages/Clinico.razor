@@ -479,11 +479,23 @@
                                 <span>Data do mapa</span>
                                 <input type="date" @bind="PediatricMapDate" />
                             </label>
-                            <button type="button" class="adult-refresh-button" @onclick="RefreshPediatricMap">↻ Atualizar mapa</button>
+                            <button type="button" class="adult-refresh-button" @onclick="RefreshPediatricMap">
+                                <svg class="adult-refresh-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M20 7v5h-5M4 17v-5h5" />
+                                    <path d="M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2" />
+                                </svg>
+                                <span>Atualizar mapa</span>
+                            </button>
                         </div>
                         <div class="adult-map-buttons">
-                            <button type="button" class="adult-add-button" @onclick="OpenPediatricPatientModal">＋ Adicionar paciente</button>
-                            <button type="button" class="adult-copy-button" @onclick="CopyLastPediatricMap">Copiar último mapa</button>
+                            <button type="button" class="adult-add-button" @onclick="OpenPediatricPatientModal">
+                                <img src="images/clinico/mapa-adulto/icone-adicionar-paciente-3d.svg" alt="" />
+                                <span>Adicionar paciente</span>
+                            </button>
+                            <button type="button" class="adult-copy-button" @onclick="CopyLastPediatricMap">
+                                <img src="images/clinico/mapa-adulto/icone-copiar-mapa-3d.svg" alt="" />
+                                <span>Copiar último mapa</span>
+                            </button>
                         </div>
                     </div>
 
@@ -547,7 +559,12 @@
                                                 </div>
                                             </td>
                                             <td>@patient.ProteinAdequacy</td>
-                                            <td><button type="button" class="adult-row-action" @onclick="() => EditPediatricPatient(patient)">Editar</button></td>
+                                            <td>
+                                                <button type="button" class="adult-actions-trigger" @onclick="() => EditPediatricPatient(patient)">
+                                                    <img src="images/clinico/triagem/btn-acoes.png" alt="" />
+                                                    <span>Editar</span>
+                                                </button>
+                                            </td>
                                         </tr>
                                     }
                                 </tbody>
@@ -1254,13 +1271,48 @@
                 <button type="button" class="adult-modal-close" @onclick="ClosePediatricPatientModal" aria-label="Fechar">×</button>
             </header>
             <div class="adult-modal-body">
+                <section class="adult-patient-summary adult-patient-summary-compact">
+                    <div class="adult-patient-picker adult-patient-picker-full adult-search-picker">
+                        <label for="pediatric-triage-patient-search">Paciente da triagem</label>
+                        <div class="adult-search-input-wrap">
+                            <span class="adult-search-glass" aria-hidden="true">⌕</span>
+                            <input id="pediatric-triage-patient-search"
+                                   type="text"
+                                   value="@PediatricPatientSearch"
+                                   @oninput="OnPediatricPatientSearchChanged"
+                                   @onfocus="() => ShowPediatricPatientOptions = true"
+                                   placeholder="Digite para buscar pelo nome do paciente..."
+                                   autocomplete="off" />
+                            @if (PediatricFormTriageId != 0)
+                            {
+                                <button type="button" class="adult-search-clear" @onclick="ClearPediatricPatientSelection" aria-label="Limpar paciente">×</button>
+                            }
+                        </div>
+                        @if (ShowPediatricPatientOptions)
+                        {
+                            <div class="adult-search-options">
+                                @foreach (var triage in FilteredPediatricTriageRows)
+                                {
+                                    <button type="button" class="adult-search-option" @onclick="() => SelectPediatricTriagePatient(triage.Id)">
+                                        @triage.Name
+                                    </button>
+                                }
+                                @if (!FilteredPediatricTriageRows.Any())
+                                {
+                                    <div class="adult-search-empty">Nenhum paciente encontrado.</div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </section>
+
                 <section class="adult-patient-identification">
                     <div class="adult-identification-grid">
-                        <label class="adult-identification-name">Nome completo<input @bind="PediatricFormName" placeholder="Nome completo do paciente" /></label>
-                        <label>Idade<input @bind="PediatricFormAge" placeholder="Ex.: 2 anos e 4 meses" /></label>
+                        <label class="adult-identification-name">Nome completo<input value="@PediatricFormName" readonly placeholder="Nome completo do paciente" /></label>
+                        <label>Idade<input value="@(string.IsNullOrWhiteSpace(PediatricFormAge) ? "—" : PediatricFormAge)" readonly /></label>
                         <label>
                             Estado nutricional
-                            <select @bind="PediatricFormNutritionalState">
+                            <select class="adult-nutritional-state-select" @bind="PediatricFormNutritionalState">
                                 <option>Não avaliado</option>
                                 <option>Desnutrição</option>
                                 <option>Eutrofia</option>
@@ -2764,6 +2816,13 @@
         $"{x.Name} {x.Bed} {x.Diet} {x.NutritionalState}".Contains(PediatricMapSearch, StringComparison.OrdinalIgnoreCase)));
     private bool ShowPediatricPatientModal { get; set; }
     private int EditingPediatricPatientId { get; set; }
+    private int PediatricFormTriageId { get; set; }
+    private string PediatricPatientSearch { get; set; } = "";
+    private bool ShowPediatricPatientOptions { get; set; }
+    private IEnumerable<TriageRow> FilteredPediatricTriageRows => TriageRows
+        .Where(x => string.IsNullOrWhiteSpace(PediatricPatientSearch) ||
+                    x.Name.Contains(PediatricPatientSearch, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(x => x.Name);
     private string PediatricFormName { get; set; } = "";
     private string PediatricFormBed { get; set; } = "";
     private string PediatricFormAge { get; set; } = "";
@@ -2783,6 +2842,9 @@
     private void ResetPediatricPatientForm()
     {
         EditingPediatricPatientId = 0;
+        PediatricFormTriageId = 0;
+        PediatricPatientSearch = "";
+        ShowPediatricPatientOptions = false;
         PediatricFormName = PediatricFormBed = PediatricFormAge = "";
         PediatricFormNutritionalState = "Não avaliado";
         PediatricFormDiet = "Não definida";
@@ -2800,6 +2862,34 @@
 
     private void ClosePediatricPatientModal() => ShowPediatricPatientModal = false;
 
+    private void OnPediatricPatientSearchChanged(ChangeEventArgs args)
+    {
+        PediatricPatientSearch = args.Value?.ToString() ?? "";
+        ShowPediatricPatientOptions = true;
+    }
+
+    private void SelectPediatricTriagePatient(int triageId)
+    {
+        PediatricFormTriageId = triageId;
+        var triage = TriageRows.FirstOrDefault(x => x.Id == triageId);
+        if (triage is null) return;
+        PediatricPatientSearch = triage.Name;
+        ShowPediatricPatientOptions = false;
+        PediatricFormName = triage.Name;
+        PediatricFormAge = triage.Age;
+        PediatricFormBed = triage.Bed;
+        PediatricFormNutritionalState = string.IsNullOrWhiteSpace(triage.NutritionalState) ? "Não avaliado" : triage.NutritionalState;
+    }
+
+    private void ClearPediatricPatientSelection()
+    {
+        PediatricFormTriageId = 0;
+        PediatricPatientSearch = "";
+        ShowPediatricPatientOptions = true;
+        PediatricFormName = PediatricFormAge = PediatricFormBed = "";
+        PediatricFormNutritionalState = "Não avaliado";
+    }
+
     private void RefreshPediatricMap()
     {
         ToastMessage = $"Mapa pediátrico atualizado para {PediatricMapDateDisplay}.";
@@ -2808,6 +2898,9 @@
     private void EditPediatricPatient(PediatricMapPatient patient)
     {
         EditingPediatricPatientId = patient.Id;
+        PediatricFormTriageId = patient.TriageId;
+        PediatricPatientSearch = patient.Name;
+        ShowPediatricPatientOptions = false;
         PediatricFormName = patient.Name;
         PediatricFormBed = patient.Bed;
         PediatricFormAge = patient.Age;
@@ -2827,7 +2920,7 @@
     private PediatricMapPatient BuildPediatricPatient(int id) => new()
     {
         Id = id,
-        TriageId = 0,
+        TriageId = PediatricFormTriageId,
         MapDate = PediatricMapDateDisplay,
         Bed = PediatricFormBed,
         Name = PediatricFormName,
@@ -2848,7 +2941,7 @@
 
     private async Task SavePediatricPatient()
     {
-        var admissionId = await ResolveAdmissionIdAsync(0, PediatricFormName);
+        var admissionId = await ResolveAdmissionIdAsync(PediatricFormTriageId, PediatricFormName);
         if (admissionId <= 0)
         {
             ToastMessage = "O paciente pediátrico precisa estar cadastrado nas internações importadas do Salux.";
