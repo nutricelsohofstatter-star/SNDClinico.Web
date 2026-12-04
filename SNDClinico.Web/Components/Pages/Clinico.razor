@@ -685,14 +685,50 @@
                             <h1>Abreviação de jejum</h1>
                             <p>Acompanhe a abreviação do jejum no pré-operatório.</p>
                         </div>
-                        <button class="fasting-primary" @onclick="OpenNewFasting">＋ <span>Novo registro</span></button>
+                        <button type="button" class="adult-add-button fasting-new-button" @onclick="OpenNewFasting">
+                            <img src="images/clinico/triagem/btn-nova-triagem.png" alt="" />
+                            <span>Novo registro</span>
+                        </button>
                     </div>
-                    <div class="fasting-search-row">
+                    <div class="fasting-filter-row">
                         <div class="fasting-search">
                             <span>⌕</span>
-                            <input @bind="FastingSearch" @bind:event="oninput" placeholder="Buscar paciente, leito ou procedimento..." />
+                            <input @bind="FastingSearch" @bind:event="oninput" placeholder="Buscar paciente" />
                         </div>
-                        <span class="fasting-count">@FilteredFastingRecords.Count() registros</span>
+                        <div class="triage-period-filter fasting-period-filter">
+                            <label>
+                                <small>MÊS</small>
+                                <select @bind="FastingSelectedMonth" aria-label="Filtrar mês dos registros de abreviação de jejum">
+                                    @foreach (var month in TriageMonths)
+                                    {
+                                        <option value="@month.Value">@month.Label</option>
+                                    }
+                                </select>
+                            </label>
+                            <span class="period-filter-divider"></span>
+                            <label>
+                                <small>ANO</small>
+                                <select @bind="FastingSelectedYear" aria-label="Filtrar ano dos registros de abreviação de jejum">
+                                    @foreach (var year in NpoYears)
+                                    {
+                                        <option value="@year">@year</option>
+                                    }
+                                </select>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="npo-toolbar fasting-toolbar">
+                        <div class="npo-tabs" role="tablist" aria-label="Situação dos registros de abreviação de jejum">
+                            <button type="button" class="npo-tab npo-tab-all @(FastingFilter == "todos" ? "active" : "")" aria-pressed="@(FastingFilter == "todos")" @onclick='() => SetFastingFilter("todos")'>
+                                <span class="npo-tab-icon"><img src="images/clinico/triagem/triagem-todos.png" alt="" /></span><span>Todos</span><b>@FastingRecordsForPeriod.Count()</b>
+                            </button>
+                            <button type="button" class="npo-tab npo-tab-ongoing @(FastingFilter == "andamento" ? "active" : "")" aria-pressed="@(FastingFilter == "andamento")" @onclick='() => SetFastingFilter("andamento")'>
+                                <span class="npo-tab-icon"><img src="images/clinico/triagem/triagem-em-aberto.png" alt="" /></span><span>Em andamento</span><b>@FastingRecordsForPeriod.Count(IsFastingOngoing)</b>
+                            </button>
+                            <button type="button" class="npo-tab npo-tab-closed @(FastingFilter == "encerrados" ? "active" : "")" aria-pressed="@(FastingFilter == "encerrados")" @onclick='() => SetFastingFilter("encerrados")'>
+                                <span class="npo-tab-icon"><img src="images/clinico/triagem/triagem-atrasados.png" alt="" /></span><span>Encerrados</span><b>@FastingRecordsForPeriod.Count(x => !IsFastingOngoing(x))</b>
+                            </button>
+                        </div>
                     </div>
                     <section class="fasting-table-panel">
                         <div class="fasting-table-wrap">
@@ -2053,6 +2089,15 @@
 
     private List<FastingRecord> FastingRecords = new();
     private string FastingSearch { get; set; } = "";
+    private int FastingSelectedMonth { get; set; } = DateTime.Today.Month;
+    private int FastingSelectedYear { get; set; } = DateTime.Today.Year;
+    private string FastingFilter { get; set; } = "todos";
+    private IEnumerable<FastingRecord> FastingRecordsForPeriod => FastingRecords.Where(x =>
+        x.Date.HasValue && x.Date.Value.Month == FastingSelectedMonth && x.Date.Value.Year == FastingSelectedYear);
+    private bool IsFastingOngoing(FastingRecord record) =>
+        string.Equals(record.ReceivedMalto, "Não informado", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(record.Emesis, "Não informado", StringComparison.OrdinalIgnoreCase);
+    private void SetFastingFilter(string filter) => FastingFilter = filter;
     private bool ShowFastingModal { get; set; }
     private int EditingFastingId { get; set; }
     private int FastingFormTriageId { get; set; }
@@ -2065,9 +2110,12 @@
     private string FastingFormReceivedMalto { get; set; } = "Não informado";
     private string FastingFormEmesis { get; set; } = "Não informado";
 
-    private IEnumerable<FastingRecord> FilteredFastingRecords => FastingRecords.Where(x =>
-        string.IsNullOrWhiteSpace(FastingSearch) ||
-        $"{x.PatientName} {x.Bed} {x.Procedure}".Contains(FastingSearch, StringComparison.OrdinalIgnoreCase));
+    private IEnumerable<FastingRecord> FilteredFastingRecords => FastingRecordsForPeriod.Where(x =>
+        (FastingFilter == "todos" ||
+         (FastingFilter == "andamento" && IsFastingOngoing(x)) ||
+         (FastingFilter == "encerrados" && !IsFastingOngoing(x))) &&
+        (string.IsNullOrWhiteSpace(FastingSearch) ||
+         $"{x.PatientName} {x.Bed} {x.Procedure}".Contains(FastingSearch, StringComparison.OrdinalIgnoreCase)));
 
     private void ResetFastingForm()
     {
@@ -8837,13 +8885,18 @@
         box-shadow: 0 5px 12px #087dcc22;
     }
 
-    .fasting-search-row {
+    .fasting-filter-row {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 14px;
-        margin-bottom: 14px;
+        gap: 12px;
+        margin-bottom: 10px;
     }
+    .fasting-search { width: min(420px,100%); height: 40px; }
+    .fasting-period-filter { width: 216px; flex: 0 0 216px; }
+    .fasting-toolbar { margin-bottom: 10px; }
+    .fasting-new-button { min-height: 40px; }
+    .fasting-new-button img { width: 21px; height: 21px; object-fit: contain; }
+
 
     .fasting-search {
         display: flex;
@@ -8897,9 +8950,11 @@
             padding: 14px 11px;
             border-bottom: 1px solid #dce7f1;
             background: #e8f2fc;
-            color: #315675;
+            color: #66717d;
             font-size: 9px;
             font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: .2px;
         }
 
         .fasting-table tbody td {
@@ -9152,14 +9207,9 @@
     }
 
     @@media(max-width:850px) {
-        .fasting-search-row {
-            align-items: stretch;
-            flex-direction: column;
-        }
-
-        .fasting-search {
-            width: 100%;
-        }
+        .fasting-filter-row { align-items: stretch; flex-direction: column; }
+        .fasting-search, .fasting-period-filter { width: 100%; }
+        .fasting-period-filter { flex-basis: auto; }
     }
 
     @@media(max-width:560px) {
