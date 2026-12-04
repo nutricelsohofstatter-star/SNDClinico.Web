@@ -1922,38 +1922,48 @@
 {
     <div class="nutrition-settings-overlay">
         <section class="nutrition-settings-modal" role="dialog" aria-modal="true">
-            <header class="nutrition-settings-header"><div class="triage-modal-brand">SND</div><h2>Clínico - Configuração de Estado Nutricional</h2><button type="button" @onclick="CloseClinicalSettings">×</button></header>
+            <header class="nutrition-settings-header"><div class="triage-modal-brand">SND</div><h2>Clínico - Configuração de Estado Nutricional</h2><button type="button" class="triage-modal-close" @onclick="CloseClinicalSettings">×</button></header>
             <div class="nutrition-settings-body">
-                <h3>Classificações nutricionais</h3>
-                <p>Gerencie as classificações utilizadas na assistência nutricional.</p>
-                <div class="nutrition-settings-add"><input @bind="nutritionGroup.NewValue" placeholder="Nova classificação" /><button type="button" @onclick="() => AddClinicalOption(nutritionGroup)">+ Nova classificação</button></div>
+                <div class="nutrition-settings-toolbar"><div><h3>Classificações nutricionais</h3><p>Gerencie as classificações e suas cores de identificação.</p></div><button type="button" class="ns-primary" @onclick="() => EditNutritionOption(null)">+ Nova classificação</button></div>
                 <table><thead><tr><th>Classificação</th><th>Cor de identificação</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
                 @foreach (var item in nutritionGroup.Items)
                 {
-                    <tr><td>@item.Name</td><td><span class="adult-state @GetNutritionalStateCssClass(item.Name)">@item.Name</span></td><td>@(item.Active ? "Ativo" : "Inativo")</td><td><button type="button" @onclick="() => item.Active = !item.Active">@(item.Active ? "Inativar" : "Ativar")</button></td></tr>
+                    <tr><td><strong>@item.Name</strong></td><td><span class="ns-chip" style="@NutritionColorStyle(item)">@item.Name</span></td><td><span class="ns-status @(item.Active ? "ns-active" : "")">@(item.Active ? "Ativo" : "Inativo")</span></td><td><div class="ns-actions"><button type="button" title="Editar" aria-label="Editar" @onclick="() => EditNutritionOption(item)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m14 5 5 5M4 20l5-1L20 8a2 2 0 0 0-4-4L5 15z"/></svg></button><button type="button" title="Ativar ou inativar" @onclick="() => item.Active = !item.Active">@(item.Active ? "Inativar" : "Ativar")</button></div></td></tr>
                 }
                 </tbody></table>
-                <p>Prévia visual: alterações ainda não são persistidas no banco de dados.</p>
             </div>
-            <footer><button type="button" @onclick="CloseClinicalSettings">Fechar</button></footer>
+            <footer><small>Prévia visual — alterações não persistidas.</small><button type="button" @onclick="CloseClinicalSettings">Fechar</button></footer>
         </section>
     </div>
+    @if (NutritionEditorOpen)
+    {
+        <div class="nutrition-settings-overlay ns-editor-overlay"><section class="nutrition-settings-modal ns-editor" role="dialog" aria-modal="true">
+            <header class="nutrition-settings-header"><div class="triage-modal-brand">SND</div><h2>@(NutritionEditingItem == null ? "Nova classificação" : "Editar classificação")</h2><button type="button" @onclick="() => NutritionEditorOpen = false">×</button></header>
+            <div class="nutrition-settings-body"><label>Nome da classificação<input @bind="NutritionEditName" /></label><label>Cor de identificação<select @bind="NutritionEditColor"><option value="gray">Cinza</option><option value="red">Vermelho</option><option value="green">Verde</option><option value="yellow">Amarelo</option><option value="blue">Azul</option><option value="purple">Roxo</option></select></label><label class="ns-check"><input type="checkbox" @bind="NutritionEditActive" /> Classificação ativa</label><p>@NutritionEditError</p></div>
+            <footer><button type="button" @onclick="() => NutritionEditorOpen = false">Cancelar</button><button type="button" class="ns-primary" @onclick="() => SaveNutritionOption(nutritionGroup)">Salvar</button></footer>
+        </section></div>
+    }
 }
 <style>
-.nutrition-settings-overlay{position:fixed;inset:0;background:#102b4666;z-index:10000;display:flex;align-items:center;justify-content:center;padding:20px}
-.nutrition-settings-modal{background:white;width:min(850px,100%);max-height:90vh;overflow:auto;border-radius:16px;color:#173b5d;font-family:Inter,sans-serif;box-shadow:0 20px 70px #102b4633}
-.nutrition-settings-header{display:flex;align-items:center;gap:12px;background:#d9e9f9;padding:14px 20px}
-.nutrition-settings-header h2{flex:1;font-size:18px;margin:0}
-.nutrition-settings-body{padding:24px}
+.nutrition-settings-overlay{position:fixed;inset:0;background:#102b4666;z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px}
+.nutrition-settings-modal{display:flex;flex-direction:column;background:white;width:min(850px,100%);max-height:90vh;overflow:hidden;border-radius:14px;color:#173b5d;font-family:Inter,sans-serif;box-shadow:0 20px 70px #102b4633}
+.nutrition-settings-header{display:flex;align-items:center;gap:12px;background:#d9e9f9;padding:12px 20px;flex-shrink:0}
+.nutrition-settings-header h2{flex:1;font-size:17px;margin:0;font-weight:650}
+.nutrition-settings-body{padding:18px 22px;overflow:auto;min-height:0}
+.nutrition-settings-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
 .nutrition-settings-body h3{margin:0;font-size:17px}
-.nutrition-settings-body p{font-size:13px;color:#64748b}
-.nutrition-settings-add{display:flex;gap:12px;margin:20px 0}
-.nutrition-settings-add input{flex:1;min-width:0;border:1px solid #cbd5e1;border-radius:8px;padding:10px}
-.nutrition-settings-modal button{border:1px solid #cbd5e1;border-radius:8px;background:white;color:#173b5d;padding:8px 12px;cursor:pointer}
-.nutrition-settings-add button{background:#087ebd;color:white;border:0}
-.nutrition-settings-body table{width:100%;border-collapse:collapse;font-size:13px}
-.nutrition-settings-body th,.nutrition-settings-body td{text-align:left;padding:12px 8px;border-bottom:1px solid #e2e8f0}
-.nutrition-settings-modal footer{display:flex;justify-content:flex-end;padding:14px 24px;border-top:1px solid #e2e8f0}
+.nutrition-settings-body p{font-size:13px;color:#64748b;margin:5px 0}
+.nutrition-settings-modal button{border:1px solid #cbd5e1;border-radius:7px;background:white;color:#173b5d;padding:7px 12px;cursor:pointer;font-size:13px;white-space:nowrap}
+.nutrition-settings-modal button.ns-primary{background:#087ebd;color:white;border:0;font-weight:600}
+.nutrition-settings-body table{width:100%;border-collapse:collapse;font-size:13px!important}
+.nutrition-settings-body table th,.nutrition-settings-body table td{text-align:left;padding:8px 10px!important;border-bottom:1px solid #e2e8f0;font-size:13px!important;color:#243b53;line-height:1.3!important}
+.nutrition-settings-body table th{background:#f1f5f9;font-weight:600}
+.ns-chip,.ns-status{display:inline-block;border-radius:6px;padding:5px 9px;font-size:12px;font-weight:600;white-space:nowrap}
+.ns-status{background:#f1f5f9;color:#64748b}.ns-status.ns-active{background:#dcfce7;color:#166534}
+.ns-actions{display:flex;align-items:center;gap:6px}.ns-actions button{display:inline-flex;align-items:center;min-height:30px}
+.nutrition-settings-modal footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:12px 22px;border-top:1px solid #e2e8f0;flex-shrink:0}
+.nutrition-settings-modal footer small{margin-right:auto;color:#64748b;font-size:11px}
+.ns-editor-overlay{z-index:10001}.ns-editor{width:min(460px,100%)}.ns-editor label{display:block;font-size:13px;font-weight:600;margin-bottom:14px}.ns-editor label input:not([type=checkbox]),.ns-editor select{display:block;width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:7px;margin-top:5px}.ns-editor .ns-check{display:flex;align-items:center;gap:8px}
 </style>
 
 @code {
@@ -2395,6 +2405,7 @@
 
     private sealed class ClinicalSettingOption
     {
+        public string Color { get; set; } = "";
         public string Name { get; set; } = "";
         public bool Active { get; set; } = true;
     }
@@ -2415,6 +2426,42 @@
         new() { Title = "Dietas — Pediatria", Description = "Opções de dieta utilizadas no mapa pediátrico.", Items = new() { new() { Name = "Oral" }, new() { Name = "Enteral" }, new() { Name = "Oral + enteral" }, new() { Name = "Jejum" } } },
         new() { Title = "Suplementos nutricionais", Description = "Produtos disponíveis para seleção nos mapas clínicos.", Items = new() { new() { Name = "Cubitan" }, new() { Name = "Ensure" }, new() { Name = "Just" }, new() { Name = "Nutren 1.5" }, new() { Name = "Proline" } } }
     };
+    private bool NutritionEditorOpen;
+    private ClinicalSettingOption? NutritionEditingItem;
+    private string NutritionEditName = "", NutritionEditColor = "gray", NutritionEditError = "";
+    private bool NutritionEditActive = true;
+    private string NutritionColor(ClinicalSettingOption item) => string.IsNullOrEmpty(item.Color) ? NormalizeSaluxHeader(item.Name) switch
+    {
+        "desnutricao" or "obesidade" or "risconutricional" => "red",
+        "eutrofia" or "semrisco" => "green",
+        "sobrepeso" or "excessodepeso" => "yellow",
+        _ => "gray"
+    } : item.Color;
+    private string NutritionColorStyle(ClinicalSettingOption item) => NutritionColor(item) switch
+    {
+        "red" => "background:#fee2e2;color:#991b1b",
+        "green" => "background:#dcfce7;color:#166534",
+        "yellow" => "background:#fef3c7;color:#92400e",
+        "blue" => "background:#dbeafe;color:#1e40af",
+        "purple" => "background:#f3e8ff;color:#6b21a8",
+        _ => "background:#e2e8f0;color:#475569"
+    };
+    private void EditNutritionOption(ClinicalSettingOption? item)
+    {
+        NutritionEditingItem = item; NutritionEditName = item?.Name ?? "";
+        NutritionEditColor = item == null ? "gray" : NutritionColor(item);
+        NutritionEditActive = item?.Active ?? true; NutritionEditError = ""; NutritionEditorOpen = true;
+    }
+    private void SaveNutritionOption(ClinicalSettingGroup group)
+    {
+        var name = NutritionEditName.Trim();
+        if (name.Length == 0 || group.Items.Any(x => x != NutritionEditingItem && string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)))
+        { NutritionEditError = "Informe um nome válido e não duplicado."; return; }
+        var item = NutritionEditingItem ?? new ClinicalSettingOption();
+        item.Name = name; item.Color = NutritionEditColor; item.Active = NutritionEditActive;
+        if (NutritionEditingItem == null) group.Items.Add(item);
+        NutritionEditorOpen = false;
+    }
     private ClinicalSettingGroup? SelectedClinicalSettingGroup { get; set; }
 
     private void OpenClinicalSettings(ClinicalSettingGroup group) => SelectedClinicalSettingGroup = group;
