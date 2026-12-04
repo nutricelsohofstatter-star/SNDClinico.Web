@@ -8569,6 +8569,21 @@
         border-bottom: 1px solid #c6def3;
     }
 
+    .npo-modal-header-branded { min-height: 68px; }
+    .npo-modal-header-branded .adult-modal-brand { flex: 0 0 40px; }
+    .npo-modal-header-branded .adult-modal-title h2 { margin: 0; }
+    .npo-patient-picker-section { position: relative; z-index: 4; overflow: visible; }
+    .npo-patient-picker-section .adult-search-picker { width: min(420px,100%); }
+    .npo-patient-picker-section .adult-search-input-wrap input { width: 100%; }
+    .npo-patient-identification .npo-form-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    .npo-patient-identification .npo-form-grid label:first-child { grid-column: 1 / -1; }
+    .npo-patient-identification .npo-form-grid input[readonly] { background: #f1f6fa; color: #64798c; cursor: default; }
+    @@media (max-width: 640px) {
+        .npo-patient-identification .npo-form-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+        .npo-patient-identification .npo-form-grid label:first-child { grid-column: 1 / -1; }
+    }
+
+
     .npo-modal-symbol {
         display: grid;
         place-items: center;
