@@ -349,19 +349,19 @@
 
                     <div class="triage-tabs" role="tablist" aria-label="Situação das triagens">
                         <button type="button" class="triage-tab tab-open @(TriageFilter == "aberto" ? "active" : "")" aria-pressed="@(TriageFilter == "aberto")" @onclick='() => SetTriageFilter("aberto")'>
-                            <span class="tab-symbol"><img src="images/clinico/triagem/triagem-em-aberto.png" alt="" /></span><span class="tab-label">Em aberto</span><b>@TriageRowsForPeriod.Count(x => x.Status == "aberto")</b>
+                            <span class="tab-symbol"><img src="images/clinico/triagem/triagem-em-aberto.png" alt="" /></span><span class="tab-label">Em aberto</span><b>@TriageRowsForPeriod.Count(x => MatchesTriageFilter(x, "aberto"))</b>
                         </button>
                         <button type="button" class="triage-tab tab-pending @(TriageFilter == "pendente" ? "active" : "")" aria-pressed="@(TriageFilter == "pendente")" @onclick='() => SetTriageFilter("pendente")'>
-                            <span class="tab-symbol"><img src="images/clinico/triagem/triagem-pendentes.png" alt="" /></span><span class="tab-label">Triagens pendentes</span><b>@TriageRowsForPeriod.Count(x => x.Status == "pendente")</b>
+                            <span class="tab-symbol"><img src="images/clinico/triagem/triagem-pendentes.png" alt="" /></span><span class="tab-label">Triagens pendentes</span><b>@TriageRowsForPeriod.Count(x => MatchesTriageFilter(x, "pendente"))</b>
                         </button>
                         <button type="button" class="triage-tab tab-overdue @(TriageFilter == "atrasado" ? "active" : "")" aria-pressed="@(TriageFilter == "atrasado")" @onclick='() => SetTriageFilter("atrasado")'>
-                            <span class="tab-symbol"><img src="images/clinico/triagem/triagem-atrasados.png" alt="" /></span><span class="tab-label">Retornos atrasados</span><b>@TriageRowsForPeriod.Count(x => x.Status == "atrasado")</b>
+                            <span class="tab-symbol"><img src="images/clinico/triagem/triagem-atrasados.png" alt="" /></span><span class="tab-label">Retornos atrasados</span><b>@TriageRowsForPeriod.Count(x => MatchesTriageFilter(x, "atrasado"))</b>
                         </button>
                         <button type="button" class="triage-tab tab-upcoming @(TriageFilter == "proximo" ? "active" : "")" aria-pressed="@(TriageFilter == "proximo")" @onclick='() => SetTriageFilter("proximo")'>
-                            <span class="tab-symbol"><img src="images/clinico/triagem/triagem-proximos.png" alt="" /></span><span class="tab-label">Próximos retornos</span><b>@TriageRowsForPeriod.Count(x => x.Status == "proximo")</b>
+                            <span class="tab-symbol"><img src="images/clinico/triagem/triagem-proximos.png" alt="" /></span><span class="tab-label">Próximos retornos</span><b>@TriageRowsForPeriod.Count(x => MatchesTriageFilter(x, "proximo"))</b>
                         </button>
                         <button type="button" class="triage-tab tab-pending @(TriageFilter == "alta-sem-triagem" ? "active" : "")" aria-pressed="@(TriageFilter == "alta-sem-triagem")" @onclick='() => SetTriageFilter("alta-sem-triagem")'>
-                            <span class="tab-symbol"><img src="images/clinico/triagem/triagem-alta-sem-triagem-3d.svg" alt="" /></span><span class="tab-label">Altas sem triagem</span><b>@TriageRowsForPeriod.Count(x => x.Status == "alta-sem-triagem")</b>
+                            <span class="tab-symbol"><img src="images/clinico/triagem/triagem-alta-sem-triagem-3d.svg" alt="" /></span><span class="tab-label">Altas sem triagem</span><b>@TriageRowsForPeriod.Count(x => MatchesTriageFilter(x, "alta-sem-triagem"))</b>
                         </button>
                         <button type="button" class="triage-tab tab-all @(TriageFilter == "todos" ? "active" : "")" aria-pressed="@(TriageFilter == "todos")" @onclick='() => SetTriageFilter("todos")'>
                             <span class="tab-symbol"><img src="images/clinico/triagem/triagem-todos.png" alt="" /></span><span class="tab-label">Todos</span><b>@TriageRowsForPeriod.Count()</b>
@@ -3910,7 +3910,7 @@
     private TriageRow? SelectedTriageAction { get; set; }
     private int EditingTriageId { get; set; }
     private IEnumerable<TriageRow> FilteredTriages => TriageRowsForPeriod.Where(x =>
-        (TriageFilter == "todos" || x.Status == TriageFilter) &&
+        MatchesTriageFilter(x, TriageFilter) &&
         (string.IsNullOrWhiteSpace(TriageSearch) || $"{x.Name} {x.Bed} {x.NutritionalState}".Contains(TriageSearch, StringComparison.OrdinalIgnoreCase)));
 
     private string FormName { get; set; } = "";
@@ -3934,6 +3934,30 @@
         ? $"{(int)((DateTime.Today - FormBirthDate.Value).TotalDays / 365.2425)} anos"
         : (EditingTriageId != 0 ? TriageRows.FirstOrDefault(x => x.Id == EditingTriageId)?.Age ?? "—" : "—");
 
+    private static DateTime? NextTriageReturn(TriageRow row)
+    {
+        var date = ParseDate(row.RetriageDate);
+        if (string.IsNullOrWhiteSpace(row.RetriageResult) || row.RetriageResult == "—") return date;
+        var level = (row.Assistance ?? "").Trim().ToLowerInvariant();
+        var interval = level.StartsWith("prim") || level == "n1" ? 7 : level.StartsWith("sec") || level == "n2" ? 4 : level.StartsWith("ter") || level == "n3" ? 2 : 0;
+        return interval > 0 ? date?.AddDays(interval) : null;
+    }
+    private static bool MatchesTriageFilter(TriageRow row, string filter)
+    {
+        var active = row.Status != "alta" && row.Status != "alta-sem-triagem";
+        var triaged = ParseDate(row.TriageDate).HasValue;
+        var next = NextTriageReturn(row);
+        return filter switch
+        {
+            "todos" => true,
+            "aberto" => active,
+            "pendente" => active && !triaged,
+            "atrasado" => active && triaged && next.HasValue && next.Value.Date < DateTime.Today,
+            "proximo" => active && triaged && next.HasValue && next.Value.Date >= DateTime.Today && next.Value.Date <= DateTime.Today.AddDays(3),
+            "alta-sem-triagem" => !active && !triaged,
+            _ => false
+        };
+    }
     private void SetTriageFilter(string filter) { TriageFilter = filter; OpenActionId = 0; }
     private void ToggleTriageActions(int id) => OpenActionId = OpenActionId == id ? 0 : id;
     private static string FormatDate(DateTime? value) => value.HasValue ? value.Value.ToString("dd/MM/yyyy") : "—";
@@ -4144,7 +4168,7 @@
         }
 
         SelectedTriageAction.IndicatorDischargeDate = today.ToDateTime(TimeOnly.MinValue);
-        SelectedTriageAction.Status = "alta";
+        SelectedTriageAction.Status = ParseDate(SelectedTriageAction.TriageDate).HasValue ? "alta" : "alta-sem-triagem";
         ShowDischargeModal = false;
         ToastMessage = $"Alta de {SelectedTriageAction.Name} registrada no histórico clínico.";
     }
