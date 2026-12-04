@@ -323,6 +323,12 @@
                                                                     <img src="images/clinico/triagem/icone-registrar-alta-3d.png" alt="" />
                                                                 </span><span class="action-menu-copy"><strong>Registrar alta</strong><small>Encerrar acompanhamento</small></span>
                                                             </button>
+                                                            <div class="action-menu-divider"></div>
+                                                            <button type="button" class="action-delete" @onclick="() => ExcludeTriage(patient)" @onclick:stopPropagation="true">
+                                                                <span class="action-menu-icon action-menu-icon-delete" aria-hidden="true">
+                                                                    <img src="images/clinico/triagem/icone-excluir-registro-3d.svg" alt="" />
+                                                                </span><span class="action-menu-copy"><strong>Excluir registro</strong><small>Retirar paciente desta lista</small></span>
+                                                            </button>
                                                         </div>
                                                     }
                                                 </div>
@@ -1550,6 +1556,27 @@
                 <p style="margin:0;color:#526b81;font-size:12px;line-height:1.6">Deseja registrar a alta nutricional deste paciente? O registro deixará de aparecer nos filtros de acompanhamento ativo, mas seu histórico será preservado.</p>
             </div>
             <footer><button @onclick="CloseDischargeModal">Cancelar</button><button class="confirm" @onclick="ConfirmDischarge">Confirmar alta</button></footer>
+        </section>
+    </div>
+}
+
+@if (ShowExcludeTriageModal && SelectedTriageAction is not null)
+{
+    <div class="triage-action-modal-backdrop" @onclick="CloseExcludeTriageModal">
+        <section class="triage-action-modal" role="dialog" aria-modal="true" aria-labelledby="exclude-triage-title" @onclick:stopPropagation="true">
+            <header class="action-modal-header">
+                <div class="triage-modal-brand triage-modal-brand-delete">!</div>
+                <div class="action-modal-heading"><h2 id="exclude-triage-title">Excluir registro da triagem</h2></div>
+                <button type="button" class="triage-modal-close" @onclick="CloseExcludeTriageModal">×</button>
+            </header>
+            <div class="action-modal-body">
+                <div class="triage-action-patient">@SelectedTriageAction.Name · Leito @SelectedTriageAction.Bed</div>
+                <p style="margin:0;color:#526b81;font-size:12px;line-height:1.6">Deseja retirar este paciente da lista de triagem? O registro será ocultado do acompanhamento, mas os dados e o histórico clínico serão preservados no banco de dados.</p>
+            </div>
+            <footer>
+                <button type="button" @onclick="CloseExcludeTriageModal">Cancelar</button>
+                <button type="button" class="confirm confirm-delete" @onclick="ConfirmExcludeTriage">Excluir da lista</button>
+            </footer>
         </section>
     </div>
 }
@@ -3165,6 +3192,9 @@
             };
 
             var patientHistory = history.Where(x => x.InternacaoClinicaId == admission.Id).ToList();
+            if (patientHistory.Any(x => x.Modulo == "EXCLUSAO_TRIAGEM"))
+                continue;
+
             var latestTriage = patientHistory
                 .Where(x => x.Modulo == "TRIAGEM")
                 .OrderByDescending(x => x.DataReferencia)
@@ -3293,6 +3323,7 @@
     private bool ShowTriageModal { get; set; }
     private bool ShowReturnModal { get; set; }
     private bool ShowDischargeModal { get; set; }
+    private bool ShowExcludeTriageModal { get; set; }
     private TriageRow? SelectedTriageAction { get; set; }
     private int EditingTriageId { get; set; }
     private IEnumerable<TriageRow> FilteredTriages => TriageRowsForPeriod.Where(x =>
@@ -3452,6 +3483,50 @@
         ShowReturnModal = false;
         ToastMessage = $"Retorno de {SelectedTriageAction.Name} salvo no histórico clínico.";
     }
+    private void ExcludeTriage(TriageRow row)
+    {
+        SelectedTriageAction = row;
+        OpenActionId = 0;
+        ShowExcludeTriageModal = true;
+    }
+
+    private void CloseExcludeTriageModal() => ShowExcludeTriageModal = false;
+
+    private async Task ConfirmExcludeTriage()
+    {
+        if (SelectedTriageAction is null) return;
+
+        var alreadyExcluded = await Db.RegistrosClinicos.AnyAsync(x =>
+            x.InternacaoClinicaId == SelectedTriageAction.Id && x.Modulo == "EXCLUSAO_TRIAGEM");
+
+        if (!alreadyExcluded)
+        {
+            Db.RegistrosClinicos.Add(new RegistroClinico
+            {
+                InternacaoClinicaId = SelectedTriageAction.Id,
+                Modulo = "EXCLUSAO_TRIAGEM",
+                DataReferencia = DateOnly.FromDateTime(DateTime.Today),
+                ConteudoJson = JsonSerializer.Serialize(new
+                {
+                    paciente = SelectedTriageAction.Name,
+                    fia = SelectedTriageAction.Fia,
+                    motivo = "Excluído manualmente da lista de triagem",
+                    preservaHistorico = true
+                }),
+                CriadoEm = DateTime.UtcNow,
+                AtualizadoEm = DateTime.UtcNow
+            });
+
+            await Db.SaveChangesAsync();
+        }
+
+        var patientName = SelectedTriageAction.Name;
+        TriageRows.RemoveAll(x => x.Id == SelectedTriageAction.Id);
+        ShowExcludeTriageModal = false;
+        SelectedTriageAction = null;
+        ToastMessage = $"{patientName} foi retirado da lista. O histórico clínico foi preservado.";
+    }
+
     private void DischargeTriage(TriageRow row)
     {
         SelectedTriageAction = row; OpenActionId = 0; ShowDischargeModal = true;
@@ -5967,6 +6042,19 @@
     line-height: 1.3;
     white-space: normal;
 }
+    .action-delete {
+        display: flex; width: 100%; align-items: center; gap: 10px; padding: 10px 12px;
+        border: 0; border-radius: 10px; background: transparent; color: #b42332;
+        text-align: left; cursor: pointer; transition: background .18s ease, transform .18s ease;
+    }
+    .action-delete:hover { background: #fff1f2; transform: translateX(2px); }
+    .action-menu-icon-delete { background: #fff0f1; }
+    .action-menu-icon-delete img { width: 34px; height: 34px; object-fit: contain; }
+    .action-delete .action-menu-copy strong { color: #b42332; }
+    .action-delete .action-menu-copy small { color: #8b6670; }
+    .triage-modal-brand-delete { background: #fff0f1; color: #b42332; }
+    .confirm-delete { background: linear-gradient(135deg, #d93648, #b42332) !important; color: #fff !important; }
+
 .triage-state {
         display: inline-flex;
         align-items: center;
