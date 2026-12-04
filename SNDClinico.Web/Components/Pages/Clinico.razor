@@ -156,13 +156,23 @@
                     <div class="indicator-modal-backdrop" @onclick="CloseIndicatorModal">
                         <section class="indicator-modal @(SelectedIndicator == "triagem" ? "triage-indicator-premium" : "")" role="dialog" aria-modal="true" aria-labelledby="indicator-modal-title" @onclick:stopPropagation="true">
                             <div class="indicator-modal-header">
-                                @if (SelectedIndicator == "triagem") { <img class="ti-header-icon" src="images/clinico/icone-triagem.png" alt="" /> }
-                                <div class="ti-header-copy">
-                                    <span class="overview-eyebrow">VISÃO GERAL DO INDICADOR</span>
-                                    <h2 id="indicator-modal-title">@selectedSummary.Title</h2>
-                                    <p>@selectedSummary.Description</p>
-                                </div>
-                                <button type="button" class="modal-close" aria-label="Fechar" @onclick="CloseIndicatorModal">×</button>
+                                @if (SelectedIndicator == "triagem")
+                                {
+                                    <div class="triage-modal-brand">SND</div>
+                                    <div class="triage-modal-heading-copy compact-modal-heading">
+                                        <h2 id="indicator-modal-title">Clínico - Indicadores de Triagem Nutricional</h2>
+                                    </div>
+                                    <button type="button" class="triage-modal-close" aria-label="Fechar" @onclick="CloseIndicatorModal">×</button>
+                                }
+                                else
+                                {
+                                    <div class="ti-header-copy">
+                                        <span class="overview-eyebrow">VISÃO GERAL DO INDICADOR</span>
+                                        <h2 id="indicator-modal-title">@selectedSummary.Title</h2>
+                                        <p>@selectedSummary.Description</p>
+                                    </div>
+                                    <button type="button" class="modal-close" aria-label="Fechar" @onclick="CloseIndicatorModal">×</button>
+                                }
                             </div>
                             @if (SelectedIndicator == "triagem")
                             {
@@ -174,7 +184,6 @@
                                 var goodDays = days.Count(g => g.Count(x => ParseDate(x.TriageDate).HasValue) * 100m / g.Count() > 80m);
                                 var coverage = cohort.Count == 0 ? 0m : done.Count * 100m / cohort.Count;
                                 <div class="ti-period">
-                                    <div><small>PERÍODO SELECIONADO</small><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong></div>
                                     <div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div>
                                 </div>
                                 <div class="overview-metrics">
@@ -5878,6 +5887,9 @@
     .ti-calendar-legend { display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:#526c81; }
     @@media(max-width:850px) { .triage-indicator-premium .overview-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     @@media(max-width:520px) { .triage-indicator-premium .overview-metrics { grid-template-columns:1fr; } }
+    .triage-indicator-premium .indicator-modal-header { display:flex; gap:12px; padding:14px 20px; background:#d9e9f9; border-bottom:1px solid #cbdced; }
+    .triage-indicator-premium .indicator-modal-header h2 { font-size:18px; margin:0; font-weight:750; }
+    .triage-indicator-premium .ti-period { justify-content:center; padding:10px; }
     .indicator-modal-header {
         display: flex;
         align-items: flex-start;
