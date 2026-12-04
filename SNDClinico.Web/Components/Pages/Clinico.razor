@@ -410,7 +410,7 @@
                                 <tbody>
                                     @foreach (var patient in FilteredAdultPatients)
                                     {
-                                        <tr>
+                                        <tr class="@(OpenAdultActionId == patient.Id ? "adult-row-menu-open" : "")">
                                             <td>@patient.MapDate</td>
                                             <td><b>@patient.Bed</b></td>
                                             <td class="adult-patient-name">@patient.Name</td>
@@ -428,7 +428,7 @@
                                             <td>
                                                 <div class="adult-row-actions">
                                                     <button type="button" class="adult-actions-trigger" @onclick="() => ToggleAdultRowActions(patient.Id)" aria-expanded="@(OpenAdultActionId == patient.Id)">
-                                                        <img src="images/clinico/triagem/icone-editar-triagem-3d.png" alt="" />
+                                                        <img src="images/clinico/triagem/btn-acoes.png" alt="" />
                                                         <span>Ações</span><span class="adult-actions-chevron">⌄</span>
                                                     </button>
                                                     @if (OpenAdultActionId == patient.Id)
@@ -7224,17 +7224,18 @@
     }
 
     .adult-map-panel {
-        overflow: hidden;
+        overflow: visible;
         border: 1px solid #d8e5f0;
         border-radius: 12px;
         background: #fff;
         box-shadow: 0 3px 12px #173b6808;
     }
 
-    .adult-map-table-wrap {
-        width: 100%;
-        overflow-x: auto;
-    }
+    .adult-map-table-wrap { width: 100%; overflow: visible; }
+    .adult-map-table { border-radius: 12px; }
+    .adult-map-table tbody tr { position: relative; }
+    .adult-map-table tbody tr.adult-row-menu-open { z-index: 50; }
+    .adult-map-table tbody tr.adult-row-menu-open td:last-child { position: relative; z-index: 51; overflow: visible; }
 
     .adult-map-table {
         width: 100%;
@@ -7371,52 +7372,37 @@
     .adult-refresh-button,
     .adult-add-button,
     .adult-copy-button {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 9px;
-        min-height: 42px;
-        padding: 0 15px;
-        border: 1px solid #d8e5f2;
-        border-radius: 12px;
-        background: #fff;
-        color: #176bb1;
-        box-shadow: 0 3px 12px rgba(24, 60, 96, .045);
-        font: 750 11px Inter,sans-serif;
-        cursor: pointer;
-        transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        min-height: 40px; padding: 0 14px; border: 1px solid #d8e5f2; border-radius: 11px;
+        background: #fff; color: #176bb1; box-shadow: 0 2px 8px rgba(24,60,96,.045);
+        font: 750 11px Inter,sans-serif; cursor: pointer;
+        transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
     }
-    .adult-refresh-button img,
-    .adult-add-button img,
-    .adult-copy-button img {
-        width: 29px;
-        height: 29px;
-        object-fit: contain;
-        flex: 0 0 29px;
+    .adult-refresh-button img, .adult-add-button img, .adult-copy-button img {
+        width: 25px; height: 25px; object-fit: contain; flex: 0 0 25px;
     }
-    .adult-add-button { border-color: #d8e5f2; background: #fff; color: #176bb1; box-shadow: 0 3px 12px rgba(24,60,96,.045); }
-    .adult-copy-button { border-color: #d8e5f2; background: #fff; color: #176bb1; }
-    .adult-refresh-button:hover,
-    .adult-add-button:hover,
-    .adult-copy-button:hover { border-color: #9fc9ed; background: #f8fbff; transform: translateY(-1px); box-shadow: 0 5px 15px rgba(24,92,145,.09); }
-    .adult-row-actions { position: relative; display: flex; justify-content: center; }
+    .adult-add-button, .adult-copy-button { border-color: #d8e5f2; background: #fff; color: #176bb1; }
+    .adult-refresh-button:hover, .adult-add-button:hover, .adult-copy-button:hover {
+        border-color: #9fc9ed; background: #f8fbff; box-shadow: 0 4px 12px rgba(24,92,145,.08);
+    }
+    .adult-row-actions { position: relative; display: flex; justify-content: center; min-width: 84px; }
     .adult-actions-trigger {
-        display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-        min-height: 34px; padding: 0 10px; border: 1px solid #d8e5f1; border-radius: 9px;
-        background: #fff; color: #285b88; font: 750 10px Inter,sans-serif; cursor: pointer;
-        box-shadow: 0 2px 7px rgba(24,60,96,.04);
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        min-width: 78px; min-height: 34px; padding: 3px 9px; white-space: nowrap;
+        border: 1px solid #d8e5f1; border-radius: 9px; background: #fff; color: #285b88;
+        font: 750 10px Inter,sans-serif; cursor: pointer; box-shadow: 0 2px 7px rgba(24,60,96,.04);
     }
-    .adult-actions-trigger img { width: 25px; height: 25px; object-fit: contain; }
-    .adult-actions-trigger:hover { border-color: #9fc5e5; background: #f5faff; }
-    .adult-actions-chevron { color: #6c8298; font-size: 13px; }
+    .adult-actions-trigger img { width: 23px; height: 23px; object-fit: contain; flex: 0 0 23px; }
+    .adult-actions-trigger:hover, .adult-actions-trigger[aria-expanded="true"] { border-color: #9fc5e5; background: #f5faff; }
+    .adult-actions-chevron { color: #6c8298; font-size: 12px; line-height: 1; }
     .adult-actions-menu {
-        position: absolute; z-index: 30; top: calc(100% + 7px); right: 0; width: 230px;
-        padding: 8px; border: 1px solid #e1eaf2; border-radius: 15px; background: #fff;
-        box-shadow: 0 14px 35px rgba(24,53,83,.16);
+        position: absolute; z-index: 999; top: calc(100% + 6px); right: 0; width: 238px;
+        padding: 8px; border: 1px solid #e1eaf2; border-radius: 13px; background: #fff;
+        box-shadow: 0 14px 35px rgba(24,53,83,.20);
     }
     .adult-action-edit, .adult-action-delete {
         display: flex; width: 100%; align-items: center; gap: 10px; padding: 9px 8px;
-        border: 0; border-radius: 10px; background: transparent; text-align: left; cursor: pointer;
+        border: 0; border-radius: 9px; background: transparent; text-align: left; cursor: pointer;
     }
     .adult-action-edit:hover { background: #f0f7fd; }
     .adult-action-delete:hover { background: #fff1f2; }
@@ -7427,6 +7413,7 @@
     .adult-action-edit small, .adult-action-delete small { display: block; margin-top: 3px; color: #8494a5; font: 10px Inter,sans-serif; }
     .adult-action-delete strong { color: #b42332; }
     .adult-actions-divider { height: 1px; margin: 5px 4px; background: #edf1f5; }
+
     .adult-delete-confirm-modal { max-width: 480px; }
     .adult-delete-brand { background: #fff0f1; color: #b42332; }
     .adult-delete-message { margin: 0; color: #62788e; font-size: 12px; line-height: 1.6; }
