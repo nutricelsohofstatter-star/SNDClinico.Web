@@ -12373,7 +12373,7 @@ else
     }
 
     private void RemoverIngredienteEditor(IngredienteFichaVm ingrediente) => FichaEmEdicao?.Ingredientes.Remove(ingrediente);
-    private decimal KcalIngrediente(IngredienteFichaVm ingrediente) => ingrediente.Calorias * (ingrediente.UnidadeNutricional == "un" ? ingrediente.QuantidadeLiquida : ingrediente.QuantidadeLiquida / 100m);
+    private decimal KcalIngrediente(IngredienteFichaVm ingrediente) => ingrediente.Calorias * (ingrediente.UnidadeNutricional == "un" ? ingrediente.QuantidadeBruta : ingrediente.QuantidadeBruta / 100m);
     private void ImprimirFicha() => JSRuntime.InvokeVoidAsync("print");
 
     private async Task SolicitarExclusaoFicha()
@@ -12659,7 +12659,7 @@ else
                 "sodio" => i.Sodio,
                 _ => 0m
             };
-            var fator = i.UnidadeNutricional == "un" ? i.QuantidadeLiquida : i.QuantidadeLiquida / 100m;
+            var fator = i.UnidadeNutricional == "un" ? i.QuantidadeBruta : i.QuantidadeBruta / 100m;
             return valor * fator;
         });
 
