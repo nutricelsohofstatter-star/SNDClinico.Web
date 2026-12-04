@@ -250,7 +250,7 @@
                             <span class="tab-symbol"><img src="images/clinico/triagem/triagem-proximos.png" alt="" /></span><span class="tab-label">Próximos retornos</span><b>@TriageRowsForPeriod.Count(x => x.Status == "proximo")</b>
                         </button>
                         <button type="button" class="triage-tab tab-pending @(TriageFilter == "alta-sem-triagem" ? "active" : "")" aria-pressed="@(TriageFilter == "alta-sem-triagem")" @onclick='() => SetTriageFilter("alta-sem-triagem")'>
-                            <span class="tab-symbol">✓</span><span class="tab-label">Altas sem triagem</span><b>@TriageRowsForPeriod.Count(x => x.Status == "alta-sem-triagem")</b>
+                            <span class="tab-symbol"><img src="images/clinico/triagem/triagem-alta-sem-triagem-3d.svg" alt="" /></span><span class="tab-label">Altas sem triagem</span><b>@TriageRowsForPeriod.Count(x => x.Status == "alta-sem-triagem")</b>
                         </button>
                         <button type="button" class="triage-tab tab-all @(TriageFilter == "todos" ? "active" : "")" aria-pressed="@(TriageFilter == "todos")" @onclick='() => SetTriageFilter("todos")'>
                             <span class="tab-symbol"><img src="images/clinico/triagem/triagem-todos.png" alt="" /></span><span class="tab-label">Todos</span><b>@TriageRowsForPeriod.Count()</b>
@@ -288,7 +288,7 @@
                                             <td>
                                                 @if (patient.Status == "alta-sem-triagem")
                                                 {
-                                                    <span class="triage-result-badge alta-sem-triagem">@patient.Result</span>
+                                                    <span class="triage-result-badge alta-sem-triagem" title="@patient.Result">Alta sem triagem</span>
                                                 }
                                                 else
                                                 {
@@ -11555,5 +11555,56 @@
         .sidebar-home-arrow {
             margin-left: 4px;
         }
+    }
+
+    /* Ajuste dos filtros: manter as seis categorias em uma única linha no desktop */
+    .triage-tabs {
+        display: grid !important;
+        grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+        flex-wrap: nowrap !important;
+    }
+    .triage-tabs .triage-tab {
+        min-width: 0;
+        min-height: 40px;
+        padding: 0 9px;
+        gap: 6px;
+        white-space: nowrap;
+    }
+    .triage-tabs .triage-tab .tab-label {
+        min-width: 0;
+        font-size: 9px;
+        line-height: 1.15;
+        white-space: nowrap;
+    }
+    .triage-tabs .triage-tab .tab-symbol {
+        width: 25px;
+        height: 25px;
+        flex: 0 0 25px;
+    }
+    .triage-tabs .triage-tab .tab-symbol img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+    }
+    .triage-result-badge.alta-sem-triagem {
+        display: inline-flex;
+        align-items: center;
+        width: max-content;
+        max-width: none;
+        padding: 4px 8px;
+        border-radius: 999px;
+        white-space: nowrap;
+        font-size: 10px;
+        line-height: 1.2;
+    }
+    @@media (max-width: 1100px) {
+        .triage-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+    }
+    @@media (max-width: 760px) {
+        .triage-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    }
+    @@media (max-width: 420px) {
+        .triage-tabs { grid-template-columns: 1fr !important; }
     }
 </style>
