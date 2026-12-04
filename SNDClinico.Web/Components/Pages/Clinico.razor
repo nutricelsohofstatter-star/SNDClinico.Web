@@ -1918,6 +1918,44 @@
     <div class="toast">ⓘ &nbsp; @ToastMessage</div>
 }
 
+@if (SelectedClinicalSettingGroup is { Title: "Estado nutricional" } nutritionGroup)
+{
+    <div class="nutrition-settings-overlay">
+        <section class="nutrition-settings-modal" role="dialog" aria-modal="true">
+            <header class="nutrition-settings-header"><div class="triage-modal-brand">SND</div><h2>Clínico - Configuração de Estado Nutricional</h2><button type="button" @onclick="CloseClinicalSettings">×</button></header>
+            <div class="nutrition-settings-body">
+                <h3>Classificações nutricionais</h3>
+                <p>Gerencie as classificações utilizadas na assistência nutricional.</p>
+                <div class="nutrition-settings-add"><input @bind="nutritionGroup.NewValue" placeholder="Nova classificação" /><button type="button" @onclick="() => AddClinicalOption(nutritionGroup)">+ Nova classificação</button></div>
+                <table><thead><tr><th>Classificação</th><th>Cor de identificação</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
+                @foreach (var item in nutritionGroup.Items)
+                {
+                    <tr><td>@item.Name</td><td><span class="adult-state @GetNutritionalStateCssClass(item.Name)">@item.Name</span></td><td>@(item.Active ? "Ativo" : "Inativo")</td><td><button type="button" @onclick="() => item.Active = !item.Active">@(item.Active ? "Inativar" : "Ativar")</button></td></tr>
+                }
+                </tbody></table>
+                <p>Prévia visual: alterações ainda não são persistidas no banco de dados.</p>
+            </div>
+            <footer><button type="button" @onclick="CloseClinicalSettings">Fechar</button></footer>
+        </section>
+    </div>
+}
+<style>
+.nutrition-settings-overlay{position:fixed;inset:0;background:#102b4666;z-index:10000;display:flex;align-items:center;justify-content:center;padding:20px}
+.nutrition-settings-modal{background:white;width:min(850px,100%);max-height:90vh;overflow:auto;border-radius:16px;color:#173b5d;font-family:Inter,sans-serif;box-shadow:0 20px 70px #102b4633}
+.nutrition-settings-header{display:flex;align-items:center;gap:12px;background:#d9e9f9;padding:14px 20px}
+.nutrition-settings-header h2{flex:1;font-size:18px;margin:0}
+.nutrition-settings-body{padding:24px}
+.nutrition-settings-body h3{margin:0;font-size:17px}
+.nutrition-settings-body p{font-size:13px;color:#64748b}
+.nutrition-settings-add{display:flex;gap:12px;margin:20px 0}
+.nutrition-settings-add input{flex:1;min-width:0;border:1px solid #cbd5e1;border-radius:8px;padding:10px}
+.nutrition-settings-modal button{border:1px solid #cbd5e1;border-radius:8px;background:white;color:#173b5d;padding:8px 12px;cursor:pointer}
+.nutrition-settings-add button{background:#087ebd;color:white;border:0}
+.nutrition-settings-body table{width:100%;border-collapse:collapse;font-size:13px}
+.nutrition-settings-body th,.nutrition-settings-body td{text-align:left;padding:12px 8px;border-bottom:1px solid #e2e8f0}
+.nutrition-settings-modal footer{display:flex;justify-content:flex-end;padding:14px 24px;border-top:1px solid #e2e8f0}
+</style>
+
 @code {
     private sealed class AcceptanceMeal { public string Label { get; set; } = ""; public string Offered { get; set; } = "Não informado"; public int Percent { get; set; } = 0; }
     private sealed class AcceptanceRecord
