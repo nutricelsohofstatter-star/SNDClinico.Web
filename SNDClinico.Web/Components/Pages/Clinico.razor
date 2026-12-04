@@ -178,12 +178,12 @@
                                     <div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div>
                                 </div>
                                 <div class="overview-metrics">
-                                    <div class="overview-metric ti-kpi ti-kpi-0"><div class="ti-kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18V6m0 8h18v4M7 14V9h5v5m0-3h7a2 2 0 0 1 2 2v1"/></svg></div><span>Total de internações</span><strong>@cohort.Count</strong><small>Internações registradas no período</small></div>
-                                    <div class="overview-metric ti-kpi ti-kpi-1"><div class="ti-kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H5v17h14V4h-3M8 3h8v4H8zM8 13l3 3 5-6"/></svg></div><span>Triagens realizadas</span><strong>@done.Count</strong><small>Uma por internação</small></div>
-                                    <div class="overview-metric ti-kpi ti-kpi-2"><div class="ti-kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 12l9-9"/></svg></div><span>Cobertura de triagem</span><strong style="color:@(coverage > 80m ? "#16805c" : "#b45309")">@IndicatorPercent(done.Count, cohort.Count)</strong><small>Meta: acima de 80%</small></div>
-                                    <div class="overview-metric ti-kpi ti-kpi-3"><div class="ti-kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H4v16h6m4-12 5 4-5 4m-6-4h11"/></svg></div><span>Altas antes de 24h sem triagem (aprox.)</span><strong>@early</strong><small>@IndicatorPercent(early, cohort.Count) · alta no mesmo dia</small></div>
-                                    <div class="overview-metric ti-kpi ti-kpi-4"><div class="ti-kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2"/></svg></div><span>Altas após 48h sem triagem (aprox.)</span><strong style="color:#b45309">@late</strong><small>@IndicatorPercent(late, cohort.Count) · diferença de 3 dias ou mais</small></div>
-                                    <div class="overview-metric ti-kpi ti-kpi-5"><div class="ti-kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v15H4zM8 3v6m8-6v6M8 15l3 3 5-5"/></svg></div><span>Dias com cobertura acima de 80%</span><strong>@goodDays / @days.Count</strong><small>@IndicatorPercent(goodDays, days.Count) dos dias com internações</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-0"><div class="ti-kpi-icon"><span class="ti-illustration" aria-hidden="true">🛏️</span></div><span>Total de internações</span><strong>@cohort.Count</strong><small>Internações registradas no período</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-1"><div class="ti-kpi-icon"><span class="ti-illustration" aria-hidden="true">📋</span></div><span>Triagens realizadas</span><strong>@done.Count</strong><small>Uma por internação</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-2"><div class="ti-kpi-icon"><span class="ti-illustration" aria-hidden="true">🎯</span></div><span>Cobertura de triagem</span><strong style="color:@(coverage > 80m ? "#16805c" : "#b45309")">@IndicatorPercent(done.Count, cohort.Count)</strong><small>Meta: acima de 80%</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-3"><div class="ti-kpi-icon"><span class="ti-illustration" aria-hidden="true">🕒</span></div><span>Altas antes de 24h sem triagem (aprox.)</span><strong>@early</strong><small>@IndicatorPercent(early, cohort.Count) · alta no mesmo dia</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-4"><div class="ti-kpi-icon"><span class="ti-illustration" aria-hidden="true">⏰</span></div><span>Altas após 48h sem triagem (aprox.)</span><strong style="color:#b45309">@late</strong><small>@IndicatorPercent(late, cohort.Count) · diferença de 3 dias ou mais</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-5"><div class="ti-kpi-icon"><span class="ti-illustration" aria-hidden="true">🗓️</span></div><span>Dias com cobertura acima de 80%</span><strong>@goodDays / @days.Count</strong><small>@IndicatorPercent(goodDays, days.Count) dos dias com internações</small></div>
                                 </div>
                                 <div class="ti-panels">
                                     <div class="ti-panel"><h3>Estado nutricional</h3><small>Distribuição entre pacientes triados</small><div class="ti-nutri-layout"><div class="ti-donut" style="@IndicatorDonut(done)"><div><strong>@done.Count</strong><small>Pacientes</small></div></div><div class="ti-legend">
@@ -196,22 +196,19 @@
                                         @if (done.Count == 0) { <p>Sem triagens no período.</p> }</div></div>
                                     </div>
                                     <div class="ti-panel"><h3>Cobertura por dia de internação</h3><small>Meta: acima de 80%</small>
-                                        <div class="ti-chart"><div class="ti-goal"><span>80%</span></div>
-                                            @foreach (var day in days)
+                                        <div class="ti-calendar">
+                                            @for (var dayNumber = 1; dayNumber <= DateTime.DaysInMonth(IndicatorMonth.Year, IndicatorMonth.Month); dayNumber++)
                                             {
-                                                var pct = day.Count(x => ParseDate(x.TriageDate).HasValue) * 100m / day.Count();
-                                                <div class="ti-column" title="@($"{day.Key:dd/MM}: {pct:0.0}%")"><div class="ti-bar" style="@($"height:{pct.ToString(CultureInfo.InvariantCulture)}%;background:{(pct > 80m ? "#16805c" : "#d97706")}")"></div><small>@day.Key.Day</small></div>
+                                                var date = new DateTime(IndicatorMonth.Year, IndicatorMonth.Month, dayNumber);
+                                                var day = days.FirstOrDefault(g => g.Key == date);
+                                                var pct = day is null ? (decimal?)null : day.Count(x => ParseDate(x.TriageDate).HasValue) * 100m / day.Count();
+                                                var status = date > DateTime.Today || !pct.HasValue ? "neutral" : pct.Value > 80m ? "good" : "bad";
+                                                <div class="ti-day @status"><b>@dayNumber</b><span>@(status == "neutral" ? "—" : $"{pct:0.#}%")</span></div>
                                             }
                                         </div>
+                                        <div class="ti-calendar-legend"><span>🟢 Acima de 80%</span><span>🔴 80% ou menos</span><span>⚪ Sem dados</span></div>
                                     </div>
                                 </div>
-                                <div class="ti-panel"><h3>Resumo diário</h3><div class="ti-table-wrap"><table class="ti-table"><thead><tr><th>Data</th><th>Internações</th><th>Triagens</th><th>Cobertura</th><th>Meta</th></tr></thead><tbody>
-                                    @foreach (var day in days)
-                                    {
-                                        var count = day.Count(x => ParseDate(x.TriageDate).HasValue);
-                                        <tr><td>@day.Key.ToString("dd/MM/yyyy")</td><td>@day.Count()</td><td>@count</td><td>@IndicatorPercent(count, day.Count())</td><td>@(count * 100m / day.Count() > 80m ? "Atingida" : "Não atingida")</td></tr>
-                                    }
-                                </tbody></table></div></div>
                                 <div class="overview-footnote">Cobertura por coorte de internação, incluindo altas precoces no denominador. Altas calculadas por datas de calendário, sem horários; intervalos de 1–2 dias não classificados nos extremos. Triagens posteriores são atribuídas à data da internação. Registros excluídos da triagem não integram esta base.</div><div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
                             }
                             else
@@ -5864,6 +5861,23 @@
     .ti-table { font-size:13px; }
     .ti-footer { position:sticky;bottom:0;background:white;margin:12px -22px 0;padding:12px 22px;display:flex;justify-content:flex-end;border-top:1px solid #dce7f3;z-index:4; }
     .ti-footer button { background:#e9f4ff;color:#173b68;border:1px solid #c6dff3;border-radius:9px;padding:10px 24px;font-weight:700;cursor:pointer; }
+    .triage-indicator-premium .overview-metrics { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .triage-indicator-premium .overview-metric.ti-kpi { display:grid;grid-template-columns:76px minmax(0,1fr);column-gap:14px;align-content:center;min-height:108px;padding:14px;background:linear-gradient(135deg,#fff,#edf6ff); }
+    .triage-indicator-premium .ti-kpi .ti-kpi-icon { grid-row:1 / 4;width:76px;height:76px;background:transparent;margin:0;align-self:center; }
+    .triage-indicator-premium .ti-kpi .ti-illustration { font-size:53px;line-height:1;min-height:0;filter:drop-shadow(0 4px 3px rgba(20,50,80,.18)); }
+    .triage-indicator-premium .ti-kpi>span { min-height:0;font-size:14px; }
+    .triage-indicator-premium .ti-kpi strong { font-size:25px;margin:5px 0; }
+    .triage-indicator-premium .overview-metric.ti-kpi-2,.triage-indicator-premium .overview-metric.ti-kpi-3,.triage-indicator-premium .overview-metric.ti-kpi-5 { background:linear-gradient(135deg,#fff,#eaf8f1); }
+    .triage-indicator-premium .overview-metric.ti-kpi-4 { background:linear-gradient(135deg,#fff,#fff2e1); }
+    .ti-calendar { display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;margin:18px 0; }
+    .ti-day { display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:44px;border-radius:8px;border:1px solid transparent;gap:3px;font-size:12px; }
+    .ti-day b { font-size:15px; }
+    .ti-day.good { background:#dcf5e5;color:#176b37;border-color:#b9e7c9; }
+    .ti-day.bad { background:#fee4e4;color:#a52222;border-color:#f3b9b9; }
+    .ti-day.neutral { background:#f0f3f6;color:#8491a0;border-color:#e4e9ef; }
+    .ti-calendar-legend { display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:#526c81; }
+    @@media(max-width:850px) { .triage-indicator-premium .overview-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @@media(max-width:520px) { .triage-indicator-premium .overview-metrics { grid-template-columns:1fr; } }
     .indicator-modal-header {
         display: flex;
         align-items: flex-start;
