@@ -1177,7 +1177,7 @@
                         <label class="adult-identification-name">Nome completo<input value="@AdultFormName" readonly placeholder="Nome completo do paciente" /></label>
                         <label>Data de nascimento<input value="@(AdultFormBirthDate?.ToString("dd/MM/yyyy") ?? "—")" readonly /></label>
                         <label>Idade<input value="@(string.IsNullOrWhiteSpace(AdultFormAge) ? "—" : AdultFormAge)" readonly /></label>
-                        <label>Estado nutricional<select @bind="AdultFormNutritionalState"><option>Não avaliado</option><option>Desnutrição</option><option>Eutrofia</option><option>Sobrepeso</option><option>Obesidade</option><option>Risco nutricional</option></select></label>
+                        <label>Estado nutricional<select class="adult-nutritional-state-select" @bind="AdultFormNutritionalState"><option>Não avaliado</option><option>Desnutrição</option><option>Eutrofia</option><option>Sobrepeso</option><option>Obesidade</option><option>Risco nutricional</option></select></label>
                         <label>Leito<input value="@(string.IsNullOrWhiteSpace(AdultFormBed) ? "—" : AdultFormBed)" readonly /></label>
                     </div>
                 </section>
@@ -2397,7 +2397,7 @@
     private int AdultFormTriageId { get; set; }
     private string AdultPatientSearch { get; set; } = "";
     private bool ShowAdultPatientOptions { get; set; }
-    private IEnumerable<dynamic> FilteredAdultTriageRows => TriageRows
+    private IEnumerable<TriageRow> FilteredAdultTriageRows => TriageRows
         .Where(x => string.IsNullOrWhiteSpace(AdultPatientSearch) ||
                     x.Name.Contains(AdultPatientSearch, StringComparison.OrdinalIgnoreCase))
         .OrderBy(x => x.Name);
@@ -2451,6 +2451,8 @@
     {
         EditingAdultPatientId = 0;
         AdultFormTriageId = 0;
+        AdultPatientSearch = "";
+        ShowAdultPatientOptions = false;
         AdultFormName = AdultFormBed = AdultFormAge = "";
         AdultFormBirthDate = null;
         AdultFormNutritionalState = "Não avaliado";
