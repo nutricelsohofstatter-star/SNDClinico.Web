@@ -154,13 +154,13 @@
                 {
                     var selectedSummary = IndicatorSummaries.First(x => x.Key == SelectedIndicator);
                     <div class="indicator-modal-backdrop" @onclick="CloseIndicatorModal">
-                        <section class="indicator-modal @((SelectedIndicator == "triagem" || SelectedIndicator == "npo") ? "triage-indicator-premium" : "")" role="dialog" aria-modal="true" aria-labelledby="indicator-modal-title" @onclick:stopPropagation="true">
+                        <section class="indicator-modal @((SelectedIndicator == "triagem" || SelectedIndicator == "npo" || SelectedIndicator == "jejum") ? "triage-indicator-premium" : "")" role="dialog" aria-modal="true" aria-labelledby="indicator-modal-title" @onclick:stopPropagation="true">
                             <div class="indicator-modal-header">
-                                @if (SelectedIndicator == "triagem" || SelectedIndicator == "npo")
+                                @if (SelectedIndicator == "triagem" || SelectedIndicator == "npo" || SelectedIndicator == "jejum")
                                 {
                                     <div class="triage-modal-brand">SND</div>
                                     <div class="triage-modal-heading-copy compact-modal-heading">
-                                        <h2 id="indicator-modal-title">Clínico - Indicadores de @(SelectedIndicator == "npo" ? "NPO" : "Triagem Nutricional")</h2>
+                                        <h2 id="indicator-modal-title">Clínico - Indicadores de @(SelectedIndicator == "npo" ? "NPO" : SelectedIndicator == "jejum" ? "Abreviação de Jejum" : "Triagem Nutricional")</h2>
                                     </div>
                                     <button type="button" class="triage-modal-close" aria-label="Fechar" @onclick="CloseIndicatorModal">×</button>
                                 }
@@ -255,6 +255,19 @@
                                             <div class="npoi-average"><span>@item.Name</span><b>@(item.Count == 0 ? "—" : NpoIndicatorFormat(item.Hours / item.Count) + " h")</b></div>
                                         }
                                     </div>
+                                </div>
+                                <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
+                            }
+                            else if (SelectedIndicator == "jejum")
+                            {
+                                var fastingMonth = FastingRecords.Where(x => x.Date.HasValue && x.Date.Value.Month == IndicatorMonth.Month && x.Date.Value.Year == IndicatorMonth.Year).ToList();
+                                var maltoCount = fastingMonth.Count(x => string.Equals(x.ReceivedMalto, "Sim", StringComparison.OrdinalIgnoreCase));
+                                var emesisCount = fastingMonth.Count(x => string.Equals(x.Emesis, "Sim", StringComparison.OrdinalIgnoreCase));
+                                <div class="ti-period"><div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div></div>
+                                <div class="overview-metrics">
+                                    <div class="overview-metric ti-kpi ti-kpi-0"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/menu/icone-menu-abreviacao-jejum.png" alt="" /></div><span>Total de abreviações de jejum</span><strong>@fastingMonth.Count</strong><small>Registros de abreviação no período</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-2"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/triagens.png" alt="" /></div><span>Total que receberam malto</span><strong style="color:#16805c">@maltoCount</strong><small>Registros com recebimento de maltodextrina</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-4"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/alta-48h.png" alt="" /></div><span>Total que apresentaram êmese</span><strong style="color:#b45309">@emesisCount</strong><small>Registros com ocorrência de êmese</small></div>
                                 </div>
                                 <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
                             }
