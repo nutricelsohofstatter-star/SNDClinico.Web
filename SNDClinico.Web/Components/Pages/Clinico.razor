@@ -2480,8 +2480,20 @@
         }
 
         var recordId = (long)SelectedAdultPatientForDelete.Id;
-        var alreadyExcluded = await Db.RegistrosClinicos.AnyAsync(x =>
-            x.Modulo == "MAPA_ADULTO_EXCLUSAO" && x.ConteudoJson.Contains(recordId.ToString()));
+        var exclusionPayloads = await Db.RegistrosClinicos.AsNoTracking()
+            .Where(x => x.Modulo == "MAPA_ADULTO_EXCLUSAO")
+            .Select(x => x.ConteudoJson)
+            .ToListAsync();
+        var alreadyExcluded = exclusionPayloads.Any(payload =>
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(payload);
+                return document.RootElement.TryGetProperty("mapaRegistroId", out var id)
+                    && id.TryGetInt64(out var value) && value == recordId;
+            }
+            catch { return false; }
+        });
 
         if (!alreadyExcluded)
         {
