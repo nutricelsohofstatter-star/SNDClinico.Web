@@ -362,7 +362,10 @@
                                 <input type="date" @bind="MapDate" />
                             </label>
                             <button type="button" class="adult-refresh-button" @onclick="RefreshAdultMap">
-                                <img src="images/clinico/mapa-adulto/icone-atualizar-mapa-3d.svg" alt="" />
+                                <svg class="adult-refresh-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M20 7v5h-5M4 17v-5h5" />
+                                    <path d="M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2" />
+                                </svg>
                                 <span>Atualizar mapa</span>
                             </button>
                         </div>
@@ -7237,6 +7240,13 @@
     .adult-map-table tbody tr.adult-row-menu-open { z-index: 50; }
     .adult-map-table tbody tr.adult-row-menu-open td:last-child { position: relative; z-index: 51; overflow: visible; }
 
+    .adult-map-table thead th:last-child,
+    .adult-map-table tbody td:last-child {
+        width: 92px; min-width: 92px; max-width: 92px;
+        box-sizing: border-box; text-align: center;
+        padding-left: 4px; padding-right: 4px;
+    }
+
     .adult-map-table {
         width: 100%;
         min-width: 1180px;
@@ -7381,11 +7391,18 @@
     .adult-refresh-button img, .adult-add-button img, .adult-copy-button img {
         width: 25px; height: 25px; object-fit: contain; flex: 0 0 25px;
     }
+    .adult-refresh-button .adult-refresh-icon {
+        width: 22px; height: 22px; flex: 0 0 22px;
+        fill: none; stroke: #1684c4; stroke-width: 1.9;
+        stroke-linecap: round; stroke-linejoin: round;
+    }
     .adult-add-button, .adult-copy-button { border-color: #d8e5f2; background: #fff; color: #176bb1; }
     .adult-refresh-button:hover, .adult-add-button:hover, .adult-copy-button:hover {
         border-color: #9fc9ed; background: #f8fbff; box-shadow: 0 4px 12px rgba(24,92,145,.08);
     }
-    .adult-row-actions { position: relative; display: flex; justify-content: center; min-width: 84px; }
+    .adult-row-actions { position: relative; display: flex; justify-content: center; width: 100%; min-width: 0; }
+    .adult-map-table tbody td:last-child .adult-actions-trigger { min-width: 76px; max-width: 82px; padding: 3px 6px; gap: 4px; }
+    .adult-map-table tbody td:last-child .adult-actions-trigger img { width: 20px; height: 20px; flex-basis: 20px; }
     .adult-actions-trigger {
         display: inline-flex; align-items: center; justify-content: center; gap: 6px;
         min-width: 78px; min-height: 34px; padding: 3px 9px; white-space: nowrap;
