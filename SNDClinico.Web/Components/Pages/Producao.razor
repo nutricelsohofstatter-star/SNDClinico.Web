@@ -12156,7 +12156,28 @@ else
                 existente.Sodio = Formulario.Sodio;
                 existente.FatorCorrecao = Formulario.FatorCorrecao;
 
+                // O cadastro de alimentos é a fonte mestre da composição nutricional.
+                // Atualiza os snapshots nutricionais de todas as fichas técnicas vinculadas,
+                // para que fichas, cardápios e relatórios passem a usar os valores corrigidos.
+                var ingredientesVinculados = await Db.IngredientesFicha
+                    .Where(i => i.AlimentoId == existente.Id)
+                    .ToListAsync();
+
+                foreach (var ingrediente in ingredientesVinculados)
+                {
+                    ingrediente.CaloriasSnapshot = existente.Calorias;
+                    ingrediente.CarboidratosSnapshot = existente.Carboidratos;
+                    ingrediente.ProteinasSnapshot = existente.Proteinas;
+                    ingrediente.LipidiosSnapshot = existente.Lipidios;
+                    ingrediente.FibrasSnapshot = existente.Fibras;
+                    ingrediente.SodioSnapshot = existente.Sodio;
+                }
+
                 await Db.SaveChangesAsync();
+
+                // Atualiza os dados em memória usados pelas telas de fichas,
+                // planejamento de cardápios e relatórios desta sessão.
+                await CarregarFichasAsync();
 
                 var indice = Alimentos.FindIndex(a => a.Id == existente.Id);
                 if (indice >= 0)
