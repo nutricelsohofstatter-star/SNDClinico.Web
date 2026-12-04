@@ -1138,16 +1138,38 @@
             </header>
             <div class="adult-modal-body">
                 <section class="adult-patient-summary adult-patient-summary-compact">
-                    <label class="adult-patient-picker adult-patient-picker-full">
-                        Paciente da triagem
-                        <select @bind="AdultFormTriageId" @bind:after="LoadAdultPatientFromTriage">
-                            <option value="0">Selecione um paciente internado...</option>
-                            @foreach (var triage in TriageRows.OrderByDescending(x => ParseDate(x.AdmissionDate)))
+                    <div class="adult-patient-picker adult-patient-picker-full adult-search-picker">
+                        <label for="adult-triage-patient-search">Paciente da triagem</label>
+                        <div class="adult-search-input-wrap">
+                            <span class="adult-search-glass" aria-hidden="true">⌕</span>
+                            <input id="adult-triage-patient-search"
+                                   type="text"
+                                   value="@AdultPatientSearch"
+                                   @oninput="OnAdultPatientSearchChanged"
+                                   @onfocus="ShowAdultPatientOptions = true"
+                                   placeholder="Digite para buscar pelo nome do paciente..."
+                                   autocomplete="off" />
+                            @if (AdultFormTriageId != 0)
                             {
-                                <option value="@triage.Id">@triage.Name — Leito @triage.Bed · Internação @triage.AdmissionDate</option>
+                                <button type="button" class="adult-search-clear" @onclick="ClearAdultPatientSelection" aria-label="Limpar paciente">×</button>
                             }
-                        </select>
-                    </label>
+                        </div>
+                        @if (ShowAdultPatientOptions)
+                        {
+                            <div class="adult-search-options">
+                                @foreach (var triage in FilteredAdultTriageRows)
+                                {
+                                    <button type="button" class="adult-search-option" @onclick="() => SelectAdultTriagePatient(triage.Id)">
+                                        @triage.Name
+                                    </button>
+                                }
+                                @if (!FilteredAdultTriageRows.Any())
+                                {
+                                    <div class="adult-search-empty">Nenhum paciente encontrado.</div>
+                                }
+                            </div>
+                        }
+                    </div>
                 </section>
 
                 <section class="adult-patient-identification">
@@ -1155,7 +1177,7 @@
                         <label class="adult-identification-name">Nome completo<input value="@AdultFormName" readonly placeholder="Nome completo do paciente" /></label>
                         <label>Data de nascimento<input value="@(AdultFormBirthDate?.ToString("dd/MM/yyyy") ?? "—")" readonly /></label>
                         <label>Idade<input value="@(string.IsNullOrWhiteSpace(AdultFormAge) ? "—" : AdultFormAge)" readonly /></label>
-                        <label>Estado nutricional<select @bind="AdultFormNutritionalState"><option>Não avaliado</option><option>Desnutrição</option><option>Eutrofia</option><option>Sobrepeso</option><option>Obesidade</option><option>Risco nutricional</option></select></label>
+                        <label>Estado nutricional<select class="adult-nutritional-state-select" @bind="AdultFormNutritionalState"><option>Não avaliado</option><option>Desnutrição</option><option>Eutrofia</option><option>Sobrepeso</option><option>Obesidade</option><option>Risco nutricional</option></select></label>
                         <label>Leito<input value="@(string.IsNullOrWhiteSpace(AdultFormBed) ? "—" : AdultFormBed)" readonly /></label>
                     </div>
                 </section>
@@ -2373,6 +2395,12 @@
     private string AdultProteinAdequacy => CalculateAdequacy(AdultFormProteinPrescribed, AdultFormProteinRecommended);
 
     private int AdultFormTriageId { get; set; }
+    private string AdultPatientSearch { get; set; } = "";
+    private bool ShowAdultPatientOptions { get; set; }
+    private IEnumerable<TriageRow> FilteredAdultTriageRows => TriageRows
+        .Where(x => string.IsNullOrWhiteSpace(AdultPatientSearch) ||
+                    x.Name.Contains(AdultPatientSearch, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(x => x.Name);
     private List<AdultSupplementSelection> AdultFormSupplements { get; set; } = new();
     private string AdultFormName { get; set; } = "";
     private DateTime? AdultFormBirthDate { get; set; }
@@ -2423,6 +2451,8 @@
     {
         EditingAdultPatientId = 0;
         AdultFormTriageId = 0;
+        AdultPatientSearch = "";
+        ShowAdultPatientOptions = false;
         AdultFormName = AdultFormBed = AdultFormAge = "";
         AdultFormBirthDate = null;
         AdultFormNutritionalState = "Não avaliado";
@@ -2447,6 +2477,33 @@
     {
         AdultMapDateApplied = MapDate;
         ToastMessage = $"Mapa atualizado para {MapDateDisplay}.";
+    }
+
+    private void OnAdultPatientSearchChanged(ChangeEventArgs args)
+    {
+        AdultPatientSearch = args.Value?.ToString() ?? "";
+        ShowAdultPatientOptions = true;
+    }
+
+    private void SelectAdultTriagePatient(int triageId)
+    {
+        AdultFormTriageId = triageId;
+        var triage = TriageRows.FirstOrDefault(x => x.Id == triageId);
+        AdultPatientSearch = triage?.Name ?? "";
+        ShowAdultPatientOptions = false;
+        LoadAdultPatientFromTriage();
+    }
+
+    private void ClearAdultPatientSelection()
+    {
+        AdultFormTriageId = 0;
+        AdultPatientSearch = "";
+        ShowAdultPatientOptions = true;
+        AdultFormName = "";
+        AdultFormBirthDate = null;
+        AdultFormBed = "";
+        AdultFormAge = "";
+        AdultFormNutritionalState = "Não avaliado";
     }
 
     private void LoadAdultPatientFromTriage()
@@ -10239,7 +10296,33 @@
         font-weight: 800;
     }
 
-        .adult-patient-picker select {
+        .adult-search-picker { position: relative; display: flex; flex-direction: column; gap: 7px; }
+    .adult-search-input-wrap { position: relative; display: flex; align-items: center; }
+    .adult-search-glass { position: absolute; left: 13px; color: #7b91a6; font-size: 20px; pointer-events: none; }
+    .adult-search-input-wrap input {
+        width: 100%; min-height: 42px; padding: 0 40px 0 39px; border: 1px solid #d5e1ec;
+        border-radius: 10px; outline: none; background: #fff; color: #294b68;
+        font: 500 12px Inter,sans-serif; transition: border-color .18s, box-shadow .18s;
+    }
+    .adult-search-input-wrap input:focus { border-color: #69a9d8; box-shadow: 0 0 0 3px rgba(39,139,202,.10); }
+    .adult-search-clear { position: absolute; right: 9px; width: 25px; height: 25px; border: 0; border-radius: 50%; background: #eef4f9; color: #5e7890; font-size: 17px; cursor: pointer; }
+    .adult-search-options {
+        position: absolute; z-index: 1000; top: calc(100% + 4px); left: 0; right: 0;
+        max-height: 230px; overflow-y: auto; padding: 5px; border: 1px solid #dbe6ef;
+        border-radius: 11px; background: #fff; box-shadow: 0 12px 28px rgba(28,57,86,.16);
+    }
+    .adult-search-option { display: block; width: 100%; padding: 10px 11px; border: 0; border-radius: 7px; background: transparent; color: #35536d; text-align: left; font: 500 12px Inter,sans-serif; cursor: pointer; }
+    .adult-search-option:hover { background: #edf6fd; color: #126da9; }
+    .adult-search-empty { padding: 13px 11px; color: #8495a5; font: 11px Inter,sans-serif; }
+    .adult-identification-grid label select {
+        width: 100%; min-height: 42px; padding: 0 38px 0 12px; border: 1px solid #d5e1ec;
+        border-radius: 10px; outline: none; appearance: auto; background-color: #fff;
+        color: #294b68; font: 600 12px Inter,sans-serif; box-shadow: 0 2px 7px rgba(30,65,95,.035);
+        transition: border-color .18s, box-shadow .18s;
+    }
+    .adult-identification-grid label select:focus { border-color: #69a9d8; box-shadow: 0 0 0 3px rgba(39,139,202,.10); }
+
+    .adult-patient-picker select {
             width: 100%;
             min-width: 0;
             height: 36px;
