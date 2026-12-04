@@ -154,13 +154,13 @@
                 {
                     var selectedSummary = IndicatorSummaries.First(x => x.Key == SelectedIndicator);
                     <div class="indicator-modal-backdrop" @onclick="CloseIndicatorModal">
-                        <section class="indicator-modal @(SelectedIndicator == "triagem" ? "triage-indicator-premium" : "")" role="dialog" aria-modal="true" aria-labelledby="indicator-modal-title" @onclick:stopPropagation="true">
+                        <section class="indicator-modal @((SelectedIndicator == "triagem" || SelectedIndicator == "npo") ? "triage-indicator-premium" : "")" role="dialog" aria-modal="true" aria-labelledby="indicator-modal-title" @onclick:stopPropagation="true">
                             <div class="indicator-modal-header">
-                                @if (SelectedIndicator == "triagem")
+                                @if (SelectedIndicator == "triagem" || SelectedIndicator == "npo")
                                 {
                                     <div class="triage-modal-brand">SND</div>
                                     <div class="triage-modal-heading-copy compact-modal-heading">
-                                        <h2 id="indicator-modal-title">Clínico - Indicadores de Triagem Nutricional</h2>
+                                        <h2 id="indicator-modal-title">Clínico - Indicadores de @(SelectedIndicator == "npo" ? "NPO" : "Triagem Nutricional")</h2>
                                     </div>
                                     <button type="button" class="triage-modal-close" aria-label="Fechar" @onclick="CloseIndicatorModal">×</button>
                                 }
@@ -216,6 +216,44 @@
                                             }
                                         </div>
                                         <div class="ti-calendar-legend"><span>🟢 Acima de 80%</span><span>🔴 80% ou menos</span><span>⚪ Sem dados</span></div>
+                                    </div>
+                                </div>
+                                <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
+                            }
+                            else if (SelectedIndicator == "npo")
+                            {
+                                var monthStart = IndicatorMonth.Date;
+                                var monthEnd = monthStart.AddMonths(1);
+                                var now = DateTime.Now;
+                                var entries = NpoRecords.Select(x => new { Record = x, Hours = NpoIndicatorHours(x, monthStart, monthEnd, now), Patient = x.TriageId > 0 ? "id:" + x.TriageId : "record:" + x.Id, Unit = NpoIndicatorUnit(x.Unit) }).Where(x => x.Hours > 0).ToList();
+                                var patients = entries.Select(x => x.Patient).Distinct().Count();
+                                var hours = entries.Sum(x => x.Hours);
+                                var units = new[] { "UTI Adulta", "UTI Pediátrica", "Unidade Azul", "Unidade Cirúrgica", "Unidade Clínica Médica", "Maternidade", "Pronto Atendimento" }.Concat(entries.Select(x => x.Unit)).Distinct().ToList();
+                                var stats = units.Select(u => new { Name = u, Count = entries.Where(x => x.Unit == u).Select(x => x.Patient).Distinct().Count(), Hours = entries.Where(x => x.Unit == u).Sum(x => x.Hours) }).ToList();
+                                var colors = new[] { "#087abd", "#00a6a6", "#48a95e", "#e5a22b", "#ef8733", "#9562d5", "#df5895", "#8293a7" };
+                                <div class="ti-period"><div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div></div>
+                                <div class="overview-metrics">
+                                    <div class="overview-metric ti-kpi ti-kpi-0"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/icone-npo.png" alt="" /></div><span>Total de horas em NPO</span><strong>@NpoIndicatorFormat(hours) h</strong><small>Horas acumuladas no período</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-1"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/internacoes.png" alt="" /></div><span>Total de pacientes em NPO</span><strong>@patients</strong><small>Pacientes registrados no período</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-2"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/dias-meta.png" alt="" /></div><span>Média geral por paciente</span><strong style="color:#16805c">@(patients == 0 ? "—" : NpoIndicatorFormat(hours / patients) + " h")</strong><small>Tempo médio em NPO no período</small></div>
+                                </div>
+                                <div class="ti-panels">
+                                    <div class="ti-panel"><h3>NPO por unidade</h3><small>Distribuição de pacientes em NPO por unidade de internação</small>
+                                        <div class="npoi-head"><span>Unidade</span><span>Pacientes</span><span>%</span></div>
+                                        @for (var i = 0; i < stats.Count; i++)
+                                        {
+                                            var item = stats[i];
+                                            var pct = patients == 0 ? 0m : item.Count * 100m / patients;
+                                            <div class="npoi-row"><div><span>@item.Name</span><div class="ti-track"><div style="@($"width:{pct.ToString(CultureInfo.InvariantCulture)}%;background:{colors[i % colors.Length]}")"></div></div></div><b>@item.Count</b><b>@IndicatorPercent(item.Count, patients)</b></div>
+                                        }
+                                        <div class="npoi-row npoi-total"><b>Total de pacientes distintos</b><b>@patients</b><b>@(patients > 0 ? "100%" : "—")</b></div>
+                                        <small>Pacientes em mais de uma unidade podem aparecer em ambas.</small>
+                                    </div>
+                                    <div class="ti-panel"><h3>Média de horas por paciente por unidade</h3><small>Tempo médio de permanência em NPO por unidade</small>
+                                        @foreach (var item in stats)
+                                        {
+                                            <div class="npoi-average"><span>@item.Name</span><b>@(item.Count == 0 ? "—" : NpoIndicatorFormat(item.Hours / item.Count) + " h")</b></div>
+                                        }
                                     </div>
                                 </div>
                                 <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
@@ -4098,6 +4136,29 @@
         ToastMessage = $"Alta de {SelectedTriageAction.Name} registrada no histórico clínico.";
     }
 
+    private static double NpoIndicatorHours(NpoRecord record, DateTime monthStart, DateTime monthEnd, DateTime now)
+    {
+        var start = BuildNpoDateTime(record.EntryDate, record.EntryTime);
+        var end = BuildNpoDateTime(record.ExitDate, record.ExitTime) ?? (record.ExitDate.HasValue ? (DateTime?)null : now);
+        if (!start.HasValue || !end.HasValue) return 0;
+        var from = start.Value > monthStart ? start.Value : monthStart;
+        var to = end.Value < monthEnd ? end.Value : monthEnd;
+        if (to > now) to = now;
+        return Math.Max(0, (to - from).TotalHours);
+    }
+    private static string NpoIndicatorFormat(double hours) => hours.ToString("N1", CultureInfo.GetCultureInfo("pt-BR"));
+    private static string NpoIndicatorUnit(string unit)
+    {
+        var key = (unit ?? "").Trim().ToLowerInvariant();
+        if (key.Contains("uti") && (key.Contains("ped") || key.Contains("infantil"))) return "UTI Pediátrica";
+        if (key.Contains("uti") && (key.Contains("adult") || key == "uti")) return "UTI Adulta";
+        if (key.Contains("azul")) return "Unidade Azul";
+        if (key.Contains("cir")) return "Unidade Cirúrgica";
+        if (key.Contains("clínica") || key.Contains("clinica")) return "Unidade Clínica Médica";
+        if (key.Contains("matern")) return "Maternidade";
+        if (key.Contains("pronto") || key == "pa") return "Pronto Atendimento";
+        return string.IsNullOrWhiteSpace(unit) ? "Não informada" : unit.Trim();
+    }
     private DateTime IndicatorMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private void ShiftIndicatorMonth(int delta) => IndicatorMonth = IndicatorMonth.AddMonths(delta);
     private static int? IndicatorDischargeDays(TriageRow row) => row.IndicatorDischargeDate.HasValue && ParseDate(row.AdmissionDate) is DateTime d ? (row.IndicatorDischargeDate.Value.Date - d.Date).Days : null;
@@ -5829,6 +5890,12 @@
     .ti-panel h3 { margin:0 0 8px; color:#173b68; font-size:16px; }
     .ti-stat { display:flex; justify-content:space-between; gap:8px; margin-top:12px; font-size:12px; }
     .ti-stat-values { display:grid;grid-template-columns:36px 65px;gap:8px;text-align:right;font-variant-numeric:tabular-nums; }
+    .npoi-head,.npoi-row { display:grid;grid-template-columns:minmax(0,1fr) 65px 65px;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid #e5edf5;font-size:13px;color:#173b5d; }
+    .npoi-head { margin-top:14px;font-weight:700;font-size:11px; }
+    .npoi-head>span:not(:first-child),.npoi-row>b:not(:first-child) { text-align:right;font-variant-numeric:tabular-nums; }
+    .npoi-total { background:#e8f2fc;border-radius:8px;padding:10px 6px;margin:8px 0; }
+    .npoi-average { display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #e5edf5;padding:8px 0;font-size:13px;color:#173b5d; }
+    .npoi-average b { background:#e8f2fc;border-radius:8px;padding:8px 12px;min-width:78px;text-align:center;font-variant-numeric:tabular-nums; }
     .ti-track { height:8px; background:#edf2f7; border-radius:6px; overflow:hidden; margin-top:5px; }
     .ti-track div { height:100%; }
     .ti-chart { display:flex; gap:5px; height:160px; align-items:stretch; margin:20px 0; }
