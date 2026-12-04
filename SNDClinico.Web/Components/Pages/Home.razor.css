@@ -1226,3 +1226,34 @@
         bottom: 4px;
     }
 }
+
+
+/* Ícones 3D compactos: substituem as ilustrações grandes dos cards. */
+.snd-card-details {
+    min-height: 164px;
+    padding: 18px 22px 16px;
+}
+.snd-card-details > p {
+    max-width: calc(100% - 112px);
+    min-height: 42px;
+}
+.snd-card-bottom {
+    min-height: 62px;
+}
+.snd-card-decoration {
+    width: 112px;
+    height: 112px;
+    right: 18px;
+    bottom: 5px;
+    filter: drop-shadow(0 8px 8px rgba(25,54,91,.16));
+}
+@media (max-width: 1000px) {
+    .snd-card-details { min-height: 156px; }
+    .snd-card-decoration { width: 98px; height: 98px; right: 12px; }
+    .snd-card-details > p { max-width: calc(100% - 96px); }
+}
+@media (max-width: 700px) {
+    .snd-card-details { min-height: 150px; }
+    .snd-card-decoration { width: 92px; height: 92px; right: 8px; bottom: 3px; }
+    .snd-card-details > p { max-width: calc(100% - 88px); }
+}
