@@ -1146,7 +1146,7 @@
                                    type="text"
                                    value="@AdultPatientSearch"
                                    @oninput="OnAdultPatientSearchChanged"
-                                   @onfocus="ShowAdultPatientOptions = true"
+                                   @onfocus="() => ShowAdultPatientOptions = true"
                                    placeholder="Digite para buscar pelo nome do paciente..."
                                    autocomplete="off" />
                             @if (AdultFormTriageId != 0)
