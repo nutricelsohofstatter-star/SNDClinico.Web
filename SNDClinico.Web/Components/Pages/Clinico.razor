@@ -1607,32 +1607,54 @@
 {
     <div class="fasting-modal-backdrop" @onclick="CloseFastingModal">
         <section class="fasting-modal" role="dialog" aria-modal="true" aria-labelledby="fasting-modal-title" @onclick:stopPropagation="true">
-            <header class="fasting-modal-header">
-                <div class="fasting-modal-symbol">AJ</div>
-                <div class="fasting-modal-title">
-                    <small>SND CLÍNICO · CONTROLE NUTRICIONAL</small>
-                    <h2 id="fasting-modal-title">@(EditingFastingId == 0 ? "Nova abreviação de jejum" : "Editar abreviação de jejum")</h2>
-                    <p>Identificação, procedimento e tolerância</p>
+            <header class="adult-modal-header fasting-modal-header fasting-modal-header-branded">
+                <div class="adult-modal-brand">SND</div>
+                <div class="adult-modal-title fasting-modal-title">
+                    <h2 id="fasting-modal-title">Clínico - @(EditingFastingId == 0 ? "Nova abreviação de jejum" : "Editar abreviação de jejum")</h2>
                 </div>
-                <button type="button" class="fasting-modal-close" @onclick="CloseFastingModal" aria-label="Fechar">×</button>
+                <button type="button" class="adult-modal-close" @onclick="CloseFastingModal" aria-label="Fechar">×</button>
             </header>
             <div class="fasting-modal-body">
-                <section class="fasting-form-section">
-                    <h3>01 · Identificação do paciente</h3>
-                    <label class="fasting-field-full">
-                        Paciente da triagem
-                        <select @bind="FastingFormTriageId" @bind:after="LoadFastingPatient">
-                            <option value="0">Selecione um paciente internado...</option>
-                            @foreach (var patient in TriageRows)
+                <section class="fasting-form-section fasting-patient-picker-section">
+                    <div class="adult-patient-picker adult-patient-picker-full adult-search-picker">
+                        <label for="fasting-triage-patient-search">Paciente da triagem</label>
+                        <div class="adult-search-input-wrap">
+                            <span class="adult-search-glass" aria-hidden="true">⌕</span>
+                            <input id="fasting-triage-patient-search"
+                                   type="text"
+                                   value="@FastingPatientSearch"
+                                   @oninput="OnFastingPatientSearchChanged"
+                                   @onfocus="() => ShowFastingPatientOptions = true"
+                                   placeholder="Digite para buscar pelo nome do paciente..."
+                                   autocomplete="off" />
+                            @if (FastingFormTriageId != 0)
                             {
-                                <option value="@patient.Id">@patient.Name</option>
+                                <button type="button" class="adult-search-clear" @onclick="ClearFastingPatientSelection" aria-label="Limpar paciente">×</button>
                             }
-                        </select>
-                    </label>
+                        </div>
+                        @if (ShowFastingPatientOptions)
+                        {
+                            <div class="adult-search-options">
+                                @foreach (var patient in FilteredFastingTriageRows)
+                                {
+                                    <button type="button" class="adult-search-option" @onclick="() => SelectFastingTriagePatient(patient.Id)">
+                                        @patient.Name
+                                    </button>
+                                }
+                                @if (!FilteredFastingTriageRows.Any())
+                                {
+                                    <div class="adult-search-empty">Nenhum paciente encontrado.</div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </section>
+                <section class="fasting-form-section fasting-patient-identification">
+                    <h3>01 · Identificação do paciente</h3>
                     <div class="fasting-form-grid">
-                        <label>Leito<input @bind="FastingFormBed" placeholder="Leito" /></label>
-                        <label>Nome completo<input @bind="FastingFormPatientName" placeholder="Nome do paciente" /></label>
-                        <label>Idade<input @bind="FastingFormAge" placeholder="Idade" /></label>
+                        <label>Leito<input value="@FastingFormBed" readonly placeholder="—" /></label>
+                        <label>Nome completo<input value="@FastingFormPatientName" readonly placeholder="Nome completo do paciente" /></label>
+                        <label>Idade<input value="@FastingFormAge" readonly placeholder="—" /></label>
                     </div>
                 </section>
                 <section class="fasting-form-section">
@@ -2101,6 +2123,12 @@
     private bool ShowFastingModal { get; set; }
     private int EditingFastingId { get; set; }
     private int FastingFormTriageId { get; set; }
+    private string FastingPatientSearch { get; set; } = "";
+    private bool ShowFastingPatientOptions { get; set; }
+    private IEnumerable<TriageRow> FilteredFastingTriageRows => TriageRows
+        .Where(x => string.IsNullOrWhiteSpace(FastingPatientSearch) ||
+                    x.Name.Contains(FastingPatientSearch, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(x => x.Name);
     private DateTime? FastingFormDate { get; set; } = DateTime.Today;
     private TimeOnly? FastingFormTime { get; set; }
     private string FastingFormBed { get; set; } = "";
@@ -2121,11 +2149,37 @@
     {
         EditingFastingId = 0;
         FastingFormTriageId = 0;
+        FastingPatientSearch = "";
+        ShowFastingPatientOptions = false;
         FastingFormDate = DateTime.Today;
         FastingFormTime = null;
         FastingFormBed = FastingFormPatientName = FastingFormAge = FastingFormProcedure = "";
         FastingFormReceivedMalto = FastingFormEmesis = "Não informado";
     }
+    private void OnFastingPatientSearchChanged(ChangeEventArgs args)
+    {
+        FastingPatientSearch = args.Value?.ToString() ?? "";
+        FastingFormTriageId = 0;
+        FastingFormBed = FastingFormPatientName = FastingFormAge = "";
+        ShowFastingPatientOptions = true;
+    }
+
+    private void SelectFastingTriagePatient(int patientId)
+    {
+        FastingFormTriageId = patientId;
+        FastingPatientSearch = TriageRows.FirstOrDefault(x => x.Id == patientId)?.Name ?? "";
+        ShowFastingPatientOptions = false;
+        LoadFastingPatient();
+    }
+
+    private void ClearFastingPatientSelection()
+    {
+        FastingFormTriageId = 0;
+        FastingPatientSearch = "";
+        FastingFormBed = FastingFormPatientName = FastingFormAge = "";
+        ShowFastingPatientOptions = true;
+    }
+
     private void LoadFastingPatient()
     {
         var patient = TriageRows.FirstOrDefault(x => x.Id == FastingFormTriageId);
@@ -2142,7 +2196,9 @@
     private void EditFasting(FastingRecord record)
     {
         EditingFastingId = record.Id;
-        FastingFormTriageId = TriageRows.FirstOrDefault(x => x.Name == record.PatientName)?.Id ?? 0;
+        FastingFormTriageId = TriageRows.FirstOrDefault(x => x.Id == record.TriageId)?.Id ?? 0;
+        FastingPatientSearch = record.PatientName;
+        ShowFastingPatientOptions = false;
         FastingFormDate = record.Date;
         FastingFormTime = record.Time;
         FastingFormBed = record.Bed;
@@ -9047,6 +9103,17 @@
         border-radius: 18px;
         background: #f8fbff;
         box-shadow: 0 24px 75px #102a4060;
+    }
+
+    .fasting-modal-header-branded { min-height: 68px; }
+    .fasting-modal-header-branded .adult-modal-brand { flex: 0 0 40px; }
+    .fasting-modal-header-branded .adult-modal-title h2 { margin: 0; }
+    .fasting-patient-picker-section { position: relative; z-index: 5; overflow: visible; }
+    .fasting-patient-picker-section .adult-search-picker { width: min(420px,100%); }
+    .fasting-patient-identification .fasting-form-grid input[readonly] {
+        background: #f1f6fa;
+        color: #64798c;
+        cursor: default;
     }
 
     .fasting-modal-header {
