@@ -12165,6 +12165,8 @@ else
 
                 foreach (var ingrediente in ingredientesVinculados)
                 {
+                    ingrediente.PrecoSnapshot = existente.Preco;
+                    ingrediente.UnidadePrecoSnapshot = existente.Unidade;
                     ingrediente.CaloriasSnapshot = existente.Calorias;
                     ingrediente.CarboidratosSnapshot = existente.Carboidratos;
                     ingrediente.ProteinasSnapshot = existente.Proteinas;
@@ -12572,6 +12574,24 @@ else
             .OrderBy(f => f.Nome)
             .ToListAsync();
         Fichas = entidades.Select(MapearFichaVm).ToList();
+
+        // Reconsulta o cadastro mestre inclusive para fichas criadas antes da sincronização.
+        // Mantém pesos, rendimento e fator de correção específico da preparação.
+        var alimentosAtuais = await Db.Alimentos.AsNoTracking().ToDictionaryAsync(a => a.Id);
+        foreach (var ingrediente in Fichas.SelectMany(f => f.Ingredientes))
+        {
+            if (!alimentosAtuais.TryGetValue(ingrediente.AlimentoId, out var alimento))
+                continue;
+
+            ingrediente.PrecoSnapshot = alimento.Preco;
+            ingrediente.UnidadePreco = alimento.Unidade;
+            ingrediente.Calorias = alimento.Calorias;
+            ingrediente.Carboidratos = alimento.Carboidratos;
+            ingrediente.Proteinas = alimento.Proteinas;
+            ingrediente.Lipidios = alimento.Lipidios;
+            ingrediente.Fibras = alimento.Fibras;
+            ingrediente.Sodio = alimento.Sodio;
+        }
         ProximoIdFicha = Fichas.Count == 0 ? 1 : Fichas.Max(f => f.Id) + 1;
     }
 
