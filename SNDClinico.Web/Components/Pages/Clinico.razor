@@ -587,13 +587,16 @@
                             <p>Monitore pacientes em jejum e o tempo de permanência em NPO.</p>
                         </div>
                         <div class="adult-map-buttons">
-                            <button type="button" class="adult-add-button" @onclick="OpenNewNpo">＋ Novo registro</button>
+                            <button type="button" class="adult-add-button npo-new-button" @onclick="OpenNewNpo">
+                                <img src="images/clinico/triagem/btn-nova-triagem.png" alt="" />
+                                <span>Novo registro</span>
+                            </button>
                         </div>
                     </div>
 
-                    <div class="npo-period-row">
+                    <div class="npo-filter-row">
+                        <div class="npo-search"><span>⌕</span><input @bind="NpoSearch" @bind:event="oninput" placeholder="Buscar paciente" /></div>
                         <div class="triage-period-filter npo-period-filter">
-                            <span class="period-filter-icon">▦</span>
                             <label>
                                 <small>MÊS</small>
                                 <select @bind="NpoSelectedMonth" aria-label="Filtrar mês dos registros NPO">
@@ -614,16 +617,20 @@
                                 </select>
                             </label>
                         </div>
-                        <span class="adult-map-count">@NpoRecordsForPeriod.Count() registros no período</span>
                     </div>
 
                     <div class="npo-toolbar">
                         <div class="npo-tabs" role="tablist" aria-label="Situação dos registros NPO">
-                            <button type="button" class="npo-tab @(NpoFilter == "todos" ? "active" : "")" aria-pressed="@(NpoFilter == "todos")" @onclick='() => SetNpoFilter("todos")'>Todos <b>@NpoRecordsForPeriod.Count()</b></button>
-                            <button type="button" class="npo-tab @(NpoFilter == "andamento" ? "active" : "")" aria-pressed="@(NpoFilter == "andamento")" @onclick='() => SetNpoFilter("andamento")'>Em andamento <b>@NpoRecordsForPeriod.Count(x => !x.ExitDate.HasValue)</b></button>
-                            <button type="button" class="npo-tab @(NpoFilter == "encerrados" ? "active" : "")" aria-pressed="@(NpoFilter == "encerrados")" @onclick='() => SetNpoFilter("encerrados")'>Encerrados <b>@NpoRecordsForPeriod.Count(x => x.ExitDate.HasValue)</b></button>
+                            <button type="button" class="npo-tab npo-tab-all @(NpoFilter == "todos" ? "active" : "")" aria-pressed="@(NpoFilter == "todos")" @onclick='() => SetNpoFilter("todos")'>
+                                <span class="npo-tab-icon"><img src="images/clinico/triagem/triagem-todos.png" alt="" /></span><span>Todos</span><b>@NpoRecordsForPeriod.Count()</b>
+                            </button>
+                            <button type="button" class="npo-tab npo-tab-ongoing @(NpoFilter == "andamento" ? "active" : "")" aria-pressed="@(NpoFilter == "andamento")" @onclick='() => SetNpoFilter("andamento")'>
+                                <span class="npo-tab-icon"><img src="images/clinico/triagem/triagem-em-aberto.png" alt="" /></span><span>Em andamento</span><b>@NpoRecordsForPeriod.Count(x => !x.ExitDate.HasValue)</b>
+                            </button>
+                            <button type="button" class="npo-tab npo-tab-closed @(NpoFilter == "encerrados" ? "active" : "")" aria-pressed="@(NpoFilter == "encerrados")" @onclick='() => SetNpoFilter("encerrados")'>
+                                <span class="npo-tab-icon"><img src="images/clinico/triagem/triagem-atrasados.png" alt="" /></span><span>Encerrados</span><b>@NpoRecordsForPeriod.Count(x => x.ExitDate.HasValue)</b>
+                            </button>
                         </div>
-                        <div class="npo-search"><span>⌕</span><input @bind="NpoSearch" @bind:event="oninput" placeholder="Pesquisar paciente, leito ou unidade" /></div>
                     </div>
 
                     <section class="npo-table-panel">
@@ -8347,6 +8354,39 @@
         margin: 0;
     }
 
+    .npo-filter-row {
+        display: flex; align-items: center; gap: 12px; margin: 0 0 12px;
+    }
+    .npo-filter-row .npo-search { width: min(420px, 100%); height: 40px; }
+    .npo-period-filter { min-height: 40px; }
+    .npo-period-filter label { min-width: 90px; }
+    .npo-period-filter select { font-size: 11px; }
+    .npo-new-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+    .npo-new-button img { width: 24px; height: 24px; object-fit: contain; }
+    .npo-toolbar { justify-content: flex-start; min-height: 64px; }
+    .npo-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .npo-tab {
+        display: inline-flex; align-items: center; gap: 7px; min-height: 38px;
+        padding: 0 13px; border: 1px solid #d9e3ed; border-radius: 9px;
+        background: #fff; color: #50677d; font: 650 10px Inter,sans-serif;
+        transition: background .15s,border-color .15s,color .15s;
+    }
+    .npo-tab-icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; }
+    .npo-tab-icon img { width: 24px; height: 24px; object-fit: contain; }
+    .npo-tab b { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 20px; background: #f0f3f6; color: #63778b; font-size: 9px; }
+    .npo-tab-all.active { background: #e4f5eb; border-color: #a9d9bc; color: #26764b; }
+    .npo-tab-all.active b { background: #ccebd8; color: #26764b; }
+    .npo-tab-ongoing.active { background: #fff0ef; border-color: #efb6b1; color: #b83d36; }
+    .npo-tab-ongoing.active b { background: #f9d8d5; color: #b83d36; }
+    .npo-tab-closed.active { background: #fff6df; border-color: #ecd18a; color: #946a16; }
+    .npo-tab-closed.active b { background: #f7e8bd; color: #946a16; }
+    .npo-table thead th { text-transform: uppercase; }
+    @@media (max-width: 760px) {
+        .npo-filter-row { align-items: stretch; flex-direction: column; }
+        .npo-filter-row .npo-search { width: 100%; }
+        .npo-period-filter { align-self: flex-start; }
+    }
+
     .npo-toolbar {
         min-height: 64px;
         margin-bottom: 12px;
@@ -8381,11 +8421,13 @@
 
         .npo-table thead th {
             padding: 13px 10px;
-            background: #e8f2fc;
-            color: #315675;
+            background: #edf1f5;
+            color: #66717d;
             font-size: 9px;
             font-weight: 800;
             line-height: 1.35;
+            text-transform: uppercase;
+            letter-spacing: .2px;
         }
 
         .npo-table tbody td {
