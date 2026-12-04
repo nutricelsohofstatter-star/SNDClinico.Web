@@ -1388,26 +1388,54 @@
 {
     <div class="npo-modal-backdrop" @onclick="CloseNpoModal">
         <section class="npo-modal" role="dialog" aria-modal="true" aria-labelledby="npo-modal-title" @onclick:stopPropagation="true">
-            <header class="npo-modal-header">
-                <div class="npo-modal-symbol">🚫</div>
-                <div class="npo-modal-title">
-                    <small>SND CLÍNICO · CONTROLE NUTRICIONAL</small>
-                    <h2 id="npo-modal-title">@(EditingNpoId == 0 ? "Novo período de NPO" : "Editar período de NPO")</h2>
-                    <p>Entrada, saída e duração do período</p>
+            <header class="adult-modal-header npo-modal-header npo-modal-header-branded">
+                <div class="adult-modal-brand">SND</div>
+                <div class="adult-modal-title npo-modal-title">
+                    <h2 id="npo-modal-title">Clínico - @(EditingNpoId == 0 ? "Registrar período de NPO" : "Editar período de NPO")</h2>
                 </div>
-                <button type="button" class="npo-modal-close" @onclick="CloseNpoModal" aria-label="Fechar">×</button>
+                <button type="button" class="adult-modal-close" @onclick="CloseNpoModal" aria-label="Fechar">×</button>
             </header>
             <div class="npo-modal-body">
-                <section class="npo-form-section">
-                    <h3>01 · Identificação do paciente</h3>
-                    <div class="npo-patient-highlight">
-                        <strong>@(string.IsNullOrWhiteSpace(NpoFormPatientName) ? "Novo paciente" : NpoFormPatientName)</strong>
-                        <small>Identificação do paciente internado</small>
+                <section class="npo-form-section npo-patient-picker-section">
+                    <div class="adult-patient-picker adult-patient-picker-full adult-search-picker">
+                        <label for="npo-triage-patient-search">Paciente da triagem</label>
+                        <div class="adult-search-input-wrap">
+                            <span class="adult-search-glass" aria-hidden="true">⌕</span>
+                            <input id="npo-triage-patient-search"
+                                   type="text"
+                                   value="@NpoPatientSearch"
+                                   @oninput="OnNpoPatientSearchChanged"
+                                   @onfocus="() => ShowNpoPatientOptions = true"
+                                   placeholder="Digite para buscar pelo nome do paciente..."
+                                   autocomplete="off" />
+                            @if (NpoFormTriageId != 0)
+                            {
+                                <button type="button" class="adult-search-clear" @onclick="ClearNpoPatientSelection" aria-label="Limpar paciente">×</button>
+                            }
+                        </div>
+                        @if (ShowNpoPatientOptions)
+                        {
+                            <div class="adult-search-options">
+                                @foreach (var triage in FilteredNpoTriageRows)
+                                {
+                                    <button type="button" class="adult-search-option" @onclick="() => SelectNpoTriagePatient(triage.Id)">
+                                        @triage.Name
+                                    </button>
+                                }
+                                @if (!FilteredNpoTriageRows.Any())
+                                {
+                                    <div class="adult-search-empty">Nenhum paciente encontrado.</div>
+                                }
+                            </div>
+                        }
                     </div>
+                </section>
+                <section class="npo-form-section npo-patient-identification">
+                    <h3>01 · Identificação do paciente</h3>
                     <div class="npo-form-grid">
-                        <label>Nome do paciente<input @bind="NpoFormPatientName" placeholder="Nome completo" /></label>
-                        <label>Leito<input @bind="NpoFormBed" placeholder="Ex.: 114" /></label>
-                        <label>Idade<input @bind="NpoFormAge" placeholder="Ex.: 58 anos" /></label>
+                        <label>Nome completo<input value="@NpoFormPatientName" readonly placeholder="Nome completo do paciente" /></label>
+                        <label>Leito<input value="@NpoFormBed" readonly placeholder="—" /></label>
+                        <label>Idade<input value="@NpoFormAge" readonly placeholder="—" /></label>
                         <label>Unidade<input @bind="NpoFormUnit" placeholder="Ex.: UTI adulto" /></label>
                     </div>
                 </section>
@@ -1840,6 +1868,13 @@
     private IEnumerable<int> NpoYears => Enumerable.Range(Math.Min(DateTime.Today.Year - 4, NpoSelectedYear - 1), 7);
     private bool ShowNpoModal { get; set; }
     private int EditingNpoId { get; set; }
+    private int NpoFormTriageId { get; set; }
+    private string NpoPatientSearch { get; set; } = "";
+    private bool ShowNpoPatientOptions { get; set; }
+    private IEnumerable<TriageRow> FilteredNpoTriageRows => TriageRows
+        .Where(x => string.IsNullOrWhiteSpace(NpoPatientSearch) ||
+                    x.Name.Contains(NpoPatientSearch, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(x => x.Name);
     private string NpoFormPatientName { get; set; } = "";
     private string NpoFormAge { get; set; } = "";
     private string NpoFormBed { get; set; } = "";
@@ -1889,6 +1924,9 @@
     private void ResetNpoForm()
     {
         EditingNpoId = 0;
+        NpoFormTriageId = 0;
+        NpoPatientSearch = "";
+        ShowNpoPatientOptions = false;
         NpoFormPatientName = NpoFormAge = NpoFormBed = NpoFormUnit = "";
         NpoFormEntryDate = DateTime.Today;
         NpoFormEntryTime = TimeOnly.FromDateTime(DateTime.Now);
@@ -1905,6 +1943,9 @@
     private void EditNpo(NpoRecord record)
     {
         EditingNpoId = record.Id;
+        NpoFormTriageId = record.TriageId;
+        NpoPatientSearch = record.PatientName;
+        ShowNpoPatientOptions = false;
         NpoFormPatientName = record.PatientName;
         NpoFormAge = record.Age;
         NpoFormBed = record.Bed;
@@ -1916,13 +1957,41 @@
         ShowNpoModal = true;
     }
 
+    private void OnNpoPatientSearchChanged(ChangeEventArgs args)
+    {
+        NpoPatientSearch = args.Value?.ToString() ?? "";
+        NpoFormTriageId = 0;
+        NpoFormPatientName = NpoFormAge = NpoFormBed = "";
+        ShowNpoPatientOptions = true;
+    }
+
+    private void SelectNpoTriagePatient(int triageId)
+    {
+        var triage = TriageRows.FirstOrDefault(x => x.Id == triageId);
+        if (triage is null) return;
+        NpoFormTriageId = triage.Id;
+        NpoPatientSearch = triage.Name;
+        NpoFormPatientName = triage.Name;
+        NpoFormBed = triage.Bed;
+        NpoFormAge = triage.Age;
+        ShowNpoPatientOptions = false;
+    }
+
+    private void ClearNpoPatientSelection()
+    {
+        NpoFormTriageId = 0;
+        NpoPatientSearch = "";
+        NpoFormPatientName = NpoFormAge = NpoFormBed = "";
+        ShowNpoPatientOptions = true;
+    }
+
     private void CloseNpoModal() => ShowNpoModal = false;
 
     private async Task SaveNpo()
     {
-        var admissionId = NpoRecords.FirstOrDefault(x => x.Id == EditingNpoId)?.TriageId
-            ?? TriageRows.FirstOrDefault(x => x.Name.Equals(NpoFormPatientName.Trim(), StringComparison.OrdinalIgnoreCase))?.Id
-            ?? 0;
+        var admissionId = EditingNpoId != 0
+            ? NpoRecords.FirstOrDefault(x => x.Id == EditingNpoId)?.TriageId ?? NpoFormTriageId
+            : NpoFormTriageId;
         if (admissionId <= 0)
         {
             ToastMessage = "O paciente precisa estar cadastrado nas internações importadas do Salux.";
