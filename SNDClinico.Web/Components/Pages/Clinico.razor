@@ -2490,8 +2490,16 @@
         { AdultDietError = "Informe um nome único. Volume e nutrientes são opcionais e, quando informados, não podem ser negativos."; return; }
         if (AdultDietOriginal == null) group.Items.Add(d);
         else { var index = group.Items.IndexOf(AdultDietOriginal); if (index >= 0) group.Items[index] = d; }
+        try { await PersistSettingsAsync(); }
+        catch (Exception ex)
+        {
+            if (AdultDietOriginal == null) group.Items.Remove(d);
+            else { var index = group.Items.IndexOf(d); if (index >= 0) group.Items[index] = AdultDietOriginal; }
+            Console.Error.WriteLine(ex);
+            AdultDietError = "Não foi possível salvar no banco de dados. Tente novamente.";
+            return;
+        }
         AdultDietDraft = null;
-        await PersistSettingsAsync();
     }
     private void RemoveAdultDiet(ClinicalSettingGroup group)
     {
@@ -2522,6 +2530,7 @@
     }
     private async Task PersistSettingsAsync()
     {
+        await Db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS snd_clinical_settings (id integer PRIMARY KEY, payload text NOT NULL)");
         var payload = System.Text.Json.JsonSerializer.Serialize(ClinicalSettingGroups);
         await Db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO snd_clinical_settings (id,payload) VALUES (1,{payload}) ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload");
     }
@@ -3797,6 +3806,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadSettingsAsync();
         await LoadCentralAdmissionsAsync();
         await LoadAcceptanceRecordsAsync();
         await LoadNpoRecordsAsync();
