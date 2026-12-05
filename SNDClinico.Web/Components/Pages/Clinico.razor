@@ -178,8 +178,10 @@
                             {
                                 var cohort = TriageRows.Where(x => ParseDate(x.AdmissionDate) is DateTime d && d.Month == IndicatorMonth.Month && d.Year == IndicatorMonth.Year).ToList();
                                 var done = cohort.Where(x => ParseDate(x.TriageDate).HasValue).ToList();
-                                var early = cohort.Count(x => !ParseDate(x.TriageDate).HasValue && IndicatorDischargeDays(x) == 0);
-                                var late = cohort.Count(x => !ParseDate(x.TriageDate).HasValue && IndicatorDischargeDays(x) >= 3);
+                                var early = cohort.Count(x => !ParseDate(x.TriageDate).HasValue && x.DischargeBand == "24");
+                                var late = cohort.Count(x => !ParseDate(x.TriageDate).HasValue && x.DischargeBand == "49");
+                                var middle = cohort.Count(x => !ParseDate(x.TriageDate).HasValue && x.DischargeBand == "48");
+                                var unknown = cohort.Count(x => !ParseDate(x.TriageDate).HasValue && x.IndicatorDischargeDate.HasValue && string.IsNullOrEmpty(x.DischargeBand));
                                 var days = cohort.GroupBy(x => ParseDate(x.AdmissionDate)!.Value.Date).OrderBy(x => x.Key).ToList();
                                 var goodDays = days.Count(g => g.Count(x => ParseDate(x.TriageDate).HasValue) * 100m / g.Count() > 80m);
                                 var coverage = cohort.Count == 0 ? 0m : done.Count * 100m / cohort.Count;
@@ -190,10 +192,11 @@
                                     <div class="overview-metric ti-kpi ti-kpi-0"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/internacoes.png" alt="" aria-hidden="true" /></div><span>Total de internações</span><strong>@cohort.Count</strong><small>Internações elegíveis registradas no período</small></div>
                                     <div class="overview-metric ti-kpi ti-kpi-1"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/triagens.png" alt="" aria-hidden="true" /></div><span>Triagens realizadas</span><strong>@done.Count</strong><small>Dentre as internações elegíveis</small></div>
                                     <div class="overview-metric ti-kpi ti-kpi-2"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/cobertura.png" alt="" aria-hidden="true" /></div><span>Cobertura de triagem</span><strong style="color:@(coverage > 80m ? "#16805c" : "#b45309")">@IndicatorPercent(done.Count, cohort.Count)</strong><small>Meta: acima de 80%</small></div>
-                                    <div class="overview-metric ti-kpi ti-kpi-3"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/alta-24h.png" alt="" aria-hidden="true" /></div><span>Altas antes de 24h sem triagem (aprox.)</span><strong>@early</strong><small>@IndicatorPercent(early, cohort.Count) · alta no mesmo dia</small></div>
-                                    <div class="overview-metric ti-kpi ti-kpi-4"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/alta-48h.png" alt="" aria-hidden="true" /></div><span>Altas após 48h sem triagem (aprox.)</span><strong style="color:#b45309">@late</strong><small>@IndicatorPercent(late, cohort.Count) · diferença de 3 dias ou mais</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-3"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/alta-24h.png" alt="" aria-hidden="true" /></div><span>Altas até 24h sem triagem</span><strong>@early</strong><small>@IndicatorPercent(early, cohort.Count)</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-4"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/alta-48h.png" alt="" aria-hidden="true" /></div><span>Altas após 48h sem triagem</span><strong style="color:#b45309">@late</strong><small>@IndicatorPercent(late, cohort.Count)</small></div>
                                     <div class="overview-metric ti-kpi ti-kpi-5"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/dias-meta.png" alt="" aria-hidden="true" /></div><span>Dias com cobertura acima de 80%</span><strong>@goodDays / @days.Count</strong><small>@IndicatorPercent(goodDays, days.Count) dos dias com internações</small></div>
                                 </div>
+                                <div style="padding:10px 0;color:#526b81">Altas sem triagem entre 24h e 48h: <strong>@middle</strong> · Altas sem faixa informada: <strong>@unknown</strong></div>
                                 <div class="ti-panels">
                                     <div class="ti-panel"><h3>Estado nutricional</h3><small>Distribuição entre pacientes triados</small><div class="ti-nutri-layout"><div class="ti-donut" style="@IndicatorDonut(done)"><div><strong>@done.Count</strong><small>Pacientes</small></div></div><div class="ti-legend">
                                         @foreach (var group in done.GroupBy(x => string.IsNullOrWhiteSpace(x.NutritionalState) ? "Não avaliado" : x.NutritionalState).OrderByDescending(x => x.Count()))
@@ -1885,7 +1888,19 @@
                 <div class="triage-action-patient">@SelectedTriageAction.Name · Leito @SelectedTriageAction.Bed</div>
                 <p style="margin:0;color:#526b81;font-size:12px;line-height:1.6">Deseja registrar a alta nutricional deste paciente? O registro deixará de aparecer nos filtros de acompanhamento ativo, mas seu histórico será preservado.</p>
             </div>
-            <footer><button @onclick="CloseDischargeModal">Cancelar</button><button class="confirm" @onclick="ConfirmDischarge">Confirmar alta</button></footer>
+            <div class="action-modal-body">
+                <label>Data da alta</label>
+                <input type="date" @bind="DischargeDateInput" style="width:100%;padding:10px;border:1px solid #d4e0e9;border-radius:8px" />
+                @if (!ParseDate(SelectedTriageAction.TriageDate).HasValue)
+                {
+                    <label style="display:block;margin-top:12px">Tempo de internação</label>
+                    <select @bind="DischargeBandInput" style="width:100%;padding:10px;border:1px solid #d4e0e9;border-radius:8px">
+                        <option value="">Selecione</option><option value="24">Até 24 horas</option><option value="48">Acima de 24 até 48 horas</option><option value="49">Acima de 48 horas</option>
+                    </select>
+                }
+                @if (!string.IsNullOrEmpty(DischargeError)) { <p style="color:#b91c1c">@DischargeError</p> }
+            </div>
+            <footer><button @onclick="CloseDischargeModal" disabled="@DischargeSaving">Cancelar</button><button class="confirm" @onclick="ConfirmDischarge" disabled="@DischargeSaving">Confirmar alta</button></footer>
         </section>
     </div>
 }
@@ -4026,6 +4041,8 @@
             if (latestDischarge is not null)
             {
                 row.IndicatorDischargeDate = latestDischarge.DataReferencia.ToDateTime(TimeOnly.MinValue);
+                using var dischargeDoc = JsonDocument.Parse(latestDischarge.ConteudoJson);
+                row.DischargeBand = ReadPayloadString(dischargeDoc.RootElement, "faixaHoras");
                 if (latestTriage is null)
                 {
                     row.Status = "alta-sem-triagem";
@@ -4070,6 +4087,7 @@
         public DateTime? BirthDate { get; set; }
         public string AdmissionDate { get; set; } = "";
         public DateTime? IndicatorDischargeDate { get; set; }
+        public string? DischargeBand { get; set; }
         public string TriageDate { get; set; } = "";
         public string Bed { get; set; } = "";
         public string Name { get; set; } = "";
@@ -4108,6 +4126,9 @@
     private bool ShowTriageModal { get; set; }
     private bool ShowReturnModal { get; set; }
     private bool ShowDischargeModal { get; set; }
+    private DateTime DischargeDateInput;
+    private string DischargeBandInput = "", DischargeError = "";
+    private bool DischargeSaving;
     private bool ShowExcludeTriageModal { get; set; }
     private TriageRow? SelectedTriageAction { get; set; }
     private int EditingTriageId { get; set; }
@@ -4338,41 +4359,44 @@
 
     private void DischargeTriage(TriageRow row)
     {
-        SelectedTriageAction = row; OpenActionId = 0; ShowDischargeModal = true;
+        SelectedTriageAction = row; OpenActionId = 0; DischargeDateInput = row.IndicatorDischargeDate ?? DateTime.Today; DischargeBandInput = row.DischargeBand ?? ""; DischargeError = ""; ShowDischargeModal = true;
     }
     private void CloseDischargeModal() => ShowDischargeModal = false;
     private async Task ConfirmDischarge()
     {
-        if (SelectedTriageAction is null) return;
-
-        var today = DateOnly.FromDateTime(DateTime.Today);
-        var alreadyDischarged = await Db.RegistrosClinicos.AnyAsync(x =>
-            x.InternacaoClinicaId == SelectedTriageAction.Id && x.Modulo == "ALTA");
-
-        if (!alreadyDischarged)
+        var row = SelectedTriageAction;
+        if (row is null || DischargeSaving) return;
+        var noTriage = !ParseDate(row.TriageDate).HasValue;
+        if (DischargeDateInput.Date > DateTime.Today || (ParseDate(row.AdmissionDate) is DateTime admission && DischargeDateInput.Date < admission.Date) || (noTriage && DischargeBandInput != "24" && DischargeBandInput != "48" && DischargeBandInput != "49"))
+        { DischargeError = "Informe uma data válida e a faixa de internação."; return; }
+        DischargeSaving = true;
+        RegistroClinico? record = null;
+        try
         {
-            Db.RegistrosClinicos.Add(new RegistroClinico
+            var date = DateOnly.FromDateTime(DischargeDateInput);
+            record = await Db.RegistrosClinicos.Where(x => x.InternacaoClinicaId == row.Id && x.Modulo == "ALTA").OrderByDescending(x => x.DataReferencia).ThenByDescending(x => x.CriadoEm).FirstOrDefaultAsync();
+            if (record is null)
             {
-                InternacaoClinicaId = SelectedTriageAction.Id,
-                Modulo = "ALTA",
-                DataReferencia = today,
-                ConteudoJson = JsonSerializer.Serialize(new
-                {
-                    paciente = SelectedTriageAction.Name,
-                    fia = SelectedTriageAction.Fia,
-                    dataAlta = today
-                }),
-                CriadoEm = DateTime.UtcNow,
-                AtualizadoEm = DateTime.UtcNow
-            });
-
+                record = new RegistroClinico { InternacaoClinicaId = row.Id, Modulo = "ALTA", CriadoEm = DateTime.UtcNow };
+                Db.RegistrosClinicos.Add(record);
+            }
+            record.DataReferencia = date;
+            record.ConteudoJson = JsonSerializer.Serialize(new { paciente = row.Name, fia = row.Fia, dataAlta = date, faixaHoras = noTriage ? DischargeBandInput : null });
+            record.AtualizadoEm = DateTime.UtcNow;
             await Db.SaveChangesAsync();
+            row.IndicatorDischargeDate = DischargeDateInput.Date;
+            row.DischargeBand = noTriage ? DischargeBandInput : null;
+            row.Status = noTriage ? "alta-sem-triagem" : "alta";
+            ShowDischargeModal = false;
+            ToastMessage = $"Alta de {row.Name} registrada no histórico clínico.";
         }
-
-        SelectedTriageAction.IndicatorDischargeDate = today.ToDateTime(TimeOnly.MinValue);
-        SelectedTriageAction.Status = ParseDate(SelectedTriageAction.TriageDate).HasValue ? "alta" : "alta-sem-triagem";
-        ShowDischargeModal = false;
-        ToastMessage = $"Alta de {SelectedTriageAction.Name} registrada no histórico clínico.";
+        catch (Exception ex)
+        {
+            if (record is not null) Db.Entry(record).State = EntityState.Detached;
+            Console.Error.WriteLine(ex);
+            DischargeError = "Não foi possível salvar a alta. Tente novamente.";
+        }
+        finally { DischargeSaving = false; }
     }
 
     private static double NpoIndicatorHours(NpoRecord record, DateTime monthStart, DateTime monthEnd, DateTime now)
