@@ -1894,7 +1894,7 @@
                 @if (!ParseDate(SelectedTriageAction.TriageDate).HasValue)
                 {
                     <label style="display:block;margin-top:12px">Tempo de internação</label>
-                    <select @bind="DischargeBandInput" style="width:100%;padding:10px;border:1px solid #d4e0e9;border-radius:8px">
+                    <select @bind="DischargeBandInput" style="font-family:inherit;font-size:12px;width:100%;padding:10px;border:1px solid #d4e0e9;border-radius:8px">
                         <option value="">Selecione</option><option value="24">Até 24 horas</option><option value="48">Acima de 24 até 48 horas</option><option value="49">Acima de 48 horas</option>
                     </select>
                 }
