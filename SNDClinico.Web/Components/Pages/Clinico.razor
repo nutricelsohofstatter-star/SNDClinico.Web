@@ -1920,14 +1920,14 @@
 
 @if (SelectedClinicalSettingGroup is { Title: "Dietas — Adulto" } dietGroup)
 {
-    <div class="nutrition-settings-overlay"><section class="nutrition-settings-modal" style="width:min(1050px,100%)" role="dialog" aria-modal="true">
+    <div class="nutrition-settings-overlay"><section class="nutrition-settings-modal" style="width:min(850px,100%)" role="dialog" aria-modal="true">
         <header class="nutrition-settings-header"><div class="triage-modal-brand">SND</div><h2>Clínico - Configuração de Dietas Adulto</h2><button class="ns-close" @onclick="CloseClinicalSettings">×</button></header>
         <div class="nutrition-settings-body">
-            <div class="nutrition-settings-toolbar"><div><h3>Dietas cadastradas</h3><p>Gerencie as dietas e suas informações nutricionais.</p></div><button class="ns-new" @onclick="() => EditAdultDiet(null)">⊕ Nova dieta</button></div>
+            <div class="nutrition-settings-toolbar"><div><h3>Dietas cadastradas</h3><p>Gerencie as dietas e suas informações nutricionais.</p></div><button class="ns-new" @onclick="() => EditAdultDiet(null)"><img src="@GetClinicalSettingImage(dietGroup.Title)" alt="" style="width:24px;height:24px;object-fit:contain" /> Nova dieta</button></div>
             <table><thead><tr><th>Dieta</th><th>Volume (ml)</th><th>kcal</th><th>CHO (g)</th><th>PTN (g)</th><th>LIP (g)</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
             @foreach (var item in dietGroup.Items)
             {
-                <tr><td><strong>@item.Name</strong></td><td>@item.VolumeMl</td><td>@item.Kcal</td><td>@item.Carbs</td><td>@item.Protein</td><td>@item.Fat</td><td><span class="ns-status @(item.Active ? "ns-active" : "")">@(item.Active ? "Ativo" : "Inativo")</span></td><td><div class="ns-actions"><button title="Editar" @onclick="() => EditAdultDiet(item)">✎</button><button @onclick="() => item.Active = !item.Active">@(item.Active ? "Inativar" : "Ativar")</button><button class="ns-delete" title="Excluir" @onclick="() => AdultDietDelete = item">Excluir</button></div></td></tr>
+                <tr><td><strong>@item.Name</strong></td><td>@item.VolumeMl</td><td>@item.Kcal</td><td>@item.Carbs</td><td>@item.Protein</td><td>@item.Fat</td><td><span class="ns-status @(item.Active ? "ns-active" : "")">@(item.Active ? "Ativo" : "Inativo")</span></td><td><div class="ns-actions"><button title="Editar" @onclick="() => EditAdultDiet(item)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m14 5 5 5M4 20l5-1L20 8a2 2 0 0 0-4-4L5 15z"/></svg></button><button @onclick="() => item.Active = !item.Active">@(item.Active ? "Inativar" : "Ativar")</button><button class="ns-delete" title="Excluir" @onclick="() => AdultDietDelete = item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg></button></div></td></tr>
             }
             </tbody></table>
         </div><footer><button @onclick="CloseClinicalSettings">Fechar</button></footer>
