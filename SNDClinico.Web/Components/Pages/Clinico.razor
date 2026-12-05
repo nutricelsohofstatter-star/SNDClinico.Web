@@ -395,7 +395,7 @@
                                             <td><b>@patient.Bed</b></td>
                                             <td class="patient-name">@patient.Name</td>
                                             <td>@patient.Age</td>
-                                            <td><span class="triage-state @GetNutritionalStateCssClass(patient.NutritionalState)">@patient.NutritionalState</span></td>
+                                            <td><span class="triage-state" style="@StateColorStyle(patient.NutritionalState)">@patient.NutritionalState</span></td>
                                             <td>
                                                 @if (patient.Status == "alta-sem-triagem")
                                                 {
@@ -529,7 +529,7 @@
                                             <td><b>@patient.Bed</b></td>
                                             <td class="adult-patient-name">@patient.Name</td>
                                             <td>@patient.Age</td>
-                                            <td><span class="adult-state @GetNutritionalStateCssClass(patient.NutritionalState)">@patient.NutritionalState</span></td>
+                                            <td><span class="adult-state" style="@StateColorStyle(patient.NutritionalState)">@patient.NutritionalState</span></td>
                                             <td>@patient.Diet</td>
                                             <td>@patient.SupplementSummary</td>
                                             <td>@(patient.MechanicalVentilation ? "Sim" : "Não")</td>
@@ -646,7 +646,7 @@
                                             <td><b>@patient.Bed</b></td>
                                             <td class="adult-patient-name">@patient.Name</td>
                                             <td>@patient.Age</td>
-                                            <td><span class="adult-state @GetNutritionalStateCssClass(patient.NutritionalState)">@patient.NutritionalState</span></td>
+                                            <td><span class="adult-state" style="@StateColorStyle(patient.NutritionalState)">@patient.NutritionalState</span></td>
                                             <td>@patient.Diet</td>
                                             <td>@(patient.MechanicalVentilation ? "Sim" : "Não")</td>
                                             <td>@(patient.Diarrhea ? "Sim" : "Não")</td>
@@ -1348,7 +1348,9 @@
                         <label class="adult-identification-name">Nome completo<input value="@AdultFormName" readonly placeholder="Nome completo do paciente" /></label>
                         <label>Data de nascimento<input value="@(AdultFormBirthDate?.ToString("dd/MM/yyyy") ?? "—")" readonly /></label>
                         <label>Idade<input value="@(string.IsNullOrWhiteSpace(AdultFormAge) ? "—" : AdultFormAge)" readonly /></label>
-                        <label>Estado nutricional<select class="adult-nutritional-state-select" @bind="AdultFormNutritionalState"><option>Não avaliado</option><option>Desnutrição</option><option>Eutrofia</option><option>Sobrepeso</option><option>Obesidade</option><option>Risco nutricional</option></select></label>
+                        <label>Estado nutricional<select class="adult-nutritional-state-select" @bind="AdultFormNutritionalState">
+@foreach (var option in NutritionOptions(AdultFormNutritionalState)) { <option value="@option">@option</option> }
+</select></label>
                         <label>Leito<input value="@(string.IsNullOrWhiteSpace(AdultFormBed) ? "—" : AdultFormBed)" readonly /></label>
                     </div>
                 </section>
@@ -1467,14 +1469,8 @@
                         <label>
                             Estado nutricional
                             <select class="adult-nutritional-state-select" @bind="PediatricFormNutritionalState">
-                                <option>Não avaliado</option>
-                                <option>Desnutrição</option>
-                                <option>Eutrofia</option>
-                                <option>Sobrepeso</option>
-                                <option>Obesidade</option>
-                                <option>Risco nutricional</option>
-                                <option>Excesso de peso</option>
-                            </select>
+@foreach (var option in NutritionOptions(PediatricFormNutritionalState)) { <option value="@option">@option</option> }
+</select>
                         </label>
                         <label>Leito<input @bind="PediatricFormBed" placeholder="Ex.: PED-01" /></label>
                     </div>
@@ -1698,7 +1694,9 @@
                     <h3>Avaliação nutricional</h3>
                     <div class="triage-form-grid">
                         <label>Data da triagem<input type="date" @bind="FormTriageDate" /></label>
-                        <label>Estado nutricional<select @bind="FormNutritionalState"><option>Não avaliado</option><option>Desnutrição</option><option>Eutrofia</option><option>Sobrepeso</option><option>Obesidade</option><option>Sem risco</option><option>Risco nutricional</option></select></label>
+                        <label>Estado nutricional<select @bind="FormNutritionalState">
+@foreach (var option in NutritionOptions(FormNutritionalState)) { <option value="@option">@option</option> }
+</select></label>
                         <label>Triagem — pontuação ou resultado<input @bind="FormResult" placeholder="Ex.: 3 pontos / Com risco" /></label>
                         <label>Nível de assistência<select @bind="FormAssistance"><option>Não definido</option><option>Primário</option><option>Secundário</option><option>Terciário</option></select></label>
                         <label>Data da retriagem<input type="date" @bind="FormRetriageDate" /></label>
@@ -1927,7 +1925,7 @@
             <table><thead><tr><th>Dieta</th><th>Volume (ml)</th><th>kcal</th><th>CHO (g)</th><th>PTN (g)</th><th>LIP (g)</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
             @foreach (var item in dietGroup.Items)
             {
-                <tr><td><strong>@item.Name</strong></td><td>@item.VolumeMl</td><td>@item.Kcal</td><td>@item.Carbs</td><td>@item.Protein</td><td>@item.Fat</td><td><span class="ns-status @(item.Active ? "ns-active" : "")">@(item.Active ? "Ativo" : "Inativo")</span></td><td><div class="ns-actions"><button title="Editar" @onclick="() => EditAdultDiet(item)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m14 5 5 5M4 20l5-1L20 8a2 2 0 0 0-4-4L5 15z"/></svg></button><button @onclick="() => item.Active = !item.Active">@(item.Active ? "Inativar" : "Ativar")</button><button class="ns-delete" title="Excluir" @onclick="() => AdultDietDelete = item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg></button></div></td></tr>
+                <tr><td><strong>@item.Name</strong></td><td>@item.VolumeMl</td><td>@item.Kcal</td><td>@item.Carbs</td><td>@item.Protein</td><td>@item.Fat</td><td><span class="ns-status @(item.Active ? "ns-active" : "")">@(item.Active ? "Ativo" : "Inativo")</span></td><td><div class="ns-actions"><button title="Editar" @onclick="() => EditAdultDiet(item)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m14 5 5 5M4 20l5-1L20 8a2 2 0 0 0-4-4L5 15z"/></svg></button><button @onclick="() => ToggleSettingAsync(item)">@(item.Active ? "Inativar" : "Ativar")</button><button class="ns-delete" title="Excluir" @onclick="() => AdultDietDelete = item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg></button></div></td></tr>
             }
             </tbody></table>
         </div><footer><button @onclick="CloseClinicalSettings">Fechar</button></footer>
@@ -1962,7 +1960,7 @@
                 <table><thead><tr><th>Classificação</th><th>Cor de identificação</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
                 @foreach (var item in nutritionGroup.Items)
                 {
-                    <tr><td><strong>@item.Name</strong></td><td><span class="ns-chip" style="@NutritionColorStyle(item)">@item.Name</span></td><td><span class="ns-status @(item.Active ? "ns-active" : "")">@(item.Active ? "Ativo" : "Inativo")</span></td><td><div class="ns-actions"><button type="button" title="Editar" aria-label="Editar" @onclick="() => EditNutritionOption(item)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m14 5 5 5M4 20l5-1L20 8a2 2 0 0 0-4-4L5 15z"/></svg></button><button type="button" title="Ativar ou inativar" @onclick="() => item.Active = !item.Active">@(item.Active ? "Inativar" : "Ativar")</button><button type="button" class="ns-delete" title="Excluir" aria-label="Excluir" @onclick="() => NutritionDeleteItem = item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg></button></div></td></tr>
+                    <tr><td><strong>@item.Name</strong></td><td><span class="ns-chip" style="@NutritionColorStyle(item)">@item.Name</span></td><td><span class="ns-status @(item.Active ? "ns-active" : "")">@(item.Active ? "Ativo" : "Inativo")</span></td><td><div class="ns-actions"><button type="button" title="Editar" aria-label="Editar" @onclick="() => EditNutritionOption(item)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m14 5 5 5M4 20l5-1L20 8a2 2 0 0 0-4-4L5 15z"/></svg></button><button type="button" title="Ativar ou inativar" @onclick="() => ToggleSettingAsync(item)">@(item.Active ? "Inativar" : "Ativar")</button><button type="button" class="ns-delete" title="Excluir" aria-label="Excluir" @onclick="() => NutritionDeleteItem = item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg></button></div></td></tr>
                 }
                 </tbody></table>
             </div>
@@ -2483,7 +2481,7 @@
         AdultDietOriginal = item; AdultDietError = "";
         AdultDietDraft = new ClinicalSettingOption { Name = item?.Name ?? "", Active = item?.Active ?? true, VolumeMl = item?.VolumeMl, Kcal = item?.Kcal, Carbs = item?.Carbs, Protein = item?.Protein, Fat = item?.Fat };
     }
-    private void SaveAdultDiet(ClinicalSettingGroup group)
+    private async Task SaveAdultDiet(ClinicalSettingGroup group)
     {
         var d = AdultDietDraft;
         if (d == null) return;
@@ -2493,6 +2491,7 @@
         if (AdultDietOriginal == null) group.Items.Add(d);
         else { var index = group.Items.IndexOf(AdultDietOriginal); if (index >= 0) group.Items[index] = d; }
         AdultDietDraft = null;
+        await PersistSettingsAsync();
     }
     private void RemoveAdultDiet(ClinicalSettingGroup group)
     {
@@ -2504,6 +2503,32 @@
     {
         if (NutritionDeleteItem != null) group.Items.Remove(NutritionDeleteItem);
         NutritionDeleteItem = null;
+    }
+    private IEnumerable<string> NutritionOptions(string current)
+    {
+        var names = ClinicalSettingGroups.First(x => x.Title == "Estado nutricional").Items.Where(x => x.Active).Select(x => x.Name).ToList();
+        if (!string.IsNullOrWhiteSpace(current) && !names.Contains(current)) names.Add(current);
+        return names;
+    }
+    private async Task LoadSettingsAsync()
+    {
+        await Db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS snd_clinical_settings (id integer PRIMARY KEY, payload text NOT NULL)");
+        var rows = await Db.Database.SqlQueryRaw<string>("SELECT payload AS \"Value\" FROM snd_clinical_settings WHERE id = 1").ToListAsync();
+        if (rows.Count > 0)
+        {
+            var groups = System.Text.Json.JsonSerializer.Deserialize<List<ClinicalSettingGroup>>(rows[0]);
+            if (groups != null) ClinicalSettingGroups = groups;
+        }
+    }
+    private async Task PersistSettingsAsync()
+    {
+        var payload = System.Text.Json.JsonSerializer.Serialize(ClinicalSettingGroups);
+        await Db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO snd_clinical_settings (id,payload) VALUES (1,{payload}) ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload");
+    }
+    private async Task ToggleSettingAsync(ClinicalSettingOption item)
+    {
+        item.Active = !item.Active;
+        await PersistSettingsAsync();
     }
     private bool NutritionEditorOpen;
     private ClinicalSettingOption? NutritionEditingItem;
@@ -2531,7 +2556,7 @@
         NutritionEditColor = item == null ? "gray" : NutritionColor(item);
         NutritionEditActive = item?.Active ?? true; NutritionEditError = ""; NutritionEditorOpen = true;
     }
-    private void SaveNutritionOption(ClinicalSettingGroup group)
+    private async Task SaveNutritionOption(ClinicalSettingGroup group)
     {
         var name = NutritionEditName.Trim();
         if (name.Length == 0 || group.Items.Any(x => x != NutritionEditingItem && string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)))
@@ -2540,6 +2565,7 @@
         item.Name = name; item.Color = NutritionEditColor; item.Active = NutritionEditActive;
         if (NutritionEditingItem == null) group.Items.Add(item);
         NutritionEditorOpen = false;
+        await PersistSettingsAsync();
     }
     private ClinicalSettingGroup? SelectedClinicalSettingGroup { get; set; }
 
@@ -3483,7 +3509,8 @@
         public bool IsDuplicate { get; set; }
     }
 
-    private static string GetNutritionalStateCssClass(string? state)
+    private string StateColorStyle(string state) => NutritionColorStyle(ClinicalSettingGroups.First(x => x.Title == "Estado nutricional").Items.FirstOrDefault(x => x.Name == state) ?? new ClinicalSettingOption { Name = state });
+    private string GetNutritionalStateCssClass(string? state)
     {
         var normalized = NormalizeSaluxHeader(state ?? string.Empty);
         return normalized switch
@@ -3754,7 +3781,8 @@
 
             await Db.SaveChangesAsync();
             await transaction.CommitAsync();
-            await LoadCentralAdmissionsAsync();
+            await LoadSettingsAsync();
+        await LoadCentralAdmissionsAsync();
             ShowSaluxImportModal = false;
             TriageFilter = "todos";
             ToastMessage = $"Importação concluída: {inserted} internação(ões) nova(s) e {updated} atualização(ões). Histórico clínico preservado.";
