@@ -1918,6 +1918,40 @@
     <div class="toast">ⓘ &nbsp; @ToastMessage</div>
 }
 
+@if (SelectedClinicalSettingGroup is { Title: "Dietas — Adulto" } dietGroup)
+{
+    <div class="nutrition-settings-overlay"><section class="nutrition-settings-modal" style="width:min(1050px,100%)" role="dialog" aria-modal="true">
+        <header class="nutrition-settings-header"><div class="triage-modal-brand">SND</div><h2>Clínico - Configuração de Dietas Adulto</h2><button class="ns-close" @onclick="CloseClinicalSettings">×</button></header>
+        <div class="nutrition-settings-body">
+            <div class="nutrition-settings-toolbar"><div><h3>Dietas cadastradas</h3><p>Gerencie as dietas e suas informações nutricionais.</p></div><button class="ns-new" @onclick="() => EditAdultDiet(null)">⊕ Nova dieta</button></div>
+            <table><thead><tr><th>Dieta</th><th>Volume (ml)</th><th>kcal</th><th>CHO (g)</th><th>PTN (g)</th><th>LIP (g)</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
+            @foreach (var item in dietGroup.Items)
+            {
+                <tr><td><strong>@item.Name</strong></td><td>@item.VolumeMl</td><td>@item.Kcal</td><td>@item.Carbs</td><td>@item.Protein</td><td>@item.Fat</td><td><span class="ns-status @(item.Active ? "ns-active" : "")">@(item.Active ? "Ativo" : "Inativo")</span></td><td><div class="ns-actions"><button title="Editar" @onclick="() => EditAdultDiet(item)">✎</button><button @onclick="() => item.Active = !item.Active">@(item.Active ? "Inativar" : "Ativar")</button><button class="ns-delete" title="Excluir" @onclick="() => AdultDietDelete = item">Excluir</button></div></td></tr>
+            }
+            </tbody></table>
+        </div><footer><button @onclick="CloseClinicalSettings">Fechar</button></footer>
+    </section></div>
+    @if (AdultDietDraft != null)
+    {
+        <div class="nutrition-settings-overlay ns-editor-overlay"><section class="nutrition-settings-modal ns-editor" style="width:min(560px,100%)">
+            <header class="nutrition-settings-header"><div class="triage-modal-brand">SND</div><h2>@(AdultDietOriginal == null ? "Clínico - Nova dieta adulto" : "Clínico - Editar dieta adulto")</h2><button class="ns-close" @onclick="() => AdultDietDraft = null">×</button></header>
+            <div class="nutrition-settings-body"><label>Nome da dieta<input @bind="AdultDietDraft.Name" /></label><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+                <label>Volume total (ml)<input type="number" min="0" step="any" @bind="AdultDietDraft.VolumeMl" /></label>
+                <label>Calorias totais (kcal)<input type="number" min="0" step="any" @bind="AdultDietDraft.Kcal" /></label>
+                <label>Carboidratos (g)<input type="number" min="0" step="any" @bind="AdultDietDraft.Carbs" /></label>
+                <label>Proteínas (g)<input type="number" min="0" step="any" @bind="AdultDietDraft.Protein" /></label>
+                <label>Lipídios (g)<input type="number" min="0" step="any" @bind="AdultDietDraft.Fat" /></label>
+                <label class="ns-check"><input type="checkbox" @bind="AdultDietDraft.Active" /> Ativo</label>
+            </div><p>@AdultDietError</p></div><footer><button @onclick="() => AdultDietDraft = null">Cancelar</button><button class="ns-primary" @onclick="() => SaveAdultDiet(dietGroup)">Salvar dieta</button></footer>
+        </section></div>
+    }
+    @if (AdultDietDelete != null)
+    {
+        <div class="nutrition-settings-overlay ns-editor-overlay"><section class="nutrition-settings-modal ns-editor"><header class="nutrition-settings-header"><h2>Excluir dieta</h2></header><div class="nutrition-settings-body"><p>Excluir @AdultDietDelete.Name da lista temporária? O histórico clínico não será alterado.</p></div><footer><button @onclick="() => AdultDietDelete = null">Cancelar</button><button class="ns-delete" @onclick="() => RemoveAdultDiet(dietGroup)">Excluir</button></footer></section></div>
+    }
+}
+
 @if (SelectedClinicalSettingGroup is { Title: "Estado nutricional" } nutritionGroup)
 {
     <div class="nutrition-settings-overlay">
@@ -2416,6 +2450,11 @@
 
     private sealed class ClinicalSettingOption
     {
+        public decimal? VolumeMl { get; set; }
+        public decimal? Kcal { get; set; }
+        public decimal? Carbs { get; set; }
+        public decimal? Protein { get; set; }
+        public decimal? Fat { get; set; }
         public string Color { get; set; } = "";
         public string Name { get; set; } = "";
         public bool Active { get; set; } = true;
@@ -2437,6 +2476,29 @@
         new() { Title = "Dietas — Pediatria", Description = "Opções de dieta utilizadas no mapa pediátrico.", Items = new() { new() { Name = "Oral" }, new() { Name = "Enteral" }, new() { Name = "Oral + enteral" }, new() { Name = "Jejum" } } },
         new() { Title = "Suplementos nutricionais", Description = "Produtos disponíveis para seleção nos mapas clínicos.", Items = new() { new() { Name = "Cubitan" }, new() { Name = "Ensure" }, new() { Name = "Just" }, new() { Name = "Nutren 1.5" }, new() { Name = "Proline" } } }
     };
+    private ClinicalSettingOption? AdultDietDraft, AdultDietOriginal, AdultDietDelete;
+    private string AdultDietError = "";
+    private void EditAdultDiet(ClinicalSettingOption? item)
+    {
+        AdultDietOriginal = item; AdultDietError = "";
+        AdultDietDraft = new ClinicalSettingOption { Name = item?.Name ?? "", Active = item?.Active ?? true, VolumeMl = item?.VolumeMl, Kcal = item?.Kcal, Carbs = item?.Carbs, Protein = item?.Protein, Fat = item?.Fat };
+    }
+    private void SaveAdultDiet(ClinicalSettingGroup group)
+    {
+        var d = AdultDietDraft;
+        if (d == null) return;
+        d.Name = d.Name.Trim();
+        if (d.Name.Length == 0 || group.Items.Any(x => x != AdultDietOriginal && string.Equals(x.Name, d.Name, StringComparison.OrdinalIgnoreCase)) || d.VolumeMl is null or <= 0 || d.Kcal is null or < 0 || d.Carbs is null or < 0 || d.Protein is null or < 0 || d.Fat is null or < 0)
+        { AdultDietError = "Informe um nome único, volume positivo e todos os nutrientes com valores não negativos."; return; }
+        if (AdultDietOriginal == null) group.Items.Add(d);
+        else { var index = group.Items.IndexOf(AdultDietOriginal); if (index >= 0) group.Items[index] = d; }
+        AdultDietDraft = null;
+    }
+    private void RemoveAdultDiet(ClinicalSettingGroup group)
+    {
+        if (AdultDietDelete != null) group.Items.Remove(AdultDietDelete);
+        AdultDietDelete = null;
+    }
     private ClinicalSettingOption? NutritionDeleteItem;
     private void DeleteNutritionPreview(ClinicalSettingGroup group)
     {
