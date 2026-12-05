@@ -1925,7 +1925,7 @@
             <table><thead><tr><th>Dieta</th><th>Volume (ml)</th><th>kcal</th><th>CHO (g)</th><th>PTN (g)</th><th>LIP (g)</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
             @foreach (var item in dietGroup.Items)
             {
-                <tr><td><strong>@item.Name</strong></td><td>@item.VolumeMl</td><td>@item.Kcal</td><td>@item.Carbs</td><td>@item.Protein</td><td>@item.Fat</td><td><span class="ns-status @(item.Active ? "ns-active" : "")">@(item.Active ? "Ativo" : "Inativo")</span></td><td><div class="ns-actions"><button title="Editar" @onclick="() => EditAdultDiet(item)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m14 5 5 5M4 20l5-1L20 8a2 2 0 0 0-4-4L5 15z"/></svg></button><button @onclick="() => ToggleSettingAsync(item)">@(item.Active ? "Inativar" : "Ativar")</button><button class="ns-delete" title="Excluir" @onclick="() => AdultDietDelete = item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg></button></div></td></tr>
+                <tr><td><strong>@item.Name</strong></td><td>@(item.VolumeMl?.ToString() ?? "—")</td><td>@(item.Kcal?.ToString() ?? "—")</td><td>@(item.Carbs?.ToString() ?? "—")</td><td>@(item.Protein?.ToString() ?? "—")</td><td>@(item.Fat?.ToString() ?? "—")</td><td><span class="ns-status @(item.Active ? "ns-active" : "")">@(item.Active ? "Ativo" : "Inativo")</span></td><td><div class="ns-actions"><button title="Editar" @onclick="() => EditAdultDiet(item)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m14 5 5 5M4 20l5-1L20 8a2 2 0 0 0-4-4L5 15z"/></svg></button><button @onclick="() => ToggleSettingAsync(item)">@(item.Active ? "Inativar" : "Ativar")</button><button class="ns-delete" title="Excluir" @onclick="() => AdultDietDelete = item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg></button></div></td></tr>
             }
             </tbody></table>
         </div><footer><button @onclick="CloseClinicalSettings">Fechar</button></footer>
@@ -1934,7 +1934,7 @@
     {
         <div class="nutrition-settings-overlay ns-editor-overlay"><section class="nutrition-settings-modal ns-editor" style="width:min(560px,100%)">
             <header class="nutrition-settings-header"><div class="triage-modal-brand">SND</div><h2>@(AdultDietOriginal == null ? "Clínico - Nova dieta adulto" : "Clínico - Editar dieta adulto")</h2><button class="ns-close" @onclick="() => AdultDietDraft = null">×</button></header>
-            <div class="nutrition-settings-body"><label>Nome da dieta<input @bind="AdultDietDraft.Name" /></label><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+            <div class="nutrition-settings-body"><label>Nome da dieta<input @bind="AdultDietDraft.Name" /></label><p>Somente o nome é obrigatório. Volume e nutrientes podem ficar em branco para VO, NPO ou outras dietas sem composição definida.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
                 <label>Volume total (ml)<input type="number" min="0" step="any" @bind="AdultDietDraft.VolumeMl" /></label>
                 <label>Calorias totais (kcal)<input type="number" min="0" step="any" @bind="AdultDietDraft.Kcal" /></label>
                 <label>Carboidratos (g)<input type="number" min="0" step="any" @bind="AdultDietDraft.Carbs" /></label>
@@ -2486,8 +2486,8 @@
         var d = AdultDietDraft;
         if (d == null) return;
         d.Name = d.Name.Trim();
-        if (d.Name.Length == 0 || group.Items.Any(x => x != AdultDietOriginal && string.Equals(x.Name, d.Name, StringComparison.OrdinalIgnoreCase)) || d.VolumeMl is null or <= 0 || d.Kcal is null or < 0 || d.Carbs is null or < 0 || d.Protein is null or < 0 || d.Fat is null or < 0)
-        { AdultDietError = "Informe um nome único, volume positivo e todos os nutrientes com valores não negativos."; return; }
+        if (d.Name.Length == 0 || group.Items.Any(x => x != AdultDietOriginal && string.Equals(x.Name, d.Name, StringComparison.OrdinalIgnoreCase)) || d.VolumeMl is < 0 || d.Kcal is < 0 || d.Carbs is < 0 || d.Protein is < 0 || d.Fat is < 0)
+        { AdultDietError = "Informe um nome único. Volume e nutrientes são opcionais e, quando informados, não podem ser negativos."; return; }
         if (AdultDietOriginal == null) group.Items.Add(d);
         else { var index = group.Items.IndexOf(AdultDietOriginal); if (index >= 0) group.Items[index] = d; }
         AdultDietDraft = null;
