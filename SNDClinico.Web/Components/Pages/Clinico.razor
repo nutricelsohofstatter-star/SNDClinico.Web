@@ -236,20 +236,49 @@
                                         <div class="overview-metric ti-kpi ti-kpi-0"><div class="ti-kpi-icon"><img class="ti-illustration" src="@("images/clinico/" + metric.Item4)" alt="" /></div><span>@metric.Item1</span><strong>@metric.Item2</strong><small>@metric.Item3</small></div>
                                     }
                                 </div>
-                                <div class="ti-panels">
-                                    <div class="ti-panel"><h3>Estado nutricional</h3><small>Último registro de cada paciente no mês</small>
+                                <div class="ti-panels" style="grid-template-columns:repeat(2,minmax(0,1fr));display:grid;gap:12px">
+                                    <div class="ti-panel"><h3>Via alimentar</h3><small>Último registro mensal por paciente; vias combinadas podem se sobrepor</small>
+                                        @foreach (var via in new[] { ("VO","#16805c"), ("SNE","#1689c9"), ("NPT","#9363c5"), ("NPO","#d95c56") })
+                                        {
+                                            var count = unique.Count(x => AdultIndicatorVia(x.Diet, via.Item1));
+                                            <div class="ti-stat"><span>@via.Item1</span><b class="ti-stat-values"><span>@count</span><span>@IndicatorPercent(count,unique.Count)</span></b></div>
+                                            <div style="height:8px;background:#e8edf1;border-radius:6px;margin:5px 0 12px"><div style="@AdultIndicatorBar(IndicatorPercent(count,unique.Count),via.Item2)"></div></div>
+                                        }
+                                        <small>Sem via identificada: @unique.Count(x => !new[] {"VO","SNE","NPT","NPO"}.Any(v => AdultIndicatorVia(x.Diet,v)))</small>
+                                    </div>
+                                    <div class="ti-panel"><h3>Dietas enterais</h3><small>Volumes registrados no mês</small>
+                                        <table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr><th style="text-align:left">Dieta</th><th>Prescrito</th><th>Infundido</th></tr></thead><tbody>
+                                        @foreach (var name in new[] {"Sênior","HP","GC","Peptamen"}.Concat(records.Select(x => x.Diet).Where(x => !new[] {"VO","SNE","NPT","NPO"}.Any(v => AdultIndicatorVia(x,v)))).Distinct(StringComparer.OrdinalIgnoreCase))
+                                        {
+                                            var group = records.Where(x => string.Equals(x.Diet,name,StringComparison.OrdinalIgnoreCase)).ToList();
+                                            <tr style="border-bottom:1px solid #e8edf1"><td style="padding:9px 0">@name</td><td style="text-align:center">@AdultIndicatorVolume(group.Select(x => x.VolumePrescribed))</td><td style="text-align:center">@AdultIndicatorVolume(group.Select(x => x.VolumeInfused))</td></tr>
+                                        }
+                                        </tbody></table>
+                                    </div>
+                                    <div class="ti-panel"><h3>Suplementação nutricional</h3><small>Doses prescritas; via não registrada permanece sem classificação</small>
+                                        <table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr><th style="text-align:left">Categoria</th><th>Oral</th><th>Enteral</th><th>Sem via</th></tr></thead><tbody>
+                                        @foreach (var category in new[] {"Hipercalórico","Cicatrização","Controle glicêmico","Módulo de proteína","Não classificado"})
+                                        {
+                                            var count = records.SelectMany(x => x.Supplements.Where(y => y.Selected)).Where(x => AdultIndicatorSupplementCategory(x.Name) == category).Sum(x => int.TryParse(x.Quantity,out var q) ? Math.Max(0,q) : 0);
+                                            <tr style="border-bottom:1px solid #e8edf1"><td style="padding:9px 0">@category</td><td style="text-align:center">—</td><td style="text-align:center">—</td><td style="text-align:center">@count</td></tr>
+                                        }
+                                        </tbody></table>
+                                    </div>
+                                    <div class="ti-panel"><h3>Estado nutricional</h3><small>Último registro mensal de cada paciente</small>
+                                        <div class="ti-nutri-layout"><div class="ti-donut" style="@AdultIndicatorDonut(unique)"><div><strong>@unique.Count</strong><small>Pacientes</small></div></div><div class="ti-legend">
                                         @foreach (var g in unique.GroupBy(x => x.NutritionalState).OrderByDescending(x => x.Count()))
-                                        { <div class="ti-stat"><span>@g.Key</span><b class="ti-stat-values"><span>@g.Count()</span><span>@IndicatorPercent(g.Count(), unique.Count)</span></b></div><div style="height:8px;background:#e8edf1;border-radius:6px;margin:5px 0 12px"><div style="@($"height:8px;border-radius:6px;background:{IndicatorStateColor(g.Key)};width:{g.Count()*100m/unique.Count:0.0}%".Replace(",", "."))"></div></div> }
+                                        {
+                                            <div class="ti-stat"><span><span style="@($"display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:{IndicatorStateColor(g.Key)}")"></span>@g.Key</span><b class="ti-stat-values"><span>@g.Count()</span><span>@IndicatorPercent(g.Count(),unique.Count)</span></b></div>
+                                        }
+                                        </div></div>
                                     </div>
-                                    <div class="ti-panel"><h3>Dietas e vias registradas</h3><small>Registros diários por nome cadastrado; volume em litros</small>
-                                        @foreach (var g in records.GroupBy(x => x.Diet).OrderByDescending(x => x.Count()))
-                                        { <div class="ti-stat"><span>@g.Key</span><b>@g.Count() registros</b></div><small>Prescrito: @AdultIndicatorVolume(g.Select(x => x.VolumePrescribed)) · Infundido: @AdultIndicatorVolume(g.Select(x => x.VolumeInfused))</small> }
+                                    <div class="ti-panel" style="grid-column:1/-1"><h3>Adequação da terapia nutricional</h3><small>Somente registros com valores válidos de referência e oferta</small>
+                                        @foreach (var metric in new[] { ("Volume prescrito × infundido", AdultIndicatorRatio(records.Select(x => (x.VolumeInfused,x.VolumePrescribed)))), ("Calorias recomendadas × prescritas", AdultIndicatorRatio(records.Select(x => (x.CaloriesPrescribed,x.CaloriesRecommended)))), ("Proteínas recomendadas × prescritas", AdultIndicatorRatio(records.Select(x => (x.ProteinPrescribed,x.ProteinRecommended)))) })
+                                        {
+                                            <div class="ti-stat" style="margin-top:14px"><span>@metric.Item1</span><b>@metric.Item2</b></div><div style="height:9px;background:#e8edf1;border-radius:6px;margin:6px 0 12px"><div style="@(AdultIndicatorBar(metric.Item2,"#1689c9"))"></div></div>
+                                        }
                                     </div>
-                                    <div class="ti-panel"><h3>Suplementos nutricionais</h3><small>Doses prescritas nos registros; via não informada no cadastro histórico</small>
-                                        @foreach (var g in records.SelectMany(x => x.Supplements.Where(y => y.Selected)).GroupBy(x => x.Name).OrderBy(x => x.Key))
-                                        { <div class="ti-stat"><span>@g.Key</span><b>@g.Sum(x => int.TryParse(x.Quantity, out var q) ? Math.Max(0,q) : 0)</b></div> }
-                                    </div>
-                                    <div class="ti-panel"><h3>Readequação calórica e proteica</h3><small>Evolução diária da relação prescrito / recomendado</small>
+                                    <div class="ti-panel" style="grid-column:1/-1"><h3>Readequação calórica e proteica</h3><small>Evolução diária</small>
                                         @foreach (var g in records.GroupBy(x => ParseDate(x.MapDate)).OrderBy(x => x.Key))
                                         { <div class="ti-stat"><span>@g.Key?.ToString("dd/MM")</span><b>Cal: @AdultIndicatorRatio(g.Select(x => (x.CaloriesPrescribed,x.CaloriesRecommended))) · Prot: @AdultIndicatorRatio(g.Select(x => (x.ProteinPrescribed,x.ProteinRecommended)))</b></div> }
                                     </div>
@@ -4456,6 +4485,39 @@
     }
     private DateTime IndicatorMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private void ShiftIndicatorMonth(int delta) => IndicatorMonth = IndicatorMonth.AddMonths(delta);
+    private static bool AdultIndicatorVia(string diet, string via)
+    {
+        var d = (diet ?? "").Trim().ToUpperInvariant();
+        var tokens = d.Split(new[] {' ', '+', '/', '-', ','}, StringSplitOptions.RemoveEmptyEntries);
+        return via switch { "VO" => tokens.Contains("VO") || tokens.Contains("ORAL"), "SNE" => tokens.Contains("SNE") || tokens.Contains("ENTERAL") || new[] {"SÊNIOR","SENIOR","HP","GC","PEPTAMEN"}.Contains(d), "NPT" => tokens.Contains("NPT") || tokens.Contains("PARENTERAL"), "NPO" => tokens.Contains("NPO") || tokens.Contains("JEJUM"), _ => false };
+    }
+    private static string AdultIndicatorSupplementCategory(string name)
+    {
+        var n = (name ?? "").ToLowerInvariant();
+        if (n.Contains("cubitan") || n.Contains("cicatr")) return "Cicatrização";
+        if (n.Contains("glic") || n.Contains("diabet")) return "Controle glicêmico";
+        if (n.Contains("proline") || n.Contains("módulo de prote") || n.Contains("modulo de prote")) return "Módulo de proteína";
+        if (n.Contains("hipercal") || n.Contains("nutren 1.5")) return "Hipercalórico";
+        return "Não classificado";
+    }
+    private static string AdultIndicatorBar(string percentage,string color)
+    {
+        var n = AdultIndicatorNumber(percentage.TrimEnd('%')) ?? 0;
+        return $"height:100%;border-radius:6px;background:{color};width:{Math.Clamp(n,0m,100m).ToString("0.##",CultureInfo.InvariantCulture)}%";
+    }
+    private static string AdultIndicatorDonut(List<AdultMapPatient> rows)
+    {
+        if (rows.Count == 0) return "background:#e5edf5";
+        decimal start = 0;
+        var stops = new List<string>();
+        foreach(var g in rows.GroupBy(x => x.NutritionalState))
+        {
+            var end = start + g.Count()*100m/rows.Count;
+            stops.Add($"{IndicatorStateColor(g.Key)} {start.ToString(CultureInfo.InvariantCulture)}% {end.ToString(CultureInfo.InvariantCulture)}%");
+            start = end;
+        }
+        return "background:conic-gradient(" + string.Join(",",stops) + ")";
+    }
     private static decimal? AdultIndicatorNumber(string value)
     {
         if (decimal.TryParse(value, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, CultureInfo.GetCultureInfo("pt-BR"), out var n) && n >= 0) return n;
