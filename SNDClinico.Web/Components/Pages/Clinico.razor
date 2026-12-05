@@ -154,13 +154,13 @@
                 {
                     var selectedSummary = IndicatorSummaries.First(x => x.Key == SelectedIndicator);
                     <div class="indicator-modal-backdrop" @onclick="CloseIndicatorModal">
-                        <section class="indicator-modal @((SelectedIndicator == "triagem" || SelectedIndicator == "npo" || SelectedIndicator == "jejum" || SelectedIndicator == "mapa-adulto") ? "triage-indicator-premium" : "")" role="dialog" aria-modal="true" aria-labelledby="indicator-modal-title" @onclick:stopPropagation="true">
+                        <section class="indicator-modal @((SelectedIndicator == "triagem" || SelectedIndicator == "npo" || SelectedIndicator == "jejum" || SelectedIndicator == "mapa-adulto" || SelectedIndicator == "aceitacao") ? "triage-indicator-premium" : "")" role="dialog" aria-modal="true" aria-labelledby="indicator-modal-title" @onclick:stopPropagation="true">
                             <div class="indicator-modal-header">
-                                @if (SelectedIndicator == "triagem" || SelectedIndicator == "npo" || SelectedIndicator == "jejum" || SelectedIndicator == "mapa-adulto")
+                                @if (SelectedIndicator == "triagem" || SelectedIndicator == "npo" || SelectedIndicator == "jejum" || SelectedIndicator == "mapa-adulto" || SelectedIndicator == "aceitacao")
                                 {
                                     <div class="triage-modal-brand">SND</div>
                                     <div class="triage-modal-heading-copy compact-modal-heading">
-                                        <h2 id="indicator-modal-title">Clínico - Indicadores de @(SelectedIndicator == "mapa-adulto" ? "Mapa de Dietas Adulto" : SelectedIndicator == "npo" ? "NPO" : SelectedIndicator == "jejum" ? "Abreviação de Jejum" : "Triagem Nutricional")</h2>
+                                        <h2 id="indicator-modal-title">Clínico - Indicadores de @(SelectedIndicator == "aceitacao" ? "Aceitação Alimentar" : SelectedIndicator == "mapa-adulto" ? "Mapa de Dietas Adulto" : SelectedIndicator == "npo" ? "NPO" : SelectedIndicator == "jejum" ? "Abreviação de Jejum" : "Triagem Nutricional")</h2>
                                     </div>
                                     <button type="button" class="triage-modal-close" aria-label="Fechar" @onclick="CloseIndicatorModal">×</button>
                                 }
@@ -220,6 +220,28 @@
                                         </div>
                                         <div class="ti-calendar-legend"><span>🟢 Acima de 80%</span><span>🔴 80% ou menos</span><span>⚪ Sem dados</span></div>
                                     </div>
+                                </div>
+                                <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
+                            }
+                            else if (SelectedIndicator == "aceitacao")
+                            {
+                                var monthly = AcceptanceRecords.Where(x => x.Date.Month == IndicatorMonth.Month && x.Date.Year == IndicatorMonth.Year).ToList();
+                                var metrics = new (string Label, IEnumerable<int?> Values, string Icon)[] {
+                                    ("Média mensal desjejum", monthly.Select(x => x.Desjejum), "icone-triagem.png"),
+                                    ("Média mensal almoço", monthly.Select(x => x.Almoco), "icone-triagem.png"),
+                                    ("Média mensal lanche da tarde", monthly.Select(x => x.LancheTarde), "icone-triagem.png"),
+                                    ("Média mensal ceia", monthly.Select(x => x.Ceia), "icone-triagem.png"),
+                                    ("Média mensal jantar", monthly.Select(x => x.Jantar), "icone-triagem.png"),
+                                    ("Média geral do mês", monthly.SelectMany(x => new int?[] { x.Desjejum,x.Almoco,x.LancheTarde,x.Ceia,x.Jantar }), "cobertura.png")
+                                };
+                                <div class="ti-period"><div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div></div>
+                                <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0">
+                                    @foreach (var metric in metrics)
+                                    {
+                                        var valid = metric.Values.Where(x => x.HasValue && x.Value >= 0 && x.Value <= 100).Select(x => x.GetValueOrDefault()).ToList();
+                                        var average = valid.Count == 0 ? "—" : valid.Average().ToString("0.0",CultureInfo.GetCultureInfo("pt-BR")) + "%";
+                                        <div class="overview-metric ti-kpi ti-kpi-0"><div class="ti-kpi-icon"><img class="ti-illustration" src="@("images/clinico/" + metric.Icon)" alt="" /></div><span>@metric.Label</span><strong>@average</strong><small>@valid.Count refeições avaliadas</small></div>
+                                    }
                                 </div>
                                 <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
                             }
