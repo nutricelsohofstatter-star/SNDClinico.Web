@@ -154,13 +154,13 @@
                 {
                     var selectedSummary = IndicatorSummaries.First(x => x.Key == SelectedIndicator);
                     <div class="indicator-modal-backdrop" @onclick="CloseIndicatorModal">
-                        <section class="indicator-modal @((SelectedIndicator == "triagem" || SelectedIndicator == "npo" || SelectedIndicator == "jejum") ? "triage-indicator-premium" : "")" role="dialog" aria-modal="true" aria-labelledby="indicator-modal-title" @onclick:stopPropagation="true">
+                        <section class="indicator-modal @((SelectedIndicator == "triagem" || SelectedIndicator == "npo" || SelectedIndicator == "jejum" || SelectedIndicator == "mapa-adulto") ? "triage-indicator-premium" : "")" role="dialog" aria-modal="true" aria-labelledby="indicator-modal-title" @onclick:stopPropagation="true">
                             <div class="indicator-modal-header">
-                                @if (SelectedIndicator == "triagem" || SelectedIndicator == "npo" || SelectedIndicator == "jejum")
+                                @if (SelectedIndicator == "triagem" || SelectedIndicator == "npo" || SelectedIndicator == "jejum" || SelectedIndicator == "mapa-adulto")
                                 {
                                     <div class="triage-modal-brand">SND</div>
                                     <div class="triage-modal-heading-copy compact-modal-heading">
-                                        <h2 id="indicator-modal-title">Clínico - Indicadores de @(SelectedIndicator == "npo" ? "NPO" : SelectedIndicator == "jejum" ? "Abreviação de Jejum" : "Triagem Nutricional")</h2>
+                                        <h2 id="indicator-modal-title">Clínico - Indicadores de @(SelectedIndicator == "mapa-adulto" ? "Mapa de Dietas Adulto" : SelectedIndicator == "npo" ? "NPO" : SelectedIndicator == "jejum" ? "Abreviação de Jejum" : "Triagem Nutricional")</h2>
                                     </div>
                                     <button type="button" class="triage-modal-close" aria-label="Fechar" @onclick="CloseIndicatorModal">×</button>
                                 }
@@ -222,6 +222,38 @@
                                     </div>
                                 </div>
                                 <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
+                            }
+                            else if (SelectedIndicator == "mapa-adulto")
+                            {
+                                var records = AdultMapPatients.Where(x => ParseDate(x.MapDate) is DateTime d && d.Month == IndicatorMonth.Month && d.Year == IndicatorMonth.Year).ToList();
+                                var unique = records.GroupBy(x => x.TriageId > 0 ? "id:" + x.TriageId : "nome:" + x.Name.Trim().ToUpperInvariant()).Select(g => g.OrderByDescending(x => ParseDate(x.MapDate)).ThenByDescending(x => x.Id).First()).ToList();
+                                var diarrhea = records.Where(x => x.Diarrhea).Select(x => x.TriageId > 0 ? "id:" + x.TriageId : "nome:" + x.Name.Trim().ToUpperInvariant()).Distinct().Count();
+                                var vm = records.Where(x => x.MechanicalVentilation).Select(x => x.TriageId > 0 ? "id:" + x.TriageId : "nome:" + x.Name.Trim().ToUpperInvariant()).Distinct().Count();
+                                <div class="ti-period"><div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div></div>
+                                <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0">
+                                    @foreach (var metric in new[] { ("Pacientes acompanhados", unique.Count.ToString(), "Pacientes únicos", "icone-mapa-adulto.png"), ("Registros no mapa", records.Count.ToString(), "Registros diários", "icone-triagem.png"), ("Diarreia", diarrhea.ToString(), records.Count(x => x.Diarrhea) + " registros com diarreia", "icone-mapa-adulto.png"), ("Ventilação mecânica", vm.ToString(), records.Count(x => x.MechanicalVentilation) + " registros em VM", "icone-mapa-adulto.png"), ("Volume infundido", AdultIndicatorRatio(records.Select(x => (x.VolumeInfused,x.VolumePrescribed))), "Infundido / prescrito", "cobertura.png"), ("Adequação calórica", AdultIndicatorRatio(records.Select(x => (x.CaloriesPrescribed,x.CaloriesRecommended))), "Prescrito / recomendado", "cobertura.png"), ("Adequação proteica", AdultIndicatorRatio(records.Select(x => (x.ProteinPrescribed,x.ProteinRecommended))), "Prescrito / recomendado", "cobertura.png") })
+                                    {
+                                        <div class="overview-metric ti-kpi ti-kpi-0"><div class="ti-kpi-icon"><img class="ti-illustration" src="@("images/clinico/" + metric.Item4)" alt="" /></div><span>@metric.Item1</span><strong>@metric.Item2</strong><small>@metric.Item3</small></div>
+                                    }
+                                </div>
+                                <div class="ti-panels">
+                                    <div class="ti-panel"><h3>Estado nutricional</h3><small>Último registro de cada paciente no mês</small>
+                                        @foreach (var g in unique.GroupBy(x => x.NutritionalState).OrderByDescending(x => x.Count()))
+                                        { <div class="ti-stat"><span>@g.Key</span><b class="ti-stat-values"><span>@g.Count()</span><span>@IndicatorPercent(g.Count(), unique.Count)</span></b></div><div style="height:8px;background:#e8edf1;border-radius:6px;margin:5px 0 12px"><div style="@($"height:8px;border-radius:6px;background:{IndicatorStateColor(g.Key)};width:{g.Count()*100m/unique.Count:0.0}%".Replace(",", "."))"></div></div> }
+                                    </div>
+                                    <div class="ti-panel"><h3>Dietas e vias registradas</h3><small>Registros diários por nome cadastrado; volume em litros</small>
+                                        @foreach (var g in records.GroupBy(x => x.Diet).OrderByDescending(x => x.Count()))
+                                        { <div class="ti-stat"><span>@g.Key</span><b>@g.Count() registros</b></div><small>Prescrito: @AdultIndicatorVolume(g.Select(x => x.VolumePrescribed)) · Infundido: @AdultIndicatorVolume(g.Select(x => x.VolumeInfused))</small> }
+                                    </div>
+                                    <div class="ti-panel"><h3>Suplementos nutricionais</h3><small>Doses prescritas nos registros; via não informada no cadastro histórico</small>
+                                        @foreach (var g in records.SelectMany(x => x.Supplements.Where(y => y.Selected)).GroupBy(x => x.Name).OrderBy(x => x.Key))
+                                        { <div class="ti-stat"><span>@g.Key</span><b>@g.Sum(x => int.TryParse(x.Quantity, out var q) ? Math.Max(0,q) : 0)</b></div> }
+                                    </div>
+                                    <div class="ti-panel"><h3>Readequação calórica e proteica</h3><small>Evolução diária da relação prescrito / recomendado</small>
+                                        @foreach (var g in records.GroupBy(x => ParseDate(x.MapDate)).OrderBy(x => x.Key))
+                                        { <div class="ti-stat"><span>@g.Key?.ToString("dd/MM")</span><b>Cal: @AdultIndicatorRatio(g.Select(x => (x.CaloriesPrescribed,x.CaloriesRecommended))) · Prot: @AdultIndicatorRatio(g.Select(x => (x.ProteinPrescribed,x.ProteinRecommended)))</b></div> }
+                                    </div>
+                                </div>
                             }
                             else if (SelectedIndicator == "npo")
                             {
@@ -4424,6 +4456,22 @@
     }
     private DateTime IndicatorMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private void ShiftIndicatorMonth(int delta) => IndicatorMonth = IndicatorMonth.AddMonths(delta);
+    private static decimal? AdultIndicatorNumber(string value)
+    {
+        if (decimal.TryParse(value, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, CultureInfo.GetCultureInfo("pt-BR"), out var n) && n >= 0) return n;
+        if (decimal.TryParse(value, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out n) && n >= 0) return n;
+        return null;
+    }
+    private static string AdultIndicatorRatio(IEnumerable<(string Actual, string Target)> values)
+    {
+        var pairs = values.Select(x => (Actual: AdultIndicatorNumber(x.Actual), Target: AdultIndicatorNumber(x.Target))).Where(x => x.Actual.HasValue && x.Target.HasValue && x.Target.Value > 0).ToList();
+        return pairs.Count == 0 ? "—" : (pairs.Sum(x => x.Actual!.Value) * 100m / pairs.Sum(x => x.Target!.Value)).ToString("0.0", CultureInfo.GetCultureInfo("pt-BR")) + "%";
+    }
+    private static string AdultIndicatorVolume(IEnumerable<string> values)
+    {
+        var numbers = values.Select(AdultIndicatorNumber).Where(x => x.HasValue).ToList();
+        return numbers.Count == 0 ? "—" : (numbers.Sum(x => x!.Value)/1000m).ToString("0.##", CultureInfo.GetCultureInfo("pt-BR")) + " L";
+    }
     private static int? IndicatorDischargeDays(TriageRow row) => row.IndicatorDischargeDate.HasValue && ParseDate(row.AdmissionDate) is DateTime d ? (row.IndicatorDischargeDate.Value.Date - d.Date).Days : null;
     private static string IndicatorPercent(int n, int total) => total == 0 ? "—" : $"{n * 100m / total:0.0}%";
     private static string IndicatorDonut(List<TriageRow> rows)
