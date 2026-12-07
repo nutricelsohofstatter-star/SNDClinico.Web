@@ -869,7 +869,7 @@
                             }
                         </div>
                     </section>
-                    <div class="npo-note">Os registros desta etapa são demonstrativos e permanecem apenas nesta pré-visualização. A integração com os dados de internação será realizada posteriormente.</div>
+                    
                 </div>
             }
             else if (ActiveSection == "jejum")
@@ -2617,10 +2617,15 @@
         catch (Exception ex) { group.Items.Insert(index,item); Console.Error.WriteLine(ex); AdultDietError = "Não foi possível excluir no banco de dados."; AdultDietDelete = null; }
     }
     private ClinicalSettingOption? NutritionDeleteItem;
-    private void DeleteNutritionPreview(ClinicalSettingGroup group)
+    private async Task DeleteNutritionPreview(ClinicalSettingGroup group)
     {
-        if (NutritionDeleteItem != null) group.Items.Remove(NutritionDeleteItem);
-        NutritionDeleteItem = null;
+        var item = NutritionDeleteItem;
+        if (item == null) return;
+        var index = group.Items.IndexOf(item);
+        if (index < 0) return;
+        group.Items.RemoveAt(index);
+        try { await PersistSettingsAsync(); NutritionDeleteItem = null; }
+        catch (Exception ex) { group.Items.Insert(index, item); Console.Error.WriteLine(ex); ToastMessage = "Não foi possível excluir a classificação."; }
     }
     private IEnumerable<string> NutritionOptions(string current)
     {
@@ -2681,10 +2686,15 @@
         if (name.Length == 0 || group.Items.Any(x => x != NutritionEditingItem && string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)))
         { NutritionEditError = "Informe um nome válido e não duplicado."; return; }
         var item = NutritionEditingItem ?? new ClinicalSettingOption();
+        var oldName = item.Name; var oldColor = item.Color; var oldActive = item.Active;
         item.Name = name; item.Color = NutritionEditColor; item.Active = NutritionEditActive;
         if (NutritionEditingItem == null) group.Items.Add(item);
-        NutritionEditorOpen = false;
-        await PersistSettingsAsync();
+        try { await PersistSettingsAsync(); NutritionEditorOpen = false; }
+        catch (Exception ex) {
+            if (NutritionEditingItem == null) group.Items.Remove(item);
+            else { item.Name = oldName; item.Color = oldColor; item.Active = oldActive; }
+            Console.Error.WriteLine(ex); NutritionEditError = "Não foi possível salvar no banco de dados.";
+        }
     }
     private ClinicalSettingGroup? SelectedClinicalSettingGroup { get; set; }
 
@@ -2709,19 +2719,23 @@
         _ => "images/clinico/icone-configuracoes-gerais.png"
     };
 
-    private void AddClinicalOption(ClinicalSettingGroup group)
+    private async Task AddClinicalOption(ClinicalSettingGroup group)
     {
         var value = group.NewValue.Trim();
         if (string.IsNullOrWhiteSpace(value)) { ToastMessage = "Informe o nome da opção que deseja adicionar."; return; }
         if (group.Items.Any(x => string.Equals(x.Name, value, StringComparison.OrdinalIgnoreCase))) { ToastMessage = "Essa opção já está cadastrada neste grupo."; return; }
-        group.Items.Add(new ClinicalSettingOption { Name = value });
-        group.NewValue = "";
-        ToastMessage = $"Opção ‘{value}’ adicionada nesta pré-visualização.";
+        var item = new ClinicalSettingOption { Name = value };
+        group.Items.Add(item);
+        try { await PersistSettingsAsync(); group.NewValue = ""; ToastMessage = "Opção salva no banco de dados."; }
+        catch (Exception ex) { group.Items.Remove(item); Console.Error.WriteLine(ex); ToastMessage = "Não foi possível salvar a opção."; }
     }
-    private void RemoveClinicalOption(ClinicalSettingGroup group, ClinicalSettingOption option)
+    private async Task RemoveClinicalOption(ClinicalSettingGroup group, ClinicalSettingOption option)
     {
-        group.Items.Remove(option);
-        ToastMessage = $"Opção ‘{option.Name}’ removida desta pré-visualização.";
+        var index = group.Items.IndexOf(option);
+        if (index < 0) return;
+        group.Items.RemoveAt(index);
+        try { await PersistSettingsAsync(); ToastMessage = "Opção removida do banco de dados."; }
+        catch (Exception ex) { group.Items.Insert(index, option); Console.Error.WriteLine(ex); ToastMessage = "Não foi possível remover a opção."; }
     }
 
     // Calculadora nutricional — cálculos de apoio com equações e referências identificadas.
