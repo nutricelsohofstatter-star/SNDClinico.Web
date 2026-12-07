@@ -255,7 +255,7 @@
                                 <div class="adult-map-indicator-grid">
                                     @foreach (var metric in new[] { ("Pacientes acompanhados", unique.Count.ToString(), "Pacientes únicos", "pacientes-acompanhados.png"), ("Registros no mapa", records.Count.ToString(), "Registros diários", "registros-mapa.png"), ("Diarreia", diarrhea.ToString(), records.Count(x => x.Diarrhea) + " registros com diarreia", "diarreia.png"), ("Ventilação mecânica", vm.ToString(), records.Count(x => x.MechanicalVentilation) + " registros em VM", "ventilacao-mecanica.png"), ("Volume infundido", AdultIndicatorRatio(records.Select(x => (x.VolumeInfused,x.VolumePrescribed))), "Infundido / prescrito", "volume-infundido.png"), ("Adequação calórica", AdultIndicatorRatio(records.Select(x => (x.CaloriesPrescribed,x.CaloriesRecommended))), "Prescrito / recomendado", "adequacao-calorica.png"), ("Adequação proteica", AdultIndicatorRatio(records.Select(x => (x.ProteinPrescribed,x.ProteinRecommended))), "Prescrito / recomendado", "adequacao-proteica.png") })
                                     {
-                                        <div class="overview-metric ti-kpi ti-kpi-0 adult-map-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="@("images/clinico/" + metric.Item4)" alt="" /></div><span>@metric.Item1</span><strong>@metric.Item2</strong><small>@metric.Item3</small></div>
+                                        <div class="overview-metric ti-kpi ti-kpi-0 adult-map-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="@("images/clinico/" + metric.Item4 + "?v=20261207-3d2")" alt="" /></div><span>@metric.Item1</span><strong>@metric.Item2</strong><small>@metric.Item3</small></div>
                                     }
                                 </div>
                                 <div class="ti-panels" style="grid-template-columns:repeat(2,minmax(0,1fr));display:grid;gap:12px">
@@ -13041,4 +13041,12 @@
     .triage-indicator-premium .adult-map-indicator-card .ti-illustration { width:100px; height:100px; background:transparent; object-fit:contain; }
     @@media(max-width:900px) { .adult-map-indicator-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     @@media(max-width:570px) { .adult-map-indicator-grid { grid-template-columns:minmax(0,1fr); } .indicator-modal.triage-indicator-premium .overview-metric.adult-map-indicator-card { grid-template-columns:84px minmax(0,1fr); } .triage-indicator-premium .adult-map-indicator-card .ti-kpi-icon,.triage-indicator-premium .adult-map-indicator-card .ti-illustration { width:84px;height:84px; } }
+
+    .indicator-modal .adult-map-indicator-card .ti-kpi-icon,
+    .indicator-modal .adult-map-indicator-card img.ti-illustration { width:100px !important; height:100px !important; max-width:100%; object-fit:contain; background:transparent; }
+    .indicator-modal .overview-metric.adult-map-indicator-card { grid-template-columns:100px minmax(0,1fr) !important; }
+    @@media(max-width:570px) {
+        .indicator-modal .overview-metric.adult-map-indicator-card { grid-template-columns:76px minmax(0,1fr) !important; }
+        .indicator-modal .adult-map-indicator-card .ti-kpi-icon,.indicator-modal .adult-map-indicator-card img.ti-illustration { width:76px !important;height:76px !important; }
+    }
 </style>
