@@ -1284,9 +1284,9 @@
                                         }
                                         else if (CalculatorSelected == "altura-adulto")
                                         {
-                                            <label>Idade (anos)<input type="number" min="18" max="100" step="1" @bind="CalculatorAge" placeholder="Ex.: 58" /></label>
-                                            <label>Comprimento do braço (cm)<input type="number" min="1" step="0.1" @bind="CalculatorArmLength" placeholder="Ex.: 62,0" /></label>
-                                            <label>Meia envergadura (cm)<input type="number" min="1" step="0.1" @bind="CalculatorHalfSpan" placeholder="Ex.: 84,0" /></label>
+                                            <label>Grupo de referência da equação<select @bind="CalculatorReferenceGroup"><option value="">Selecione</option><option value="branco">Branco</option><option value="negro">Negro</option></select></label>
+                                            <label>Idade (anos)<input type="number" min="19" max="59" step="1" @bind="CalculatorAge" @bind:event="oninput" placeholder="Ex.: 45" /></label>
+                                            <label>Altura do joelho (cm)<input type="number" min="1" step="0.1" @bind="CalculatorKneeHeight" @bind:event="oninput" placeholder="Ex.: 52,0" /></label>
                                         }
                                         else if (CalculatorSelected == "altura-idoso")
                                         {
@@ -1325,7 +1325,7 @@
                                             </label>
                                         }
                                     </div>
-                                    @if (CalculatorSelected != "peso-adulto" && CalculatorSelected != "peso-idoso")
+                                    @if (CalculatorSelected != "peso-adulto" && CalculatorSelected != "peso-idoso" && CalculatorSelected != "altura-adulto" && CalculatorSelected != "altura-idoso")
                                     {
                                         <div class="calculator-input-hint"><span>ⓘ</span>@CalculatorInputHint</div>
                                     }
@@ -2780,8 +2780,10 @@
                         : (CalculatorReferenceGroup == "branco" ? 1.09m * knee.Value + 2.68m * arm.Value - 65.51m : 1.50m * knee.Value + 2.58m * arm.Value - 84.22m);
                     return elderlyEstimate > 0m ? elderlyEstimate : null;
                 case "altura-adulto":
-                    if (age is null || armLength is null || halfSpan is null) return null;
-                    return 58.6940m - 2.9740m * sex - 0.0736m * age.Value + 0.4958m * armLength.Value + 1.1320m * halfSpan.Value;
+                    if (age is null || age.Value < 19m || age.Value > 59m || knee is null || knee.Value <= 0m || (CalculatorReferenceGroup != "branco" && CalculatorReferenceGroup != "negro")) return null;
+                    return sex == 1m
+                        ? (CalculatorReferenceGroup == "branco" ? 71.85m + 1.88m * knee.Value : 73.42m + 1.79m * knee.Value)
+                        : (CalculatorReferenceGroup == "branco" ? 70.25m + 1.87m * knee.Value - 0.06m * age.Value : 68.10m + 1.86m * knee.Value - 0.06m * age.Value);
                 case "altura-idoso":
                     if (age is null || knee is null) return null;
                     return sex == 1m
@@ -2815,7 +2817,7 @@
     {
         "peso-adulto" => "Estimativa de peso (adulto hospitalizado)",
         "peso-idoso" => "Estimativa de peso (idoso hospitalizado)",
-        "altura-adulto" => "Estimativa de altura — adulto hospitalizado",
+        "altura-adulto" => "Estimativa de altura (adulto hospitalizado)",
         "altura-idoso" => "Estimativa de altura — idoso",
         "altura-crianca" => "Estimativa de altura — criança e adolescente",
         "queimadura" => "Estimativa energética — queimaduras",
@@ -2827,7 +2829,7 @@
     {
         "peso-adulto" => "Estimativa de peso em adultos de 19 a 59 anos por altura do joelho e circunferência do braço.",
         "peso-idoso" => "Estimativa de peso em idosos por altura do joelho e circunferência do braço.",
-        "altura-adulto" => "Estimativa de estatura por comprimento do braço e meia envergadura em adultos hospitalizados.",
+        "altura-adulto" => "Estimativa de altura em adultos de 19 a 59 anos pela altura do joelho.",
         "altura-idoso" => "Estimativa da estatura a partir da altura do joelho e idade.",
         "altura-crianca" => "Estimativa da estatura pela altura do joelho para crianças e adolescentes de 6 a 18 anos.",
         "queimadura" => "Estimativa energética pela equação de Curreri, com variante por faixa etária descrita na literatura.",
@@ -2839,7 +2841,7 @@
     {
         "peso-adulto" => "CHUMLEA · 1994",
         "peso-idoso" => "CHUMLEA · 1988",
-        "altura-adulto" => "RABITO · 2006",
+        "altura-adulto" => "CHUMLEA · 1994",
         "altura-idoso" => "CHUMLEA · 1985",
         "altura-crianca" => "CHUMLEA · 1994",
         "queimadura" => "CURRERI · 1974",
@@ -2850,7 +2852,7 @@
     private string CalculatorYear => CalculatorSelected switch
     {
         "peso-adulto" => "1994",
-        "altura-adulto" => "2006",
+        "altura-adulto" => "1994",
         "peso-idoso" => "1988",
         "altura-idoso" => "1985",
         "altura-crianca" => "1994",
@@ -2860,8 +2862,8 @@
     };
     private string CalculatorResultUnit => CalculatorSelected.StartsWith("altura-") ? "cm" :
         CalculatorSelected == "queimadura" ? "kcal/dia" : "kg";
-    private bool CalculatorAdultAgeInvalid => CalculatorNumber(CalculatorAge) is decimal age && ((CalculatorSelected == "peso-adulto" && (age < 19m || age > 59m)) || (CalculatorSelected == "peso-idoso" && (age < 60m || age > 80m)));
-    private string CalculatorPendingMessage => CalculatorAdultAgeInvalid ? (CalculatorSelected == "peso-idoso" ? "Esta equação é indicada para 60 a 80 anos. Fora dessa faixa, utilize outro método apropriado." : "Esta equação é indicada para 19 a 59 anos. Para pacientes com 60 a 80 anos, utilize Estimativa de peso — idoso.") : "Preencha os dados necessários para calcular.";
+    private bool CalculatorAdultAgeInvalid => CalculatorNumber(CalculatorAge) is decimal age && (((CalculatorSelected is "peso-adulto" or "altura-adulto") && (age < 19m || age > 59m)) || (CalculatorSelected == "peso-idoso" && (age < 60m || age > 80m)));
+    private string CalculatorPendingMessage => CalculatorAdultAgeInvalid ? (CalculatorSelected == "altura-adulto" ? "Esta equação é indicada para 19 a 59 anos. Para idosos, utilize a calculadora de altura correspondente." : CalculatorSelected == "peso-idoso" ? "Esta equação é indicada para 60 a 80 anos. Fora dessa faixa, utilize outro método apropriado." : "Esta equação é indicada para 19 a 59 anos. Para pacientes com 60 a 80 anos, utilize Estimativa de peso — idoso.") : "Preencha os dados necessários para calcular.";
     private string CalculatorResultDisplay => CalculatorResult.HasValue
         ? CalculatorResult.Value.ToString("N1", CultureInfo.GetCultureInfo("pt-BR"))
         : CalculatorAdultAgeInvalid ? "Idade fora da faixa" : "Aguardando dados";
@@ -2869,7 +2871,7 @@
     {
         "peso-adulto" => CalculatorReferenceGroup == "" ? "Selecione o grupo de referência." : CalculatorSex == "1" ? (CalculatorReferenceGroup == "branco" ? "Peso (kg) = 1,19 × AJ + 3,21 × CB − 86,82" : "Peso (kg) = 1,09 × AJ + 3,14 × CB − 83,72") : (CalculatorReferenceGroup == "branco" ? "Peso (kg) = 1,01 × AJ + 2,81 × CB − 66,04" : "Peso (kg) = 1,24 × AJ + 2,97 × CB − 82,48"),
         "peso-idoso" => CalculatorReferenceGroup == "" ? "Selecione o grupo de referência." : CalculatorSex == "1" ? (CalculatorReferenceGroup == "branco" ? "Peso (kg) = 1,10 × AJ + 3,07 × CB − 75,81" : "Peso (kg) = 0,44 × AJ + 2,86 × CB − 39,21") : (CalculatorReferenceGroup == "branco" ? "Peso (kg) = 1,09 × AJ + 2,68 × CB − 65,51" : "Peso (kg) = 1,50 × AJ + 2,58 × CB − 84,22"),
-        "altura-adulto" => "Estatura (cm) = 58,6940 − 2,9740 × sexo − 0,0736 × idade + 0,4958 × comprimento do braço + 1,1320 × meia envergadura",
+        "altura-adulto" => CalculatorReferenceGroup == "" ? "Selecione o grupo de referência." : CalculatorSex == "1" ? (CalculatorReferenceGroup == "branco" ? "Estatura (cm) = 71,85 + 1,88 × AJ" : "Estatura (cm) = 73,42 + 1,79 × AJ") : (CalculatorReferenceGroup == "branco" ? "Estatura (cm) = 70,25 + 1,87 × AJ − 0,06 × idade" : "Estatura (cm) = 68,10 + 1,86 × AJ − 0,06 × idade"),
         "altura-idoso" => CalculatorSex == "1"
             ? "Estatura (cm) = 64,19 − 0,04 × idade + 2,02 × altura do joelho"
             : "Estatura (cm) = 84,88 − 0,24 × idade + 1,83 × altura do joelho",
@@ -2888,7 +2890,7 @@
     {
         "peso-adulto" => "AJ = altura do joelho (cm); CB = circunferência do braço (cm).",
         "peso-idoso" => "AJ = altura do joelho (cm); CB = circunferência do braço (cm). Faixa de aplicação: 60 a 80 anos.",
-        "altura-adulto" => "Sexo: masculino = 1; feminino = 2. Comprimento do braço e meia envergadura em centímetros.",
+        "altura-adulto" => "AJ = altura do joelho (cm); idade em anos. Faixa de aplicação: 19 a 59 anos.",
         "altura-idoso" => "Equação de Chumlea para pessoas idosas. A estimativa apresenta erro individual e deve ser interpretada junto à avaliação clínica.",
         "altura-crianca" => "Equação publicada para 6–18 anos. O grupo de referência é uma variável original da equação e sua aplicabilidade à população atendida deve ser validada.",
         "queimadura" => "A variante para 16–59 anos é 25 × peso + 40 × SCQ; para ≥60 anos, a revisão descreve 20 × peso + 65 × SCQ. A fórmula pode superestimar necessidades; calorimetria indireta é preferível quando disponível.",
@@ -2900,7 +2902,7 @@
     {
         "peso-adulto" => "Equação atribuída a Chumlea (1994) na literatura secundária. Aplicação de 19 a 59 anos; grupos de referência originais não abrangem toda a população brasileira. Interpretar com cautela.",
         "peso-idoso" => "Faixa de aplicação: 60 a 80 anos.",
-        "altura-adulto" => "A meia envergadura é a distância do esterno à extremidade do dedo médio; comprimento do braço conforme técnica antropométrica padronizada.",
+        "altura-adulto" => "Altura do joelho em centímetros; idade em anos.",
         "altura-idoso" => "Altura do joelho em centímetros. A equação publicada foi estudada em pessoas de 60 a 90 anos.",
         "altura-crianca" => "Faixa etária validada na publicação: 6 a 18 anos. Selecione o grupo de referência conforme o método original e protocolo local.",
         "queimadura" => "A variante clássica é descrita para 16–59 anos; a variante para ≥60 anos aparece em revisões. Informe a SCQ em percentual, por exemplo 25.",
@@ -2919,7 +2921,7 @@
     private string CalculatorReferenceShort => CalculatorSelected switch
     {
         "peso-adulto" => "Chumlea et al. (1994), conforme HU Revista, 2017;43(3):399–406.",
-        "altura-adulto" => "Rabito et al. Revista de Nutrição, 2006.",
+        "altura-adulto" => "Chumlea, Guo & Steinbaugh. Journal of the American Dietetic Association, 1994.",
         "peso-idoso" => "Chumlea (1988), conforme Manual de Assistência Nutricional do HGCC, tabela 5, p. 24.",
         "altura-idoso" => "Chumlea et al. Journal of the American Geriatrics Society, 1985.",
         "altura-crianca" => "Chumlea, Guo & Steinbaugh. Journal of the American Dietetic Association, 1994.",
@@ -2940,7 +2942,7 @@
     private string CalculatorReferenceFull => CalculatorSelected switch
     {
         "peso-adulto" => "Equações atribuídas a Chumlea et al. (1994), reproduzidas em HU Revista, 2017;43(3):399–406, tabela 1. Referência primária não confirmada.",
-        "altura-adulto" => "RABITO, E. I. et al. Estimativa de peso e altura de pacientes hospitalizados e imobilizados. Revista de Nutrição, v. 19, n. 6, 2006.",
+        "altura-adulto" => "CHUMLEA, W. C.; GUO, S. S.; STEINBAUGH, M. L. Prediction of stature from knee height for black and white adults and children with application to mobility-impaired or handicapped persons. J Am Diet Assoc. 1994;94(12):1385–1388, 1391. PMID: 7963188.",
         "peso-idoso" => "Equações atribuídas a Chumlea (1988), reproduzidas no Manual de Assistência Nutricional em Nutrição Clínica e Hospitalar — Paciente Adulto e Idoso, HGCC, tabela 5, p. 24. Referência primária não confirmada.",
         "altura-idoso" => "CHUMLEA, W. C.; ROCHE, A. F.; STEINBAUGH, M. L. Estimating stature from knee height for persons 60 to 90 years of age. Journal of the American Geriatrics Society, v. 33, n. 2, p. 116–120, 1985.",
         "altura-crianca" => "CHUMLEA, W. C.; GUO, S. S.; STEINBAUGH, M. L. Prediction of stature from knee height for black and white adults and children with application to mobility-impaired or handicapped persons. Journal of the American Dietetic Association, v. 94, n. 12, p. 1385–1391, 1994.",
@@ -2955,7 +2957,7 @@
         CalculatorSelected = key;
         ShowCalculatorModal = true;
         CalculatorSex = "1";
-        CalculatorReferenceGroup = CalculatorSelected is "peso-adulto" or "peso-idoso" ? "" : "branco";
+        CalculatorReferenceGroup = CalculatorSelected is "peso-adulto" or "peso-idoso" or "altura-adulto" ? "" : "branco";
         CalculatorAge = CalculatorArmCircumference = CalculatorAbdominalCircumference = CalculatorCalfCircumference = "";
         CalculatorKneeHeight = CalculatorSubscapular = CalculatorArmLength = CalculatorHalfSpan = "";
         CalculatorWeight = CalculatorIdealWeight = CalculatorBurnPercent = "";
