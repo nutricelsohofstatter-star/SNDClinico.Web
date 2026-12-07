@@ -1306,10 +1306,11 @@
                                         }
                                         else if (CalculatorSelected == "amputado")
                                         {
-                                            <label>Peso atual medido (kg)<input type="number" min="1" step="0.1" @bind="CalculatorWeight" placeholder="Ex.: 70,0" /></label>
+                                            <label>Peso anterior à amputação (kg)<input type="number" min="1" step="0.1" @bind="CalculatorWeight" @bind:event="oninput" placeholder="Ex.: 80,0" /></label>
                                             <label>
                                                 Segmento amputado
                                                 <select @bind="CalculatorAmputationSegment">
+                                                    <option value="">Selecione</option>
                                                     <option value="0.7">Mão — 0,7%</option>
                                                     <option value="1.6">Antebraço — 1,6%</option>
                                                     <option value="2.3">Antebraço + mão — 2,3%</option>
@@ -2810,8 +2811,8 @@
                     return espenIdeal.Value + 0.33m * (weight.Value - espenIdeal.Value);
                 case "amputado":
                     var percent = CalculatorNumber(CalculatorAmputationSegment);
-                    if (weight is null || percent is null || percent < 0m || percent >= 100m) return null;
-                    return weight.Value * 100m / (100m - percent.Value);
+                    if (weight is null || weight.Value <= 0m || percent is null || percent <= 0m || percent >= 100m) return null;
+                    return weight.Value * (1m - percent.Value / 100m);
                 default:
                     return null;
             }
@@ -2828,7 +2829,7 @@
         "altura-crianca" => "Estimativa de altura — criança e adolescente",
         "queimadura" => "Estimativa energética — queimaduras",
         "peso-ajustado" => "Cálculo de peso ajustado",
-        "amputado" => "Correção de peso — amputados",
+        "amputado" => "Estimativa de peso (paciente amputado)",
         _ => "Calculadora nutricional"
     };
     private string CalculatorDescription => CalculatorSelected switch
@@ -2840,7 +2841,7 @@
         "altura-crianca" => "Estimativa da estatura pela altura do joelho para crianças e adolescentes de 6 a 18 anos.",
         "queimadura" => "Estimativa energética pela equação de Curreri, com variante por faixa etária descrita na literatura.",
         "peso-ajustado" => "Cálculo do peso ajustado para estimativa de necessidades proteicas em adultos com obesidade.",
-        "amputado" => "Estimativa do peso corporal correspondente ao corpo completo, considerando o percentual do segmento ausente.",
+        "amputado" => "Estimativa do peso atual a partir do peso anterior à amputação e do percentual do segmento amputado.",
         _ => ""
     };
     private string CalculatorMethodShort => CalculatorSelected switch
@@ -2888,7 +2889,7 @@
             ? "Energia (kcal/dia) = 20 × peso (kg) + 65 × SCQ (%)"
             : "Energia (kcal/dia) = 25 × peso (kg) + 40 × SCQ (%)",
         "peso-ajustado" => "Peso ajustado (kg) = PI + 0,33 × (PA − PI)",
-        "amputado" => "Peso estimado completo (kg) = peso atual × 100 ÷ (100 − % do segmento amputado)",
+        "amputado" => "Peso estimado (kg) = peso anterior × (1 − percentual de amputação ÷ 100)",
         _ => ""
     };
     private string CalculatorChildFormula => CalculatorSex == "1"
@@ -2923,7 +2924,7 @@
         "queimadura" => "ATENÇÃO: equações preditivas em queimados apresentam limitações e podem superestimar ou subestimar o gasto. Priorize calorimetria indireta quando disponível e siga o protocolo da equipe especializada.",
         "altura-crianca" => "ATENÇÃO: esta equação foi derivada de amostras norte-americanas e utiliza grupos de referência específicos. Avalie a adequação à população pediátrica atendida antes de adotar como rotina.",
         "peso-ajustado" => "Aplicação em adultos com obesidade para estimativa das necessidades proteicas conforme ESPEN (2021). Não aplicar automaticamente a todas as necessidades energéticas; considerar contexto clínico e protocolo institucional.",
-        "amputado" => "ATENÇÃO: percentuais são aproximações. Considere lateralidade, nível anatômico, extensão residual e contexto clínico; valide o método no protocolo institucional.",
+        "amputado" => "Estimativa baseada no peso anterior informado e em percentuais aproximados do segmento corporal. Não contempla alterações de peso após a amputação, edema ou perda muscular. Considere a data do peso informado, nível anatômico, lateralidade e avaliação clínica. Priorize peso aferido quando possível.",
         _ => "Os resultados são estimativas antropométricas e não substituem medidas aferidas, avaliação nutricional completa ou julgamento clínico. Verifique população, técnica de medida e limitações da equação."
     };
     private string CalculatorReferenceShort => CalculatorSelected switch
@@ -2944,6 +2945,7 @@
         {
             if (!CalculatorResult.HasValue) return CalculatorAdultAgeInvalid || CalculatorEspenNotApplicable ? CalculatorPendingMessage : "Preencha todos os campos obrigatórios para gerar o resultado e a referência.";
             var unit = CalculatorResultUnit;
+            if (CalculatorSelected == "amputado") return $"Peso atual estimado em {CalculatorResult.Value.ToString("N1", CultureInfo.GetCultureInfo("pt-BR"))} kg, a partir do peso anterior à amputação informado de {CalculatorWeight} kg, descontando {CalculatorNumber(CalculatorAmputationSegment)?.ToString("N1", CultureInfo.GetCultureInfo("pt-BR"))}% do segmento amputado. Percentuais de referência: Osterkamp (1995). Estimativa não contempla alterações ponderais posteriores à amputação.";
             return $"{CalculatorTitle}\nResultado: {CalculatorResult.Value.ToString("N1", CultureInfo.GetCultureInfo("pt-BR"))} {unit}\nMétodo: {CalculatorMethodShort}\nFórmula: {CalculatorFormula}\nReferência: {CalculatorReferenceFull}\nObservação: resultado estimado; interpretar conforme avaliação clínica e protocolo institucional.";
         }
     }
@@ -2970,7 +2972,7 @@
         CalculatorKneeHeight = CalculatorSubscapular = CalculatorArmLength = CalculatorHalfSpan = "";
         CalculatorWeight = CalculatorIdealWeight = CalculatorBurnPercent = CalculatorAdjustedHeight = "";
         CalculatorAdjustmentFactor = "0,25";
-        CalculatorAmputationSegment = "0.7";
+        CalculatorAmputationSegment = "";
     }
 
     private void CloseCalculatorModal() => ShowCalculatorModal = false;
