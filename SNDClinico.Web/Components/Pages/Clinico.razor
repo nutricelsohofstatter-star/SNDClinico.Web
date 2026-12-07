@@ -1271,9 +1271,10 @@
                                         }
                                         else if (CalculatorSelected == "peso-adulto")
                                         {
-                                            <label>Circunferência do braço (cm)<input type="number" min="1" step="0.1" @bind="CalculatorArmCircumference" placeholder="Ex.: 28,0" /></label>
-                                            <label>Circunferência abdominal (cm)<input type="number" min="1" step="0.1" @bind="CalculatorAbdominalCircumference" placeholder="Ex.: 92,0" /></label>
-                                            <label>Circunferência da panturrilha (cm)<input type="number" min="1" step="0.1" @bind="CalculatorCalfCircumference" placeholder="Ex.: 34,0" /></label>
+                                            <label>Grupo de referência da equação<select @bind="CalculatorReferenceGroup"><option value="">Selecione</option><option value="branco">Branco</option><option value="negro">Negro</option></select></label>
+                                            <label>Idade (anos)<input type="number" min="19" max="59" step="1" @bind="CalculatorAge" /></label>
+                                            <label>Altura do joelho (cm)<input type="number" min="1" step="0.1" @bind="CalculatorKneeHeight" /></label>
+                                            <label>Circunferência do braço (cm)<input type="number" min="1" step="0.1" @bind="CalculatorArmCircumference" /></label>
                                         }
                                         else if (CalculatorSelected == "peso-idoso")
                                         {
@@ -1329,14 +1330,14 @@
                                 </div>
 
                                 <div class="calculator-formula-card">
-                                    <div class="calculator-section-heading"><span>03 · FÓRMULA UTILIZADA</span><span class="calculator-source-year">@CalculatorYear</span></div>
+                                    <div class="calculator-section-heading"><span>FÓRMULA UTILIZADA</span><span class="calculator-source-year">@CalculatorYear</span></div>
                                     <p class="calculator-formula">@CalculatorFormula</p>
                                     <small>@CalculatorFormulaNote</small>
                                 </div>
 
                                 <div class="calculator-result-card">
                                     <div>
-                                        <span class="calculator-step-label">04 · RESULTADO ESTIMADO</span>
+                                        <span class="calculator-step-label">RESULTADO ESTIMADO</span>
                                         <strong>@CalculatorResultDisplay</strong>
                                         <small>@CalculatorResultUnit</small>
                                     </div>
@@ -2765,8 +2766,11 @@
             switch (CalculatorSelected)
             {
                 case "peso-adulto":
-                    if (arm is null || abdomen is null || calf is null) return null;
-                    return 0.5759m * arm.Value + 0.5263m * abdomen.Value + 1.2452m * calf.Value - 4.8689m * sex - 32.9241m;
+                    if (arm is null || knee is null || age is null || age.Value < 19m || age.Value > 59m || arm.Value <= 0m || knee.Value <= 0m || (CalculatorReferenceGroup != "branco" && CalculatorReferenceGroup != "negro")) return null;
+                    var adultEstimate = sex == 1m
+                        ? (CalculatorReferenceGroup == "branco" ? 1.19m * knee.Value + 3.21m * arm.Value - 86.82m : 1.09m * knee.Value + 3.14m * arm.Value - 83.72m)
+                        : (CalculatorReferenceGroup == "branco" ? 1.01m * knee.Value + 2.81m * arm.Value - 66.04m : 1.24m * knee.Value + 2.97m * arm.Value - 82.48m);
+                    return adultEstimate > 0m ? adultEstimate : null;
                 case "peso-idoso":
                     if (arm is null || calf is null || knee is null || subscap is null) return null;
                     return sex == 1m
@@ -2818,7 +2822,7 @@
     };
     private string CalculatorDescription => CalculatorSelected switch
     {
-        "peso-adulto" => "Equação preditiva desenvolvida para estimar o peso de adultos hospitalizados a partir de circunferências corporais.",
+        "peso-adulto" => "Estimativa de peso em adultos de 19 a 59 anos por altura do joelho e circunferência do braço.",
         "peso-idoso" => "Equação antropométrica para estimativa de peso em pessoas idosas, inclusive com mobilidade reduzida.",
         "altura-adulto" => "Estimativa de estatura por comprimento do braço e meia envergadura em adultos hospitalizados.",
         "altura-idoso" => "Estimativa da estatura a partir da altura do joelho e idade.",
@@ -2830,7 +2834,7 @@
     };
     private string CalculatorMethodShort => CalculatorSelected switch
     {
-        "peso-adulto" => "RABITO · 2006",
+        "peso-adulto" => "CHUMLEA · 1994",
         "peso-idoso" => "CHUMLEA · 1988",
         "altura-adulto" => "RABITO · 2006",
         "altura-idoso" => "CHUMLEA · 1985",
@@ -2842,7 +2846,8 @@
     };
     private string CalculatorYear => CalculatorSelected switch
     {
-        "peso-adulto" or "altura-adulto" => "2006",
+        "peso-adulto" => "1994",
+        "altura-adulto" => "2006",
         "peso-idoso" => "1988",
         "altura-idoso" => "1985",
         "altura-crianca" => "1994",
@@ -2857,7 +2862,7 @@
         : "Aguardando dados";
     private string CalculatorFormula => CalculatorSelected switch
     {
-        "peso-adulto" => "Peso (kg) = 0,5759 × CB + 0,5263 × CA + 1,2452 × CP − 4,8689 × sexo − 32,9241",
+        "peso-adulto" => CalculatorReferenceGroup == "" ? "Selecione o grupo de referência." : CalculatorSex == "1" ? (CalculatorReferenceGroup == "branco" ? "Peso (kg) = 1,19 × AJ + 3,21 × CB − 86,82" : "Peso (kg) = 1,09 × AJ + 3,14 × CB − 83,72") : (CalculatorReferenceGroup == "branco" ? "Peso (kg) = 1,01 × AJ + 2,81 × CB − 66,04" : "Peso (kg) = 1,24 × AJ + 2,97 × CB − 82,48"),
         "peso-idoso" => CalculatorSex == "1"
             ? "Peso (kg) = 0,98 × CP + 1,16 × AJ + 1,73 × CB + 0,37 × DCSE − 81,69"
             : "Peso (kg) = 1,27 × CP + 0,87 × AJ + 0,98 × CB + 0,40 × DCSE − 62,35",
@@ -2878,7 +2883,7 @@
         : (CalculatorReferenceGroup == "branco" ? "Estatura (cm) = 43,21 + 2,15 × altura do joelho" : "Estatura (cm) = 46,59 + 2,02 × altura do joelho");
     private string CalculatorFormulaNote => CalculatorSelected switch
     {
-        "peso-adulto" => "CB = circunferência do braço; CA = circunferência abdominal; CP = circunferência da panturrilha. Sexo: masculino = 1; feminino = 2.",
+        "peso-adulto" => "AJ = altura do joelho (cm); CB = circunferência do braço (cm).",
         "peso-idoso" => "CB = circunferência do braço; CP = circunferência da panturrilha; AJ = altura do joelho; DCSE = dobra cutânea subescapular em milímetros.",
         "altura-adulto" => "Sexo: masculino = 1; feminino = 2. Comprimento do braço e meia envergadura em centímetros.",
         "altura-idoso" => "Equação de Chumlea para pessoas idosas. A estimativa apresenta erro individual e deve ser interpretada junto à avaliação clínica.",
@@ -2890,7 +2895,7 @@
     };
     private string CalculatorInputHint => CalculatorSelected switch
     {
-        "peso-adulto" => "Equação Rabito: informe as três circunferências. Não utilizar fora da população em que a equação foi desenvolvida sem avaliação crítica.",
+        "peso-adulto" => "Equação atribuída a Chumlea (1994) na literatura secundária. Aplicação de 19 a 59 anos; grupos de referência originais não abrangem toda a população brasileira. Interpretar com cautela.",
         "peso-idoso" => "A dobra subescapular deve ser informada em milímetros. A equação de Chumlea foi desenvolvida para pessoas idosas não deambulantes.",
         "altura-adulto" => "A meia envergadura é a distância do esterno à extremidade do dedo médio; comprimento do braço conforme técnica antropométrica padronizada.",
         "altura-idoso" => "Altura do joelho em centímetros. A equação publicada foi estudada em pessoas de 60 a 90 anos.",
@@ -2910,7 +2915,8 @@
     };
     private string CalculatorReferenceShort => CalculatorSelected switch
     {
-        "peso-adulto" or "altura-adulto" => "Rabito et al. Revista de Nutrição, 2006.",
+        "peso-adulto" => "Chumlea et al. (1994), conforme HU Revista, 2017;43(3):399–406.",
+        "altura-adulto" => "Rabito et al. Revista de Nutrição, 2006.",
         "peso-idoso" => "Chumlea et al. Journal of the American Dietetic Association, 1988.",
         "altura-idoso" => "Chumlea et al. Journal of the American Geriatrics Society, 1985.",
         "altura-crianca" => "Chumlea, Guo & Steinbaugh. Journal of the American Dietetic Association, 1994.",
@@ -2930,7 +2936,8 @@
     }
     private string CalculatorReferenceFull => CalculatorSelected switch
     {
-        "peso-adulto" or "altura-adulto" => "RABITO, E. I. et al. Estimativa de peso e altura de pacientes hospitalizados e imobilizados. Revista de Nutrição, v. 19, n. 6, 2006.",
+        "peso-adulto" => "Equações atribuídas a Chumlea et al. (1994), reproduzidas em HU Revista, 2017;43(3):399–406, tabela 1. Referência primária não confirmada.",
+        "altura-adulto" => "RABITO, E. I. et al. Estimativa de peso e altura de pacientes hospitalizados e imobilizados. Revista de Nutrição, v. 19, n. 6, 2006.",
         "peso-idoso" => "CHUMLEA, W. C.; GUO, S.; ROCHE, A. F.; STEINBAUGH, M. L. Prediction of body weight for the nonambulatory elderly from anthropometry. Journal of the American Dietetic Association, v. 88, n. 5, p. 564–568, 1988.",
         "altura-idoso" => "CHUMLEA, W. C.; ROCHE, A. F.; STEINBAUGH, M. L. Estimating stature from knee height for persons 60 to 90 years of age. Journal of the American Geriatrics Society, v. 33, n. 2, p. 116–120, 1985.",
         "altura-crianca" => "CHUMLEA, W. C.; GUO, S. S.; STEINBAUGH, M. L. Prediction of stature from knee height for black and white adults and children with application to mobility-impaired or handicapped persons. Journal of the American Dietetic Association, v. 94, n. 12, p. 1385–1391, 1994.",
@@ -2945,7 +2952,7 @@
         CalculatorSelected = key;
         ShowCalculatorModal = true;
         CalculatorSex = "1";
-        CalculatorReferenceGroup = "branco";
+        CalculatorReferenceGroup = CalculatorSelected == "peso-adulto" ? "" : "branco";
         CalculatorAge = CalculatorArmCircumference = CalculatorAbdominalCircumference = CalculatorCalfCircumference = "";
         CalculatorKneeHeight = CalculatorSubscapular = CalculatorArmLength = CalculatorHalfSpan = "";
         CalculatorWeight = CalculatorIdealWeight = CalculatorBurnPercent = "";
@@ -11888,7 +11895,7 @@
         }
 
     .calculator-brand-heading { display:flex; align-items:center; gap:14px; min-width:0; }
-    .calculator-brand-logo { width:68px; height:58px; object-fit:contain; flex-shrink:0; background:transparent; }
+    .calculator-brand-logo { width:128px; height:72px; object-fit:contain; flex-shrink:0; background:transparent; }
     .calculator-modal .calculator-input-section { border-radius:14px; }
     .calculator-modal-close {
         width: 34px;
