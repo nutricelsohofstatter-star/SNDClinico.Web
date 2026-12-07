@@ -1215,7 +1215,7 @@
 
                 @if (ShowCalculatorModal)
                 {
-                    <div class="calculator-modal-backdrop" @onclick="CloseCalculatorModal">
+                    <div class="calculator-modal-backdrop">
                         <section class="calculator-modal" role="dialog" aria-modal="true" aria-labelledby="calculator-modal-title" @onclick:stopPropagation="true">
                             <header class="calculator-modal-header">
                                 <div class="calculator-brand-heading">
@@ -1254,7 +1254,7 @@
                                         {
                                             <label>
                                                 Faixa etária
-                                                <input type="number" min="6" max="18" step="1" @bind="CalculatorAge" placeholder="Idade em anos" />
+                                                <input type="number" min="6" max="18" step="1" @bind="CalculatorAge" placeholder="Ex.: 10" />
                                             </label>
                                             <label>
                                                 Grupo de referência da equação
@@ -1271,16 +1271,16 @@
                                         else if (CalculatorSelected == "peso-adulto")
                                         {
                                             <label>Grupo de referência da equação<select @bind="CalculatorReferenceGroup"><option value="">Selecione</option><option value="branco">Branco</option><option value="negro">Negro</option></select></label>
-                                            <label>Idade (anos)<input type="number" min="19" max="59" step="1" @bind="CalculatorAge" @bind:event="oninput" /></label>
-                                            <label>Altura do joelho (cm)<input type="number" min="1" step="0.1" @bind="CalculatorKneeHeight" @bind:event="oninput" /></label>
-                                            <label>Circunferência do braço (cm)<input type="number" min="1" step="0.1" @bind="CalculatorArmCircumference" @bind:event="oninput" /></label>
+                                            <label>Idade (anos)<input type="number" min="19" max="59" step="1" @bind="CalculatorAge" @bind:event="oninput" placeholder="Ex.: 45" /></label>
+                                            <label>Altura do joelho (cm)<input type="number" min="1" step="0.1" @bind="CalculatorKneeHeight" @bind:event="oninput" placeholder="Ex.: 52,0" /></label>
+                                            <label>Circunferência do braço (cm)<input type="number" min="1" step="0.1" @bind="CalculatorArmCircumference" @bind:event="oninput" placeholder="Ex.: 28,0" /></label>
                                         }
                                         else if (CalculatorSelected == "peso-idoso")
                                         {
                                             <label>Grupo de referência da equação<select @bind="CalculatorReferenceGroup"><option value="">Selecione</option><option value="branco">Branco</option><option value="negro">Negro</option></select></label>
-                                            <label>Idade (anos)<input type="number" min="60" max="80" step="1" @bind="CalculatorAge" @bind:event="oninput" /></label>
-                                            <label>Altura do joelho (cm)<input type="number" min="1" step="0.1" @bind="CalculatorKneeHeight" @bind:event="oninput" /></label>
-                                            <label>Circunferência do braço (cm)<input type="number" min="1" step="0.1" @bind="CalculatorArmCircumference" @bind:event="oninput" /></label>
+                                            <label>Idade (anos)<input type="number" min="60" max="80" step="1" @bind="CalculatorAge" @bind:event="oninput" placeholder="Ex.: 75" /></label>
+                                            <label>Altura do joelho (cm)<input type="number" min="1" step="0.1" @bind="CalculatorKneeHeight" @bind:event="oninput" placeholder="Ex.: 52,0" /></label>
+                                            <label>Circunferência do braço (cm)<input type="number" min="1" step="0.1" @bind="CalculatorArmCircumference" @bind:event="oninput" placeholder="Ex.: 28,0" /></label>
                                         }
                                         else if (CalculatorSelected == "altura-adulto")
                                         {
@@ -1303,11 +1303,11 @@
                                         {
                                             <label>Peso atual (kg)<input type="number" min="1" step="0.1" @bind="CalculatorWeight" placeholder="Ex.: 92,0" /></label>
                                             <label>Peso ideal (kg)<input type="number" min="1" step="0.1" @bind="CalculatorIdealWeight" placeholder="Ex.: 75,0" /></label>
-                                            <label>Fator de ajuste<input type="number" min="0" max="1" step="0.05" @bind="CalculatorAdjustmentFactor" /></label>
+                                            <label>Fator de ajuste<input type="number" min="0" max="1" step="0.05" @bind="CalculatorAdjustmentFactor" placeholder="Ex.: 0,25" /></label>
                                         }
                                         else if (CalculatorSelected == "amputado")
                                         {
-                                            <label>Peso atual medido (kg)<input type="number" min="1" step="0.1" @bind="CalculatorWeight" placeholder="Peso atual sem o segmento" /></label>
+                                            <label>Peso atual medido (kg)<input type="number" min="1" step="0.1" @bind="CalculatorWeight" placeholder="Ex.: 70,0" /></label>
                                             <label>
                                                 Segmento amputado
                                                 <select @bind="CalculatorAmputationSegment">
