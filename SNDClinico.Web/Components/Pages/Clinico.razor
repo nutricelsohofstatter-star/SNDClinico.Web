@@ -1222,8 +1222,7 @@
                                     <img class="calculator-brand-logo" src="images/clinico/snd-logo.png" alt="SND" />
                                     <div>
                                     <h2 id="calculator-modal-title">Clínico - @CalculatorTitle</h2>
-                                    <p>@CalculatorDescription</p>
-                                    <span class="calculator-method-tag">@CalculatorMethodShort</span>
+                                    <p class="calculator-header-subtitle"><span class="calculator-method-tag">@CalculatorMethodShort</span><span> – @CalculatorDescription</span></p>
                                     </div>
                                 </div>
                                 <button type="button" class="calculator-modal-close" aria-label="Fechar" @onclick="CloseCalculatorModal">×</button>
@@ -1326,7 +1325,10 @@
                                             </label>
                                         }
                                     </div>
-                                    <div class="calculator-input-hint"><span>ⓘ</span>@CalculatorInputHint</div>
+                                    @if (CalculatorSelected != "peso-adulto")
+                                    {
+                                        <div class="calculator-input-hint"><span>ⓘ</span>@CalculatorInputHint</div>
+                                    }
                                 </div>
 
                                 <div class="calculator-formula-card">
@@ -1339,9 +1341,9 @@
                                     <div>
                                         <span class="calculator-step-label">RESULTADO ESTIMADO</span>
                                         <strong>@CalculatorResultDisplay</strong>
-                                        <small>@CalculatorResultUnit</small>
+                                        <small>@(CalculatorResult.HasValue ? CalculatorResultUnit : "Preencha os dados necessários para calcular.")</small>
                                     </div>
-                                    <span class="calculator-result-icon">✓</span>
+                                    <span class="calculator-result-icon @(CalculatorResult.HasValue ? "is-ready" : "is-pending")" aria-hidden="true">@(CalculatorResult.HasValue ? "✓" : "…")</span>
                                 </div>
 
                                 <div class="calculator-reference-card">
@@ -1352,7 +1354,7 @@
                                         <button type="button" class="calculator-copy-button" @onclick="CopyCalculatorText" disabled="@(!CalculatorResult.HasValue)">▣ Copiar para evolução</button>
                                     </div>
                                 </div>
-                                <div class="calculator-clinical-warning"><span>ⓘ</span><p>@CalculatorClinicalWarning</p></div>
+                                <div class="calculator-clinical-warning"><span aria-hidden="true">⚠</span><div><strong>Orientação clínica</strong><p>@CalculatorClinicalWarning</p></div></div>
                             </section>
                         </section>
                     </div>
@@ -2810,7 +2812,7 @@
     private bool CalculatorNeedsSex => CalculatorSelected is "peso-adulto" or "peso-idoso" or "altura-adulto" or "altura-idoso" or "altura-crianca";
     private string CalculatorTitle => CalculatorSelected switch
     {
-        "peso-adulto" => "Estimativa de peso — adulto hospitalizado",
+        "peso-adulto" => "Estimativa de peso (adulto hospitalizado)",
         "peso-idoso" => "Estimativa de peso — idoso",
         "altura-adulto" => "Estimativa de altura — adulto hospitalizado",
         "altura-idoso" => "Estimativa de altura — idoso",
@@ -12961,4 +12963,18 @@
     @@media (max-width: 420px) {
         .triage-tabs { grid-template-columns: 1fr !important; }
     }
+
+    .calculator-modal .calculator-header-subtitle { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:6px 0 0; line-height:1.5; }
+    .calculator-modal .calculator-header-subtitle .calculator-method-tag { margin:0; flex-shrink:0; }
+    .calculator-modal .calculator-brand-logo { width:150px; height:76px; max-width:25vw; }
+    .calculator-modal .calculator-result-card { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:20px 22px; background:linear-gradient(120deg,#f4faff,#e7f3fc); border:1px solid #c5def0; border-radius:14px; }
+    .calculator-modal .calculator-result-card strong { display:block; font-size:clamp(22px,3vw,32px); font-weight:750; line-height:1.2; margin:6px 0; color:#125c91; }
+    .calculator-modal .calculator-result-card small { color:#53738a; font-size:12px; }
+    .calculator-modal .calculator-result-icon { display:grid; place-items:center; flex:0 0 44px; height:44px; border-radius:50%; font-size:23px; }
+    .calculator-modal .calculator-result-icon.is-pending { color:#52758e; background:#dceaf5; }
+    .calculator-modal .calculator-result-icon.is-ready { color:#16744e; background:#d7f0e5; }
+    .calculator-modal .calculator-clinical-warning { display:flex; align-items:flex-start; gap:12px; padding:14px 16px; border:1px solid #eadfca; border-radius:12px; background:#fcfaf5; color:#78613c; }
+    .calculator-modal .calculator-clinical-warning > span { flex:0 0 28px; font-size:20px; line-height:1.4; }
+    .calculator-modal .calculator-clinical-warning strong { display:block; font-size:12px; margin-bottom:4px; }
+    .calculator-modal .calculator-clinical-warning p { margin:0; font-size:12px; line-height:1.55; color:inherit; }
 </style>
