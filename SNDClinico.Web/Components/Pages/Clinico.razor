@@ -13049,4 +13049,14 @@
         .indicator-modal .overview-metric.adult-map-indicator-card { grid-template-columns:76px minmax(0,1fr) !important; }
         .indicator-modal .adult-map-indicator-card .ti-kpi-icon,.indicator-modal .adult-map-indicator-card img.ti-illustration { width:76px !important;height:76px !important; }
     }
+
+    /* Indicadores do mapa adulto: ampliar a ilustração sem aumentar os cards. */
+    .indicator-modal .overview-metric.adult-map-indicator-card { grid-template-columns:126px minmax(0,1fr) !important; column-gap:12px; }
+    .indicator-modal .adult-map-indicator-card .ti-kpi-icon,
+    .indicator-modal .adult-map-indicator-card img.ti-illustration { width:126px !important; height:126px !important; max-width:100%; object-fit:contain; }
+    @@media(max-width:570px) {
+        .indicator-modal .overview-metric.adult-map-indicator-card { grid-template-columns:92px minmax(0,1fr) !important; }
+        .indicator-modal .adult-map-indicator-card .ti-kpi-icon,
+        .indicator-modal .adult-map-indicator-card img.ti-illustration { width:92px !important;height:92px !important; }
+    }
 </style>
