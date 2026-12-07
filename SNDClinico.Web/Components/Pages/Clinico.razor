@@ -1301,9 +1301,8 @@
                                         }
                                         else if (CalculatorSelected == "peso-ajustado")
                                         {
-                                            <label>Peso atual (kg)<input type="number" min="1" step="0.1" @bind="CalculatorWeight" placeholder="Ex.: 92,0" /></label>
-                                            <label>Peso ideal (kg)<input type="number" min="1" step="0.1" @bind="CalculatorIdealWeight" placeholder="Ex.: 75,0" /></label>
-                                            <label>Fator de ajuste<input type="number" min="0" max="1" step="0.05" @bind="CalculatorAdjustmentFactor" placeholder="Ex.: 0,25" /></label>
+                                            <label>Peso atual (kg)<input type="number" min="1" step="0.1" @bind="CalculatorWeight" @bind:event="oninput" placeholder="Ex.: 100,0" /></label>
+                                            <label>Altura (cm)<input type="number" min="1" step="0.1" @bind="CalculatorAdjustedHeight" @bind:event="oninput" placeholder="Ex.: 175,0" /></label>
                                         }
                                         else if (CalculatorSelected == "amputado")
                                         {
@@ -1325,7 +1324,7 @@
                                             </label>
                                         }
                                     </div>
-                                    @if (CalculatorSelected != "peso-adulto" && CalculatorSelected != "peso-idoso" && CalculatorSelected != "altura-adulto" && CalculatorSelected != "altura-idoso" && CalculatorSelected != "altura-crianca")
+                                    @if (CalculatorSelected != "peso-adulto" && CalculatorSelected != "peso-idoso" && CalculatorSelected != "altura-adulto" && CalculatorSelected != "altura-idoso" && CalculatorSelected != "altura-crianca" && CalculatorSelected != "peso-ajustado" && CalculatorSelected != "queimadura")
                                     {
                                         <div class="calculator-input-hint"><span>ⓘ</span>@CalculatorInputHint</div>
                                     }
@@ -1337,7 +1336,11 @@
                                     <small>@CalculatorFormulaNote</small>
                                 </div>
 
-                                <div class="calculator-result-card @(CalculatorResult.HasValue ? "has-result" : CalculatorAdultAgeInvalid ? "has-error" : "is-empty")" role="status">
+                                @if (CalculatorSelected == "peso-ajustado" && CalculatorEspenIdealWeight.HasValue && CalculatorAdjustedBmi.HasValue)
+                                {
+                                    <div class="calculator-formula-card"><div class="calculator-section-heading"><span>PESO IDEAL: @CalculatorEspenIdealWeight.Value.ToString("N1", CultureInfo.GetCultureInfo("pt-BR")) kg</span><span>IMC ATUAL: @CalculatorAdjustedBmi.Value.ToString("N1", CultureInfo.GetCultureInfo("pt-BR")) kg/m²</span></div></div>
+                                }
+                                <div class="calculator-result-card @(CalculatorResult.HasValue ? "has-result" : CalculatorAdultAgeInvalid || CalculatorEspenNotApplicable ? "has-error" : "is-empty")" role="status">
                                     <div>
                                         <span class="calculator-step-label">RESULTADO ESTIMADO</span>
                                         <strong>@CalculatorResultDisplay</strong>
@@ -2735,6 +2738,9 @@
     private string CalculatorHalfSpan { get; set; } = "";
     private string CalculatorWeight { get; set; } = "";
     private string CalculatorIdealWeight { get; set; } = "";
+    private string CalculatorAdjustedHeight { get; set; } = "";
+    private decimal? CalculatorAdjustedBmi => CalculatorNumber(CalculatorWeight) is decimal w && w > 0m && CalculatorNumber(CalculatorAdjustedHeight) is decimal h && h > 0m ? w / ((h / 100m) * (h / 100m)) : null;
+    private decimal? CalculatorEspenIdealWeight => CalculatorNumber(CalculatorAdjustedHeight) is decimal h && h > 0m ? 25m * (h / 100m) * (h / 100m) : null;
     private string CalculatorBurnPercent { get; set; } = "";
     private string CalculatorAdjustmentFactor { get; set; } = "0,25";
     private string CalculatorAmputationSegment { get; set; } = "0.7";
@@ -2799,9 +2805,9 @@
                     if (age is null || weight is null || burn is null || age.Value < 16m || burn.Value <= 0m || burn.Value > 100m) return null;
                     return age.Value >= 60m ? 20m * weight.Value + 65m * burn.Value : 25m * weight.Value + 40m * burn.Value;
                 case "peso-ajustado":
-                    var factor = CalculatorNumber(CalculatorAdjustmentFactor);
-                    if (weight is null || ideal is null || factor is null || factor < 0m || factor > 1m) return null;
-                    return ideal.Value + factor.Value * (weight.Value - ideal.Value);
+                    var espenIdeal = CalculatorEspenIdealWeight;
+                    if (weight is null || weight.Value <= 0m || espenIdeal is null || CalculatorAdjustedBmi is null || CalculatorAdjustedBmi.Value < 30m) return null;
+                    return espenIdeal.Value + 0.33m * (weight.Value - espenIdeal.Value);
                 case "amputado":
                     var percent = CalculatorNumber(CalculatorAmputationSegment);
                     if (weight is null || percent is null || percent < 0m || percent >= 100m) return null;
@@ -2833,7 +2839,7 @@
         "altura-idoso" => "Estimativa da estatura a partir da altura do joelho e idade.",
         "altura-crianca" => "Estimativa da estatura pela altura do joelho para crianças e adolescentes de 6 a 18 anos.",
         "queimadura" => "Estimativa energética pela equação de Curreri, com variante por faixa etária descrita na literatura.",
-        "peso-ajustado" => "Cálculo do peso ajustado a partir do peso atual, peso ideal e fator de correção definido.",
+        "peso-ajustado" => "Cálculo do peso ajustado para estimativa de necessidades proteicas em adultos com obesidade.",
         "amputado" => "Estimativa do peso corporal correspondente ao corpo completo, considerando o percentual do segmento ausente.",
         _ => ""
     };
@@ -2845,7 +2851,7 @@
         "altura-idoso" => "CHUMLEA · 1985",
         "altura-crianca" => "CHUMLEA · 1994",
         "queimadura" => "CURRERI · 1974",
-        "peso-ajustado" => "FATOR CONFIGURÁVEL",
+        "peso-ajustado" => "ESPEN · 2021",
         "amputado" => "OSTERKAMP · 1995",
         _ => ""
     };
@@ -2858,15 +2864,17 @@
         "altura-crianca" => "1994",
         "queimadura" => "1974",
         "amputado" => "1995",
+        "peso-ajustado" => "2021",
         _ => "—"
     };
     private string CalculatorResultUnit => CalculatorSelected.StartsWith("altura-") ? "cm" :
         CalculatorSelected == "queimadura" ? "kcal/dia" : "kg";
     private bool CalculatorAdultAgeInvalid => CalculatorNumber(CalculatorAge) is decimal age && (((CalculatorSelected is "peso-adulto" or "altura-adulto") && (age < 19m || age > 59m)) || (CalculatorSelected == "peso-idoso" && (age < 60m || age > 80m)));
-    private string CalculatorPendingMessage => CalculatorAdultAgeInvalid ? (CalculatorSelected == "altura-adulto" ? "Esta equação é indicada para 19 a 59 anos. Para idosos, utilize a calculadora de altura correspondente." : CalculatorSelected == "peso-idoso" ? "Esta equação é indicada para 60 a 80 anos. Fora dessa faixa, utilize outro método apropriado." : "Esta equação é indicada para 19 a 59 anos. Para pacientes com 60 a 80 anos, utilize Estimativa de peso — idoso.") : "Preencha os dados necessários para calcular.";
+    private string CalculatorPendingMessage => CalculatorEspenNotApplicable ? "Esta calculadora é destinada a adultos com IMC a partir de 30 kg/m²." : CalculatorAdultAgeInvalid ? (CalculatorSelected == "altura-adulto" ? "Esta equação é indicada para 19 a 59 anos. Para idosos, utilize a calculadora de altura correspondente." : CalculatorSelected == "peso-idoso" ? "Esta equação é indicada para 60 a 80 anos. Fora dessa faixa, utilize outro método apropriado." : "Esta equação é indicada para 19 a 59 anos. Para pacientes com 60 a 80 anos, utilize Estimativa de peso — idoso.") : "Preencha os dados necessários para calcular.";
+    private bool CalculatorEspenNotApplicable => CalculatorSelected == "peso-ajustado" && CalculatorAdjustedBmi.HasValue && CalculatorAdjustedBmi.Value < 30m;
     private string CalculatorResultDisplay => CalculatorResult.HasValue
         ? CalculatorResult.Value.ToString("N1", CultureInfo.GetCultureInfo("pt-BR"))
-        : CalculatorAdultAgeInvalid ? "Idade fora da faixa" : "Aguardando dados";
+        : CalculatorAdultAgeInvalid ? "Idade fora da faixa" : CalculatorEspenNotApplicable ? "Método não indicado" : "Aguardando dados";
     private string CalculatorFormula => CalculatorSelected switch
     {
         "peso-adulto" => CalculatorReferenceGroup == "" ? "Selecione o grupo de referência." : CalculatorSex == "1" ? (CalculatorReferenceGroup == "branco" ? "Peso (kg) = 1,19 × AJ + 3,21 × CB − 86,82" : "Peso (kg) = 1,09 × AJ + 3,14 × CB − 83,72") : (CalculatorReferenceGroup == "branco" ? "Peso (kg) = 1,01 × AJ + 2,81 × CB − 66,04" : "Peso (kg) = 1,24 × AJ + 2,97 × CB − 82,48"),
@@ -2879,7 +2887,7 @@
         "queimadura" => CalculatorNumber(CalculatorAge) >= 60m
             ? "Energia (kcal/dia) = 20 × peso (kg) + 65 × SCQ (%)"
             : "Energia (kcal/dia) = 25 × peso (kg) + 40 × SCQ (%)",
-        "peso-ajustado" => "Peso ajustado (kg) = peso ideal + [fator × (peso atual − peso ideal)]",
+        "peso-ajustado" => "Peso ajustado (kg) = PI + 0,33 × (PA − PI)",
         "amputado" => "Peso estimado completo (kg) = peso atual × 100 ÷ (100 − % do segmento amputado)",
         _ => ""
     };
@@ -2894,7 +2902,7 @@
         "altura-idoso" => "Equação de Chumlea para pessoas idosas. A estimativa apresenta erro individual e deve ser interpretada junto à avaliação clínica.",
         "altura-crianca" => "Equação publicada para 6–18 anos. O grupo de referência é uma variável original da equação e sua aplicabilidade à população atendida deve ser validada.",
         "queimadura" => "A variante para 16–59 anos é 25 × peso + 40 × SCQ; para ≥60 anos, a revisão descreve 20 × peso + 65 × SCQ. A fórmula pode superestimar necessidades; calorimetria indireta é preferível quando disponível.",
-        "peso-ajustado" => "O fator 0,25 é uma convenção frequentemente utilizada, mas deve ser confirmado conforme protocolo institucional e contexto clínico.",
+        "peso-ajustado" => "PI = peso ideal = 25 × altura (m)²; PA = peso atual (kg). Fator fixo de 0,33.",
         "amputado" => "Estimativa para um segmento unilateral. Percentuais de Osterkamp são referências antropométricas e podem variar conforme nível e extensão da amputação.",
         _ => ""
     };
@@ -2914,7 +2922,7 @@
     {
         "queimadura" => "ATENÇÃO: equações preditivas em queimados apresentam limitações e podem superestimar ou subestimar o gasto. Priorize calorimetria indireta quando disponível e siga o protocolo da equipe especializada.",
         "altura-crianca" => "ATENÇÃO: esta equação foi derivada de amostras norte-americanas e utiliza grupos de referência específicos. Avalie a adequação à população pediátrica atendida antes de adotar como rotina.",
-        "peso-ajustado" => "ATENÇÃO: peso ajustado não possui um único fator universal. Confirme o fator e a indicação clínica no protocolo institucional.",
+        "peso-ajustado" => "Aplicação em adultos com obesidade para estimativa das necessidades proteicas conforme ESPEN (2021). Não aplicar automaticamente a todas as necessidades energéticas; considerar contexto clínico e protocolo institucional.",
         "amputado" => "ATENÇÃO: percentuais são aproximações. Considere lateralidade, nível anatômico, extensão residual e contexto clínico; valide o método no protocolo institucional.",
         _ => "Os resultados são estimativas antropométricas e não substituem medidas aferidas, avaliação nutricional completa ou julgamento clínico. Verifique população, técnica de medida e limitações da equação."
     };
@@ -2927,14 +2935,14 @@
         "altura-crianca" => "Chumlea, Guo & Steinbaugh. Journal of the American Dietetic Association, 1994.",
         "queimadura" => "Curreri et al. (1974); revisão clínica de nutrição em queimaduras.",
         "amputado" => "Osterkamp LK. Journal of the American Dietetic Association, 1995.",
-        "peso-ajustado" => "Fórmula operacional de peso ajustado; confirmar referência e fator no protocolo institucional.",
+        "peso-ajustado" => "Thibault et al. ESPEN guideline on hospital nutrition, 2021, seção 3.12.",
         _ => ""
     };
     private string CalculatorCopyText
     {
         get
         {
-            if (!CalculatorResult.HasValue) return CalculatorAdultAgeInvalid ? CalculatorPendingMessage : "Preencha todos os campos obrigatórios para gerar o resultado e a referência.";
+            if (!CalculatorResult.HasValue) return CalculatorAdultAgeInvalid || CalculatorEspenNotApplicable ? CalculatorPendingMessage : "Preencha todos os campos obrigatórios para gerar o resultado e a referência.";
             var unit = CalculatorResultUnit;
             return $"{CalculatorTitle}\nResultado: {CalculatorResult.Value.ToString("N1", CultureInfo.GetCultureInfo("pt-BR"))} {unit}\nMétodo: {CalculatorMethodShort}\nFórmula: {CalculatorFormula}\nReferência: {CalculatorReferenceFull}\nObservação: resultado estimado; interpretar conforme avaliação clínica e protocolo institucional.";
         }
@@ -2948,7 +2956,7 @@
         "altura-crianca" => "CHUMLEA, W. C.; GUO, S. S.; STEINBAUGH, M. L. Prediction of stature from knee height for black and white adults and children with application to mobility-impaired or handicapped persons. Journal of the American Dietetic Association, v. 94, n. 12, p. 1385–1391, 1994.",
         "queimadura" => "CURRERI et al. (1974), fórmula revisada em RODRIGUEZ, N. A. et al. Nutrition in Burns. Journal of Parenteral and Enteral Nutrition, v. 35, n. 6, p. 704–714, 2011.",
         "amputado" => "OSTERKAMP, L. K. Current perspective on assessment of human body proportions of relevance to amputees. Journal of the American Dietetic Association, v. 95, n. 2, p. 215–218, 1995.",
-        "peso-ajustado" => "Fórmula de peso ajustado: peso ideal + fator × (peso atual − peso ideal). Fator padrão inicial da tela: 0,25; validar com protocolo institucional.",
+        "peso-ajustado" => "THIBAULT, R. et al. ESPEN guideline on hospital nutrition. Clinical Nutrition. 2021;40(12):5684–5709. Seção 3.12. DOI: 10.1016/j.clnu.2021.09.039.",
         _ => ""
     };
 
@@ -2960,7 +2968,7 @@
         CalculatorReferenceGroup = CalculatorSelected is "peso-adulto" or "peso-idoso" or "altura-adulto" ? "" : "branco";
         CalculatorAge = CalculatorArmCircumference = CalculatorAbdominalCircumference = CalculatorCalfCircumference = "";
         CalculatorKneeHeight = CalculatorSubscapular = CalculatorArmLength = CalculatorHalfSpan = "";
-        CalculatorWeight = CalculatorIdealWeight = CalculatorBurnPercent = "";
+        CalculatorWeight = CalculatorIdealWeight = CalculatorBurnPercent = CalculatorAdjustedHeight = "";
         CalculatorAdjustmentFactor = "0,25";
         CalculatorAmputationSegment = "0.7";
     }
