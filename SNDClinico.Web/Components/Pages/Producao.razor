@@ -6,6 +6,10 @@
 @inject SndDbContext Db
 
 <PageTitle>SND Hospitalar | @TituloPagina</PageTitle>
+@if (!string.IsNullOrWhiteSpace(ErroPersistencia))
+{
+    <div role="alert" style="position:fixed;bottom:16px;right:16px;z-index:99999;max-width:440px;padding:14px;background:#fff1f2;color:#9f1239;border:1px solid #fecdd3;border-radius:10px;">@ErroPersistencia</div>
+}
 
 <style>
 
@@ -6853,10 +6857,10 @@
                         <span>PDF</span>
                     </div>
                     <div class="menu-print-settings-grid">
-                        <label>Nome da instituição / cabeçalho<input @bind="CabecalhoImpressao" placeholder="Ex.: Hospital Municipal" /></label>
-                        <label>Texto complementar<input @bind="SubcabecalhoImpressao" placeholder="Ex.: Serviço de Nutrição e Dietética" /></label>
-                        <label>Nutricionista responsável<input @bind="NomeNutricionistaResponsavel" placeholder="Nome completo" /></label>
-                        <label>CRN<input @bind="CRNResponsavel" placeholder="Ex.: CRN-2 12345" /></label>
+                        <label>Nome da instituição / cabeçalho<input @bind="CabecalhoImpressao" @bind:after="SalvarConfigAtualAsync" placeholder="Ex.: Hospital Municipal" /></label>
+                        <label>Texto complementar<input @bind="SubcabecalhoImpressao" @bind:after="SalvarConfigAtualAsync" placeholder="Ex.: Serviço de Nutrição e Dietética" /></label>
+                        <label>Nutricionista responsável<input @bind="NomeNutricionistaResponsavel" @bind:after="SalvarConfigAtualAsync" placeholder="Nome completo" /></label>
+                        <label>CRN<input @bind="CRNResponsavel" @bind:after="SalvarConfigAtualAsync" placeholder="Ex.: CRN-2 12345" /></label>
                     </div>
                 </section>
 
@@ -8119,7 +8123,7 @@ else
 
 @if (ModalConfiguracaoAberto)
 {
-    <div class="settings-modal-backdrop" @onclick="FecharModalConfiguracao">
+    <div class="settings-modal-backdrop">
         <section class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle" @onclick:stopPropagation="true">
             <header class="stock-dialog-brandbar settings-modal-brandbar">
                 <div class="stock-dialog-brand">
@@ -8202,7 +8206,7 @@ else
                     </div>
                 }
             </div>
-            <footer class="settings-modal-footer"><span>As alterações são aplicadas nesta sessão.</span><button type="button" @onclick="FecharModalConfiguracao">Concluir</button></footer>
+            <footer class="settings-modal-footer"><span>As alterações são gravadas no banco de dados.</span><button type="button" @onclick="FecharModalConfiguracao">Concluir</button></footer>
         </section>
     </div>
 }
@@ -11381,41 +11385,8 @@ else
     {
         await CarregarAlimentosAsync();
 
-        // Remove somente os alimentos demonstrativos antigos que ainda não estejam
-        // vinculados a ingredientes de fichas técnicas. Alimentos utilizados são preservados.
-        var nomesAlimentosDemonstracao = new[]
-        {
-            "Abobrinha (crua)",
-            "Açúcar refinado",
-            "Alho (cru)",
-            "Arroz branco (cru)",
-            "Banana prata",
-            "Batata inglesa (crua)",
-            "Café em pó (torrado)",
-            "Carne bovina (patinho)",
-            "Cenoura (crua)",
-            "Frango (peito sem pele)"
-        };
-
-        var alimentosDemonstracao = await Db.Alimentos
-            .Where(a => nomesAlimentosDemonstracao.Contains(a.Nome))
-            .ToListAsync();
-
-        foreach (var alimentoDemo in alimentosDemonstracao)
-        {
-            var alimentoEmUso = await Db.IngredientesFicha
-                .AnyAsync(i => i.AlimentoId == alimentoDemo.Id);
-
-            if (!alimentoEmUso)
-                Db.Alimentos.Remove(alimentoDemo);
-        }
-
-        if (Db.ChangeTracker.HasChanges())
-            await Db.SaveChangesAsync();
-
-        await CarregarAlimentosAsync();
-
         await CarregarFichasAsync();
+        await CarregarPersistenciaProducaoAsync();
         await GarantirModalidadesCardapioAsync();
         await CarregarCardapiosSemanaAsync();
     }
@@ -11444,8 +11415,8 @@ else
         await CarregarCardapiosSemanaAsync();
     }
     private async Task AlterarTurmaCardapio(ChangeEventArgs e) { TurmaSelecionada = e.Value?.ToString() ?? TurmaSelecionada; EscopoCardapio = "Escolinha|" + TurmaSelecionada; await CarregarCardapiosSemanaAsync(); }
-    private void AdicionarTurmaEscolinha()
-    {
+    private async Task AdicionarTurmaEscolinha()
+    { if (!PersistenciaPronta || GravandoProducao) { ErroPersistencia = "Gravação indisponível."; return; } var anterior = SnapshotConfig(); 
         var nome = NovaTurmaNome.Trim();
         var faixa = NovaTurmaFaixa.Trim();
         if (nome.Length == 0 || faixa.Length == 0) return;
@@ -11459,10 +11430,10 @@ else
 
         NovaTurmaNome = "";
         NovaTurmaFaixa = "";
-    }
+     await GravarEstadoProducaoAsync(false, anterior); }
 
-    private void RemoverTurmaEscolinha(TurmaEscolinha turma)
-    {
+    private async Task RemoverTurmaEscolinha(TurmaEscolinha turma)
+    { if (!PersistenciaPronta || GravandoProducao) { ErroPersistencia = "Gravação indisponível."; return; } var anterior = SnapshotConfig(); 
         if (turma is null) return;
 
         TurmasEscolinha.Remove(turma);
@@ -11472,7 +11443,7 @@ else
             TurmaSelecionada = TurmasEscolinha.FirstOrDefault(t => t.Ativa)?.Nome ?? "";
             EscopoCardapio = "Escolinha|" + TurmaSelecionada;
         }
-    }
+     await GravarEstadoProducaoAsync(false, anterior); }
 
     private static string ChavePlano(DateTime dia, string refeicao, string modalidade, string escopo) => $"{dia:yyyyMMdd}|{refeicao}|{modalidade}|{escopo}";
     private string ChavePlano(DateTime dia, string refeicao, string modalidade) => ChavePlano(dia, refeicao, modalidade, EscopoCardapio);
@@ -11483,8 +11454,21 @@ else
     private string ChaveQuantidade(DateTime dia, string modalidade) => ChaveQuantidade(dia, RefeicaoSelecionada, modalidade);
     private int QuantidadeProduzida(DateTime dia, string modalidade) => QuantidadeProduzida(dia, RefeicaoSelecionada, modalidade);
     private int QuantidadeProduzida(DateTime dia, string refeicao, string modalidade) => QuantidadesProduzidas.TryGetValue(ChaveQuantidade(dia, refeicao, modalidade), out var quantidade) ? quantidade : 0;
-    private void DefinirQuantidadeProduzida(DateTime dia, string modalidade, ChangeEventArgs e) => DefinirQuantidadeProduzida(dia, RefeicaoSelecionada, modalidade, e);
-    private void DefinirQuantidadeProduzida(DateTime dia, string refeicao, string modalidade, ChangeEventArgs e) { if (int.TryParse(e.Value?.ToString(), out var valor)) QuantidadesProduzidas[ChaveQuantidade(dia, refeicao, modalidade)] = Math.Max(0, valor); }
+    private Task DefinirQuantidadeProduzida(DateTime dia, string modalidade, ChangeEventArgs e) => DefinirQuantidadeProduzida(dia, RefeicaoSelecionada, modalidade, e);
+    private async Task DefinirQuantidadeProduzida(DateTime dia, string refeicao, string modalidade, ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var valor) || valor < 0) return;
+        if (!PersistenciaPronta || GravandoProducao) { ErroPersistencia = "Gravação indisponível."; return; }
+        GravandoProducao = true;
+        var chave = ChaveQuantidade(dia, refeicao, modalidade);
+        var dbKey = "qtd:" + chave;
+        var payload = System.Text.Json.JsonSerializer.Serialize(new KeyValuePair<string,int>(chave,valor));
+        try {
+            await Db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO snd_production_state (chave,payload) VALUES ({dbKey},{payload}) ON CONFLICT (chave) DO UPDATE SET payload = EXCLUDED.payload");
+            QuantidadesProduzidas[chave] = valor; ErroPersistencia = "";
+        } catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name); ErroPersistencia = "Não foi possível confirmar a quantidade produzida."; }
+        finally { GravandoProducao = false; }
+    }
     private PlanoRefeicao ObterPlano(DateTime dia, string refeicao, string modalidade)
     {
         var chave = ChavePlano(dia, refeicao, modalidade);
@@ -12031,29 +12015,29 @@ else
     private string DescricaoModalConfiguracao => ModalConfiguracaoTipo switch { "refeicoes" => "Mantenha os horários e etapas de alimentação separados por ambiente.", "responsaveis" => "Cadastre os nomes que serão selecionados na conferência de recebimentos.", "turmas" => "Gerencie as turmas, faixas etárias e quantidades de crianças.", "categorias" => "Organize as categorias utilizadas nas fichas técnicas.", "unidades" => "Defina as unidades utilizadas no cadastro de alimentos.", _ => "Gerencie as opções disponíveis no SND Produção." };
     private void AbrirModalConfiguracao(string tipo) { ModalConfiguracaoTipo = tipo; ModalConfiguracaoAberto = true; }
     private void FecharModalConfiguracao() { ModalConfiguracaoAberto = false; ModalConfiguracaoTipo = ""; }
-    private void AdicionarResponsavelRecebimento() { AdicionarItemConfiguracao(ResponsaveisRecebimento, NovoResponsavelRecebimento); NovoResponsavelRecebimento = ""; }
-    private void RemoverResponsavelRecebimento(string nome) { ResponsaveisRecebimento.Remove(nome); }
+    private async Task AdicionarResponsavelRecebimento() { if (!PersistenciaPronta || GravandoProducao) { ErroPersistencia = "Gravação indisponível."; return; } var anterior = SnapshotConfig();  AdicionarItemConfiguracao(ResponsaveisRecebimento, NovoResponsavelRecebimento); NovoResponsavelRecebimento = "";  await GravarEstadoProducaoAsync(false, anterior); }
+    private async Task RemoverResponsavelRecebimento(string nome) { if (!PersistenciaPronta || GravandoProducao) { ErroPersistencia = "Gravação indisponível."; return; } var anterior = SnapshotConfig();  ResponsaveisRecebimento.Remove(nome);  await GravarEstadoProducaoAsync(false, anterior); }
 
     private static void AdicionarItemConfiguracao(List<string> lista, string valor)
     {
         var nome = valor.Trim();
         if (nome.Length > 0 && !lista.Contains(nome, StringComparer.OrdinalIgnoreCase)) lista.Add(nome);
     }
-    private void AdicionarRefeicaoConfig() { AdicionarItemConfiguracao(RefeicoesPlanejamento, NovaRefeicaoConfig); NovaRefeicaoConfig = ""; }
-    private void RemoverRefeicaoConfig(string item) { if (RefeicoesPlanejamento.Count > 1) RefeicoesPlanejamento.Remove(item); }
-    private void AdicionarModalidadeConfig() { AdicionarItemConfiguracao(ModalidadesCardapio, NovaModalidadeConfig.ToUpperInvariant()); NovaModalidadeConfig = ""; }
-    private void RemoverModalidadeConfig(string item) { if (ModalidadesCardapio.Count > 1) ModalidadesCardapio.Remove(item); }
-    private void AdicionarCategoriaConfig() { AdicionarItemConfiguracao(CategoriasPreparacao, NovaCategoriaConfig); NovaCategoriaConfig = ""; }
-    private void RemoverCategoriaConfig(string item) { if (CategoriasPreparacao.Count > 1) CategoriasPreparacao.Remove(item); }
-    private void AdicionarUnidadeConfig()
-    {
+    private async Task AdicionarRefeicaoConfig() { if (!PersistenciaPronta || GravandoProducao) { ErroPersistencia = "Gravação indisponível."; return; } var anterior = SnapshotConfig();  AdicionarItemConfiguracao(RefeicoesConfiguracaoAtivas, NovaRefeicaoConfig); NovaRefeicaoConfig = "";  await GravarEstadoProducaoAsync(false, anterior); }
+    private async Task RemoverRefeicaoConfig(string item) { if (!PersistenciaPronta || GravandoProducao) { ErroPersistencia = "Gravação indisponível."; return; } var anterior = SnapshotConfig();  if (RefeicoesConfiguracaoAtivas.Count > 1) RefeicoesConfiguracaoAtivas.Remove(item);  await GravarEstadoProducaoAsync(false, anterior); }
+    private async Task AdicionarModalidadeConfig() { if (!PersistenciaPronta || GravandoProducao) { ErroPersistencia = "Gravação indisponível."; return; } var anterior = SnapshotConfig();  AdicionarItemConfiguracao(ModalidadesCardapio, NovaModalidadeConfig.ToUpperInvariant()); NovaModalidadeConfig = "";  await GravarEstadoProducaoAsync(false, anterior); }
+    private async Task RemoverModalidadeConfig(string item) { if (!PersistenciaPronta || GravandoProducao) { ErroPersistencia = "Gravação indisponível."; return; } var anterior = SnapshotConfig();  if (ModalidadesCardapio.Count > 1) ModalidadesCardapio.Remove(item);  await GravarEstadoProducaoAsync(false, anterior); }
+    private async Task AdicionarCategoriaConfig() { if (!PersistenciaPronta || GravandoProducao) { ErroPersistencia = "Gravação indisponível."; return; } var anterior = SnapshotConfig();  AdicionarItemConfiguracao(CategoriasPreparacao, NovaCategoriaConfig); NovaCategoriaConfig = "";  await GravarEstadoProducaoAsync(false, anterior); }
+    private async Task RemoverCategoriaConfig(string item) { if (!PersistenciaPronta || GravandoProducao) { ErroPersistencia = "Gravação indisponível."; return; } var anterior = SnapshotConfig();  if (CategoriasPreparacao.Count > 1) CategoriasPreparacao.Remove(item);  await GravarEstadoProducaoAsync(false, anterior); }
+    private async Task AdicionarUnidadeConfig()
+    { if (!PersistenciaPronta || GravandoProducao) { ErroPersistencia = "Gravação indisponível."; return; } var anterior = SnapshotConfig(); 
         var valor = NovaUnidadeConfig.Trim().ToLowerInvariant();
         if (valor == "l") valor = "l";
         if (new[] { "kg", "g", "l", "ml", "un" }.Contains(valor) && !UnidadesMedida.Contains(valor)) UnidadesMedida.Add(valor);
         NovaUnidadeConfig = "";
-    }
+     await GravarEstadoProducaoAsync(false, anterior); }
     private string NomeUnidade(string unidade) => unidade switch { "kg" => "Quilo (kg)", "g" => "Grama (g)", "l" => "Litro (L)", "ml" => "Mililitro (ml)", "un" => "Unidade (un)", _ => unidade };
-    private void RemoverUnidadeConfig(string item) { if (UnidadesMedida.Count > 1) UnidadesMedida.Remove(item); }
+    private async Task RemoverUnidadeConfig(string item) { if (!PersistenciaPronta || GravandoProducao) { ErroPersistencia = "Gravação indisponível."; return; } var anterior = SnapshotConfig();  if (UnidadesMedida.Count > 1) UnidadesMedida.Remove(item);  await GravarEstadoProducaoAsync(false, anterior); }
     private void LimparBusca() => Busca = "";
     private void LimparBuscaFicha() => BuscaFicha = "";
 
@@ -12722,6 +12706,119 @@ else
         public string UnidadeNutricional { get; set; } = "g";
     }
 
+
+    private string? EstoqueVersao, ConfigVersao;
+    private bool PersistenciaPronta, GravandoProducao;
+    private string ErroPersistencia = "";
+    private sealed class EstoquePersistido
+    {
+        public List<Lote> Lotes { get; set; } = new();
+        public List<Recebimento> Recebimentos { get; set; } = new();
+        public List<Movimentacao> Movimentacoes { get; set; } = new();
+        public List<Perda> Perdas { get; set; } = new();
+        public List<Inventario> Inventarios { get; set; } = new();
+        public List<Divergencia> Divergencias { get; set; } = new();
+        public int ProximoLoteId { get; set; } = 1;
+    }
+    private sealed class ConfigProducaoPersistida
+    {
+        public List<string> RefeicoesHospital { get; set; } = new();
+        public List<string> RefeicoesEscolinha { get; set; } = new();
+        public List<string> Modalidades { get; set; } = new();
+        public List<string> Categorias { get; set; } = new();
+        public List<string> Unidades { get; set; } = new();
+        public List<string> Responsaveis { get; set; } = new();
+        public List<TurmaEscolinha> Turmas { get; set; } = new();
+        public int Antecedencia { get; set; }
+        public int DiasValidade { get; set; }
+        public string Cabecalho { get; set; } = "";
+        public string Subcabecalho { get; set; } = "";
+        public string Nutricionista { get; set; } = "";
+        public string Crn { get; set; } = "";
+    }
+    private string SnapshotEstoque() => System.Text.Json.JsonSerializer.Serialize(new EstoquePersistido {
+        Lotes = Lotes, Recebimentos = Recebimentos, Movimentacoes = Movimentacoes, Perdas = Perdas,
+        Inventarios = Inventarios, Divergencias = DivergenciasPendentes, ProximoLoteId = ProximoLoteId
+    });
+    private string SnapshotConfig() => System.Text.Json.JsonSerializer.Serialize(new ConfigProducaoPersistida {
+        RefeicoesHospital = RefeicoesHospital, RefeicoesEscolinha = RefeicoesEscolinha, Modalidades = ModalidadesCardapio,
+        Categorias = CategoriasPreparacao, Unidades = UnidadesMedida, Responsaveis = ResponsaveisRecebimento,
+        Turmas = TurmasEscolinha, Antecedencia = AntecedenciaRequisicao, DiasValidade = DiasAlertaValidade,
+        Cabecalho = CabecalhoImpressao, Subcabecalho = SubcabecalhoImpressao, Nutricionista = NomeNutricionistaResponsavel, Crn = CRNResponsavel
+    });
+    private void RestaurarEstoque(string payload)
+    {
+        var v = System.Text.Json.JsonSerializer.Deserialize<EstoquePersistido>(payload) ?? throw new InvalidOperationException("Estoque inválido.");
+        Lotes = v.Lotes; Recebimentos = v.Recebimentos; Movimentacoes = v.Movimentacoes; Perdas = v.Perdas;
+        Inventarios = v.Inventarios; DivergenciasPendentes = v.Divergencias;
+        ProximoLoteId = Math.Max(v.ProximoLoteId, Lotes.Select(x => x.Id).DefaultIfEmpty(0).Max() + 1);
+    }
+    private void RestaurarConfig(string payload)
+    {
+        var v = System.Text.Json.JsonSerializer.Deserialize<ConfigProducaoPersistida>(payload) ?? throw new InvalidOperationException("Configuração inválida.");
+        RefeicoesHospital = v.RefeicoesHospital; RefeicoesEscolinha = v.RefeicoesEscolinha; ModalidadesCardapio = v.Modalidades;
+        CategoriasPreparacao = v.Categorias; UnidadesMedida = v.Unidades; ResponsaveisRecebimento = v.Responsaveis;
+        TurmasEscolinha = v.Turmas; AntecedenciaRequisicao = v.Antecedencia; DiasAlertaValidade = v.DiasValidade;
+        CabecalhoImpressao = v.Cabecalho; SubcabecalhoImpressao = v.Subcabecalho; NomeNutricionistaResponsavel = v.Nutricionista; CRNResponsavel = v.Crn;
+    }
+    private async Task<string?> LerEstadoProducaoAsync(string chave)
+    {
+        var rows = await Db.Database.SqlQuery<string>($"SELECT payload AS \"Value\" FROM snd_production_state WHERE chave = {chave}").ToListAsync();
+        return rows.FirstOrDefault();
+    }
+    private async Task CarregarPersistenciaProducaoAsync()
+    {
+        try {
+            await Db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS snd_production_state (chave text PRIMARY KEY, payload text NOT NULL)");
+            EstoqueVersao = await LerEstadoProducaoAsync("estoque");
+            ConfigVersao = await LerEstadoProducaoAsync("config");
+            if (EstoqueVersao != null) RestaurarEstoque(EstoqueVersao);
+            if (ConfigVersao != null) RestaurarConfig(ConfigVersao);
+            var quant = await Db.Database.SqlQueryRaw<string>("SELECT payload AS \"Value\" FROM snd_production_state WHERE chave LIKE 'qtd:%'").ToListAsync();
+            QuantidadesProduzidas.Clear();
+            foreach (var item in quant) {
+                var pair = System.Text.Json.JsonSerializer.Deserialize<KeyValuePair<string,int>>(item);
+                if (!string.IsNullOrEmpty(pair.Key)) QuantidadesProduzidas[pair.Key] = pair.Value;
+            }
+            PersistenciaPronta = true;
+        } catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name); ErroPersistencia = "Não foi possível carregar os dados persistentes. Atualize a página antes de registrar operações."; }
+    }
+    private async Task<bool> GravarEstadoProducaoAsync(bool estoque, string anterior)
+    {
+        if (!PersistenciaPronta || GravandoProducao) { if (estoque) RestaurarEstoque(anterior); else RestaurarConfig(anterior); ErroPersistencia = "Gravação indisponível. Atualize a página ou aguarde a operação anterior."; return false; }
+        GravandoProducao = true;
+        var chave = estoque ? "estoque" : "config";
+        var versao = estoque ? EstoqueVersao : ConfigVersao;
+        var novo = estoque ? SnapshotEstoque() : SnapshotConfig();
+        try {
+            int afetadas;
+            if (versao == null)
+                afetadas = await Db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO snd_production_state (chave,payload) VALUES ({chave},{novo}) ON CONFLICT (chave) DO NOTHING");
+            else
+                afetadas = await Db.Database.ExecuteSqlInterpolatedAsync($"UPDATE snd_production_state SET payload = {novo} WHERE chave = {chave} AND payload = {versao}");
+            if (afetadas != 1) {
+                var atual = await LerEstadoProducaoAsync(chave);
+                if (estoque) { EstoqueVersao = atual; RestaurarEstoque(atual ?? anterior); }
+                else { ConfigVersao = atual; RestaurarConfig(atual ?? anterior); }
+                ErroPersistencia = "Outra sessão alterou estes dados. Os dados foram recarregados; confira e repita a operação.";
+                return false;
+            }
+            if (estoque) EstoqueVersao = novo; else ConfigVersao = novo;
+            ErroPersistencia = ""; return true;
+        } catch (Exception ex) {
+            if (estoque) RestaurarEstoque(anterior); else RestaurarConfig(anterior);
+            Console.Error.WriteLine(ex.GetType().Name);
+            ErroPersistencia = "Não foi possível confirmar a gravação no PostgreSQL. Atualize a página antes de tentar novamente.";
+            PersistenciaPronta = false;
+            return false;
+        } finally { GravandoProducao = false; }
+    }
+    private async Task SalvarConfigAtualAsync()
+    {
+        var anterior = ConfigVersao ?? SnapshotConfig();
+        await GravarEstadoProducaoAsync(false, anterior);
+    }
+
     // ===== ESTOQUE INTERNO DO SND — código integrado =====
     private readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
     private string secao = "dashboard";
@@ -12769,7 +12866,7 @@ else
     private string NavClass(string item) => secao == item ? "stock-nav-item active" : "stock-nav-item";
     private void Abrir(string item) => secao = item;
     private void FecharSecaoEstoque() => secao = "dashboard";
-    private void SalvarConfiguracoesEstoque() { Erro = ""; secao = "dashboard"; }
+    private async Task SalvarConfiguracoesEstoque() { if (AntecedenciaRequisicao < 0 || DiasAlertaValidade < 0) { ErroPersistencia = "Informe prazos não negativos."; return; } if (await GravarEstadoProducaoAsync(false, ConfigVersao ?? SnapshotConfig())) { Erro = ""; secao = "dashboard"; } }
 
     private decimal SaldoFisico(int produtoId) => Lotes.Where(l => l.ProdutoId == produtoId).Sum(l => l.Quantidade);
     private decimal SaldoReservado(int produtoId) => 0m; // Será alimentado pela integração com as requisições de produção.
@@ -12795,8 +12892,10 @@ else
         Erro = "";
     }
     private void AbrirExtratoItem() { ProdutoExtratoId = 0; ModalExtratoItem = true; }
-    private void SalvarRecebimento()
+    private async Task SalvarRecebimento()
     {
+        if (!PersistenciaPronta || GravandoProducao) { ErroPersistencia = "Gravação indisponível; atualize a página ou aguarde."; return; }
+        var anterior = SnapshotEstoque();
         if (string.IsNullOrWhiteSpace(FormRecebimento.Documento)) { Erro = "Informe o documento do almoxarifado."; return; }
         if (string.IsNullOrWhiteSpace(FormRecebimento.Responsavel)) { Erro = "Informe o responsável pela conferência."; return; }
         if (FormRecebimento.ProdutoId <= 0 || !Produtos.Any(p => p.Id == FormRecebimento.ProdutoId && p.Ativo)) { Erro = "Selecione um produto ativo cadastrado."; return; }
@@ -12816,7 +12915,7 @@ else
         }
         Recebimentos.Add(new() { Codigo = codigo, Documento = FormRecebimento.Documento, Data = DateTime.Now, Aceitos = FormRecebimento.Aceita.Value, Recusados = FormRecebimento.Recusada.Value });
         if (FormRecebimento.Recusada.Value > 0) Movimentacoes.Add(new() { Data = DateTime.Now, ProdutoId = p.Id, Tipo = "Recusa no recebimento", Produto = p.Nome, Lote = loteCodigo, Quantidade = FormRecebimento.Recusada.Value, Unidade = p.UnidadeMedida, Sinal = "×", Responsavel = FormRecebimento.Responsavel, Observacao = "Item recusado na conferência. " + FormRecebimento.Observacao });
-        FecharModalRecebimento();
+        if (await GravarEstadoProducaoAsync(true, anterior)) FecharModalRecebimento();
     }
     private void AbrirPerda()
     {
@@ -12833,8 +12932,10 @@ else
         secao = SecaoAnteriorModalEstoque;
         Erro = "";
     }
-    private void SalvarPerda()
+    private async Task SalvarPerda()
     {
+        if (!PersistenciaPronta || GravandoProducao) { ErroPersistencia = "Gravação indisponível; atualize a página ou aguarde."; return; }
+        var anterior = SnapshotEstoque();
         var produto = Produtos.FirstOrDefault(p => p.Id == FormPerda.ProdutoId && p.Ativo);
         if (produto is null) { Erro = "Selecione um alimento ativo do Cadastro de Alimentos."; return; }
         if (string.IsNullOrWhiteSpace(FormPerda.CodigoLote)) { Erro = "Informe o código do lote."; return; }
@@ -12851,7 +12952,7 @@ else
         lote.Quantidade -= FormPerda.Quantidade;
         Perdas.Add(new() { Data = DateTime.Now, Produto = produto.Nome, Lote = lote.Codigo, Quantidade = FormPerda.Quantidade, Unidade = lote.Unidade, Motivo = FormPerda.Motivo, Responsavel = FormPerda.Responsavel, Custo = custo });
         Movimentacoes.Add(new() { Data = DateTime.Now, ProdutoId = produto.Id, Tipo = "Perda / descarte", Produto = produto.Nome, Lote = lote.Codigo, Quantidade = FormPerda.Quantidade, Unidade = lote.Unidade, Sinal = "−", Responsavel = FormPerda.Responsavel, Observacao = FormPerda.Motivo + " " + FormPerda.Observacao });
-        FecharModalPerda();
+        if (await GravarEstadoProducaoAsync(true, anterior)) FecharModalPerda();
     }
     private void IniciarInventarioPelaVisaoGeral()
     {
@@ -12860,8 +12961,10 @@ else
     }
 
     private void NovoInventario() { InventarioAberto = true; DataInventario = DateTime.Today; Contagens = Produtos.ToDictionary(p => p.Id, p => SaldoFisico(p.Id)); }
-    private void FinalizarInventario()
+    private async Task FinalizarInventario()
     {
+        if (!PersistenciaPronta || GravandoProducao) { ErroPersistencia = "Gravação indisponível; atualize a página ou aguarde."; return; }
+        var anterior = SnapshotEstoque();
         DivergenciasPendentes.Clear();
         foreach (var p in Produtos)
         {
@@ -12869,12 +12972,15 @@ else
             if (contagem != sistema) DivergenciasPendentes.Add(new() { ProdutoId = p.Id, Produto = p.Nome, Sistema = sistema, Contagem = contagem, Diferenca = contagem - sistema });
         }
         Inventarios.Add(new() { Data = DateTime.Now, Tipo = "Extraordinário", Itens = Produtos.Count, Divergencias = DivergenciasPendentes.Count });
-        InventarioAberto = false;
+        if (await GravarEstadoProducaoAsync(true, anterior)) InventarioAberto = false;
     }
-    private void AplicarAjuste(Divergencia d)
+    private async Task AplicarAjuste(Divergencia d)
     {
+        if (!PersistenciaPronta || GravandoProducao) { ErroPersistencia = "Gravação indisponível; atualize a página ou aguarde."; return; }
+        var anterior = SnapshotEstoque();
         if (string.IsNullOrWhiteSpace(d.Justificativa)) { Erro = "A justificativa é obrigatória para ajustar o inventário."; return; }
         var diferenca = d.Diferenca;
+        if (SaldoFisico(d.ProdutoId) != d.Sistema) { ErroPersistencia = "O saldo mudou desde o inventário. Refaça a conferência antes de ajustar."; return; }
         if (diferenca < 0)
         {
             var restante = Math.Abs(diferenca);
@@ -12890,6 +12996,7 @@ else
         }
         Movimentacoes.Add(new() { Data = DateTime.Now, ProdutoId = d.ProdutoId, Tipo = "Ajuste de inventário", Produto = d.Produto, Quantidade = Math.Abs(diferenca), Unidade = Produtos.First(x => x.Id == d.ProdutoId).UnidadeMedida, Sinal = diferenca < 0 ? "−" : "+", Responsavel = "Responsável do SND", Observacao = d.Justificativa });
         DivergenciasPendentes.Remove(d);
+        await GravarEstadoProducaoAsync(true, anterior);
     }
 
     private sealed class Produto { public int Id { get; set; } public string Nome { get; set; } = ""; public string UnidadeMedida { get; set; } = "kg"; public string Categoria { get; set; } = "Outros"; public bool Ativo { get; set; } = true; public string Local { get; set; } = "Despensa"; }
