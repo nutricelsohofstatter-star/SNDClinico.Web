@@ -1218,11 +1218,13 @@
                     <div class="calculator-modal-backdrop" @onclick="CloseCalculatorModal">
                         <section class="calculator-modal" role="dialog" aria-modal="true" aria-labelledby="calculator-modal-title" @onclick:stopPropagation="true">
                             <header class="calculator-modal-header">
-                                <div>
-                                    <span class="calculator-step-label">CALCULADORA NUTRICIONAL</span>
-                                    <h2 id="calculator-modal-title">@CalculatorTitle</h2>
+                                <div class="calculator-brand-heading">
+                                    <img class="calculator-brand-logo" src="images/clinico/snd-logo.png" alt="SND" />
+                                    <div>
+                                    <h2 id="calculator-modal-title">Clínico - @CalculatorTitle</h2>
                                     <p>@CalculatorDescription</p>
                                     <span class="calculator-method-tag">@CalculatorMethodShort</span>
+                                    </div>
                                 </div>
                                 <button type="button" class="calculator-modal-close" aria-label="Fechar" @onclick="CloseCalculatorModal">×</button>
                             </header>
@@ -11867,7 +11869,7 @@
         gap: 16px;
         padding: 20px 22px 16px;
         border-bottom: 1px solid #e8eff5;
-        background: rgba(255,255,255,.97);
+        background: #eaf5fd;
         backdrop-filter: blur(8px);
     }
 
@@ -11885,6 +11887,9 @@
             line-height: 1.5;
         }
 
+    .calculator-brand-heading { display:flex; align-items:center; gap:14px; min-width:0; }
+    .calculator-brand-logo { width:68px; height:58px; object-fit:contain; flex-shrink:0; background:transparent; }
+    .calculator-modal .calculator-input-section { border-radius:14px; }
     .calculator-modal-close {
         width: 34px;
         height: 34px;
