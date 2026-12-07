@@ -1271,9 +1271,9 @@
                                         else if (CalculatorSelected == "peso-adulto")
                                         {
                                             <label>Grupo de referência da equação<select @bind="CalculatorReferenceGroup"><option value="">Selecione</option><option value="branco">Branco</option><option value="negro">Negro</option></select></label>
-                                            <label>Idade (anos)<input type="number" min="19" max="59" step="1" @bind="CalculatorAge" /></label>
-                                            <label>Altura do joelho (cm)<input type="number" min="1" step="0.1" @bind="CalculatorKneeHeight" /></label>
-                                            <label>Circunferência do braço (cm)<input type="number" min="1" step="0.1" @bind="CalculatorArmCircumference" /></label>
+                                            <label>Idade (anos)<input type="number" min="19" max="59" step="1" @bind="CalculatorAge" @bind:event="oninput" /></label>
+                                            <label>Altura do joelho (cm)<input type="number" min="1" step="0.1" @bind="CalculatorKneeHeight" @bind:event="oninput" /></label>
+                                            <label>Circunferência do braço (cm)<input type="number" min="1" step="0.1" @bind="CalculatorArmCircumference" @bind:event="oninput" /></label>
                                         }
                                         else if (CalculatorSelected == "peso-idoso")
                                         {
@@ -1337,18 +1337,18 @@
                                     <small>@CalculatorFormulaNote</small>
                                 </div>
 
-                                <div class="calculator-result-card">
+                                <div class="calculator-result-card @(CalculatorResult.HasValue ? "has-result" : CalculatorAdultAgeInvalid ? "has-error" : "is-empty")" role="status">
                                     <div>
                                         <span class="calculator-step-label">RESULTADO ESTIMADO</span>
                                         <strong>@CalculatorResultDisplay</strong>
-                                        <small>@(CalculatorResult.HasValue ? CalculatorResultUnit : "Preencha os dados necessários para calcular.")</small>
+                                        <small>@(CalculatorResult.HasValue ? CalculatorResultUnit : CalculatorPendingMessage)</small>
                                     </div>
-                                    <span class="calculator-result-icon @(CalculatorResult.HasValue ? "is-ready" : "is-pending")" aria-hidden="true">@(CalculatorResult.HasValue ? "✓" : "…")</span>
+                                    <span class="calculator-result-icon @(CalculatorResult.HasValue ? "is-ready" : "is-pending")" aria-hidden="true">@(CalculatorResult.HasValue ? "✓" : CalculatorAdultAgeInvalid ? "!" : "…")</span>
                                 </div>
 
                                 <div class="calculator-reference-card">
                                     <div class="calculator-reference-heading"><div><span class="calculator-step-label">REFERÊNCIA PARA EVOLUÇÃO</span><strong>Texto técnico pronto para copiar</strong></div><span class="calculator-reference-mark">Aa</span></div>
-                                    <textarea class="calculator-reference-text" readonly rows="4">@CalculatorCopyText</textarea>
+                                    <textarea class="calculator-reference-text" readonly rows="4" value="@CalculatorCopyText"></textarea>
                                     <div class="calculator-reference-footer">
                                         <small>@CalculatorReferenceShort</small>
                                         <button type="button" class="calculator-copy-button" @onclick="CopyCalculatorText" disabled="@(!CalculatorResult.HasValue)">▣ Copiar para evolução</button>
@@ -2859,9 +2859,11 @@
     };
     private string CalculatorResultUnit => CalculatorSelected.StartsWith("altura-") ? "cm" :
         CalculatorSelected == "queimadura" ? "kcal/dia" : "kg";
+    private bool CalculatorAdultAgeInvalid => CalculatorSelected == "peso-adulto" && CalculatorNumber(CalculatorAge) is decimal age && (age < 19m || age > 59m);
+    private string CalculatorPendingMessage => CalculatorAdultAgeInvalid ? "Esta equação é indicada para 19 a 59 anos. Para pacientes com 60 anos ou mais, utilize Estimativa de peso — idoso." : "Preencha os dados necessários para calcular.";
     private string CalculatorResultDisplay => CalculatorResult.HasValue
         ? CalculatorResult.Value.ToString("N1", CultureInfo.GetCultureInfo("pt-BR"))
-        : "Aguardando dados";
+        : CalculatorAdultAgeInvalid ? "Idade fora da faixa" : "Aguardando dados";
     private string CalculatorFormula => CalculatorSelected switch
     {
         "peso-adulto" => CalculatorReferenceGroup == "" ? "Selecione o grupo de referência." : CalculatorSex == "1" ? (CalculatorReferenceGroup == "branco" ? "Peso (kg) = 1,19 × AJ + 3,21 × CB − 86,82" : "Peso (kg) = 1,09 × AJ + 3,14 × CB − 83,72") : (CalculatorReferenceGroup == "branco" ? "Peso (kg) = 1,01 × AJ + 2,81 × CB − 66,04" : "Peso (kg) = 1,24 × AJ + 2,97 × CB − 82,48"),
@@ -2931,7 +2933,7 @@
     {
         get
         {
-            if (!CalculatorResult.HasValue) return "Preencha todos os campos obrigatórios para gerar o resultado e a referência.";
+            if (!CalculatorResult.HasValue) return CalculatorAdultAgeInvalid ? CalculatorPendingMessage : "Preencha todos os campos obrigatórios para gerar o resultado e a referência.";
             var unit = CalculatorResultUnit;
             return $"{CalculatorTitle}\nResultado: {CalculatorResult.Value.ToString("N1", CultureInfo.GetCultureInfo("pt-BR"))} {unit}\nMétodo: {CalculatorMethodShort}\nFórmula: {CalculatorFormula}\nReferência: {CalculatorReferenceFull}\nObservação: resultado estimado; interpretar conforme avaliação clínica e protocolo institucional.";
         }
@@ -12977,4 +12979,12 @@
     .calculator-modal .calculator-clinical-warning > span { flex:0 0 28px; font-size:20px; line-height:1.4; }
     .calculator-modal .calculator-clinical-warning strong { display:block; font-size:12px; margin-bottom:4px; }
     .calculator-modal .calculator-clinical-warning p { margin:0; font-size:12px; line-height:1.55; color:inherit; }
+
+    .calculator-modal .calculator-result-card { padding:13px 16px; gap:12px; }
+    .calculator-modal .calculator-result-card strong { font-size:23px; margin:4px 0; }
+    .calculator-modal .calculator-result-card.is-empty strong, .calculator-modal .calculator-result-card.has-error strong { font-size:17px; font-weight:650; }
+    .calculator-modal .calculator-result-card.has-error { background:#fcfaf5; border-color:#eadfca; }
+    .calculator-modal .calculator-result-card.has-error strong, .calculator-modal .calculator-result-card.has-error small { color:#78613c; }
+    .calculator-modal .calculator-result-card.has-error .calculator-result-icon { background:#f4e9d5; color:#78613c; }
+    .calculator-modal .calculator-result-icon { flex-basis:34px; height:34px; font-size:18px; }
 </style>
