@@ -158,7 +158,7 @@
                             <div class="indicator-modal-header">
                                 @if (SelectedIndicator == "triagem" || SelectedIndicator == "npo" || SelectedIndicator == "jejum" || SelectedIndicator == "mapa-adulto" || SelectedIndicator == "aceitacao")
                                 {
-                                    <div class="triage-modal-brand">SND</div>
+                                    <div class="triage-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div>
                                     <div class="triage-modal-heading-copy compact-modal-heading">
                                         <h2 id="indicator-modal-title">Clínico - Indicadores de @(SelectedIndicator == "aceitacao" ? "Aceitação Alimentar" : SelectedIndicator == "mapa-adulto" ? "Mapa de Dietas Adulto" : SelectedIndicator == "npo" ? "NPO" : SelectedIndicator == "jejum" ? "Abreviação de Jejum" : "Triagem Nutricional")</h2>
                                     </div>
@@ -1394,7 +1394,7 @@
     <div class="adult-modal-backdrop" @onclick="CloseAdultPatientModal">
         <section class="adult-modal" role="dialog" aria-modal="true" aria-labelledby="adult-modal-title" @onclick:stopPropagation="true">
             <header class="adult-modal-header">
-                <div class="adult-modal-brand">SND</div>
+                <div class="adult-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div>
                 <div class="adult-modal-title">
                     <h2 id="adult-modal-title">Clínico - @(EditingAdultPatientId == 0 ? "Registrar terapia nutricional" : "Editar terapia nutricional")</h2>
                 </div>
@@ -1513,7 +1513,7 @@
     <div class="adult-modal-backdrop" @onclick="ClosePediatricPatientModal">
         <section class="adult-modal" role="dialog" aria-modal="true" aria-labelledby="pediatric-modal-title" @onclick:stopPropagation="true">
             <header class="adult-modal-header">
-                <div class="adult-modal-brand">SND</div>
+                <div class="adult-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div>
                 <div class="adult-modal-title">
                     <h2 id="pediatric-modal-title">Clínico - @(EditingPediatricPatientId == 0 ? "Registrar terapia nutricional pediátrica" : "Editar terapia nutricional pediátrica")</h2>
                 </div>
@@ -1622,7 +1622,7 @@
     <div class="npo-modal-backdrop" @onclick="CloseNpoModal">
         <section class="npo-modal" role="dialog" aria-modal="true" aria-labelledby="npo-modal-title" @onclick:stopPropagation="true">
             <header class="adult-modal-header npo-modal-header npo-modal-header-branded">
-                <div class="adult-modal-brand">SND</div>
+                <div class="adult-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div>
                 <div class="adult-modal-title npo-modal-title">
                     <h2 id="npo-modal-title">Clínico - @(EditingNpoId == 0 ? "Registrar período de NPO" : "Editar período de NPO")</h2>
                 </div>
@@ -1705,7 +1705,7 @@
     <div class="triage-modal-backdrop" @onclick="CloseSaluxImport">
         <section class="salux-import-modal" role="dialog" aria-modal="true" aria-labelledby="salux-import-title" @onclick:stopPropagation="true">
             <header class="triage-modal-header">
-                <div class="triage-modal-brand">SND</div>
+                <div class="triage-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div>
                 <div class="triage-modal-heading-copy compact-modal-heading">
                     <h2 id="salux-import-title">Clínico - Importar pacientes do Salux</h2>
                 </div>
@@ -1764,7 +1764,7 @@
     <div class="triage-modal-backdrop">
         <section class="triage-modal" role="dialog" aria-modal="true" aria-labelledby="triage-modal-title" @onclick:stopPropagation="true">
             <header class="triage-modal-header">
-                <div class="triage-modal-brand">SND</div>
+                <div class="triage-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div>
                 <div class="triage-modal-heading-copy compact-modal-heading">
                     <h2 id="triage-modal-title">Clínico - @(EditingTriageId == 0 ? "Nova triagem" : "Editar triagem")</h2>
                 </div>
@@ -1807,7 +1807,7 @@
     <div class="fasting-modal-backdrop" @onclick="CloseFastingModal">
         <section class="fasting-modal" role="dialog" aria-modal="true" aria-labelledby="fasting-modal-title" @onclick:stopPropagation="true">
             <header class="adult-modal-header fasting-modal-header fasting-modal-header-branded">
-                <div class="adult-modal-brand">SND</div>
+                <div class="adult-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div>
                 <div class="adult-modal-title fasting-modal-title">
                     <h2 id="fasting-modal-title">Clínico - @(EditingFastingId == 0 ? "Nova abreviação de jejum" : "Editar abreviação de jejum")</h2>
                 </div>
@@ -1891,7 +1891,7 @@
     <div class="adult-modal-backdrop" @onclick="CloseAcceptanceModal">
         <section class="adult-modal acceptance-modal" role="dialog" aria-modal="true" aria-labelledby="acceptance-modal-title" @onclick:stopPropagation="true">
             <header class="adult-modal-header">
-                <div class="adult-modal-brand">SND</div>
+                <div class="adult-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div>
                 <div class="adult-modal-title">
                     <h2 id="acceptance-modal-title">Clínico - @(EditingAcceptanceId == 0 ? "Registrar aceitação alimentar" : "Editar aceitação alimentar")</h2>
                 </div>
@@ -1955,7 +1955,7 @@
 {
     <div class="triage-action-modal-backdrop" @onclick="CloseReturnModal">
         <section class="triage-action-modal" role="dialog" aria-modal="true" aria-labelledby="return-modal-title" @onclick:stopPropagation="true">
-            <header class="action-modal-header"><div class="triage-modal-brand">SND</div><div class="action-modal-heading"><h2 id="return-modal-title">Clínico - Registrar retorno</h2></div><button class="triage-modal-close" @onclick="CloseReturnModal">×</button></header>
+            <header class="action-modal-header"><div class="triage-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div><div class="action-modal-heading"><h2 id="return-modal-title">Clínico - Registrar retorno</h2></div><button class="triage-modal-close" @onclick="CloseReturnModal">×</button></header>
             <div class="action-modal-body">
                 <div class="triage-action-patient">@SelectedTriageAction.Name · Leito @SelectedTriageAction.Bed</div>
                 <label>Data da retriagem<input type="date" @bind="ReturnFormDate" /></label>
@@ -1970,7 +1970,7 @@
 {
     <div class="triage-action-modal-backdrop" @onclick="CloseDischargeModal">
         <section class="triage-action-modal" role="dialog" aria-modal="true" aria-labelledby="discharge-modal-title" @onclick:stopPropagation="true">
-            <header class="action-modal-header"><div class="triage-modal-brand">SND</div><div class="action-modal-heading"><h2 id="discharge-modal-title">Clínico - Registrar alta</h2></div><button class="triage-modal-close" @onclick="CloseDischargeModal">×</button></header>
+            <header class="action-modal-header"><div class="triage-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div><div class="action-modal-heading"><h2 id="discharge-modal-title">Clínico - Registrar alta</h2></div><button class="triage-modal-close" @onclick="CloseDischargeModal">×</button></header>
             <div class="action-modal-body">
                 <div class="triage-action-patient">@SelectedTriageAction.Name · Leito @SelectedTriageAction.Bed</div>
                 <p style="margin:0;color:#526b81;font-size:12px;line-height:1.6">Deseja registrar a alta nutricional deste paciente? O registro deixará de aparecer nos filtros de acompanhamento ativo, mas seu histórico será preservado.</p>
@@ -2023,7 +2023,7 @@
     var isSupplement = dietGroup.Title == "Suplementos nutricionais";
     var settingLabel = isSupplement ? "suplemento" : "dieta";
     <div class="nutrition-settings-overlay"><section class="nutrition-settings-modal" style="width:min(1050px,100%)" role="dialog" aria-modal="true">
-        <header class="nutrition-settings-header"><div class="triage-modal-brand">SND</div><h2>Clínico - Configuração de @dietGroup.Title</h2><button class="ns-close" @onclick="CloseClinicalSettings">×</button></header>
+        <header class="nutrition-settings-header"><div class="triage-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div><h2>Clínico - Configuração de @dietGroup.Title</h2><button class="ns-close" @onclick="CloseClinicalSettings">×</button></header>
         <div class="nutrition-settings-body">
             <div class="nutrition-settings-toolbar"><div><h3>@(isSupplement ? "Suplementos cadastrados" : "Dietas cadastradas")</h3><p>Gerencie os produtos e suas informações nutricionais.</p></div><button class="ns-new" @onclick="() => EditAdultDiet(null)"><img src="@GetClinicalSettingImage(dietGroup.Title)" alt="" style="width:24px;height:24px;object-fit:contain" /> @(isSupplement ? "Novo suplemento" : "Nova dieta")</button></div>
             <table><thead><tr><th>Nome</th>@if (isSupplement) { <th>Categoria</th><th>Via</th> }<th>@(isSupplement ? "Porção" : "Volume (ml)")</th><th>kcal</th><th>CHO (g)</th><th>PTN (g)</th><th>LIP (g)</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
@@ -2037,7 +2037,7 @@
     @if (AdultDietDraft != null)
     {
         <div class="nutrition-settings-overlay ns-editor-overlay"><section class="nutrition-settings-modal ns-editor" style="width:min(560px,100%)">
-            <header class="nutrition-settings-header"><div class="triage-modal-brand">SND</div><h2>@(AdultDietOriginal == null ? $"Clínico - Novo cadastro: {settingLabel}" : $"Clínico - Editar {settingLabel}")</h2><button class="ns-close" @onclick="() => AdultDietDraft = null">×</button></header>
+            <header class="nutrition-settings-header"><div class="triage-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div><h2>@(AdultDietOriginal == null ? $"Clínico - Novo cadastro: {settingLabel}" : $"Clínico - Editar {settingLabel}")</h2><button class="ns-close" @onclick="() => AdultDietDraft = null">×</button></header>
             <div class="nutrition-settings-body"><label>Nome<input @bind="AdultDietDraft.Name" /></label><p>Somente o nome é obrigatório. A composição nutricional pode ficar em branco.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
                 @if (isSupplement) { <label>Categoria<select @bind="AdultDietDraft.Category"><option value="">Não classificado</option><option>Hipercalórico</option><option>Cicatrização</option><option>Controle glicêmico</option><option>Módulo de proteína</option></select></label><label>Via<select @bind="AdultDietDraft.Route"><option value="">Não informada</option><option>Oral</option><option>Enteral</option><option>Ambas</option></select></label><label>Unidade<select @bind="AdultDietDraft.ReferenceUnit"><option>ml</option><option>g</option></select></label> }<label>@(isSupplement ? "Porção de referência" : "Volume total (ml)")<input type="number" min="0" step="any" @bind="AdultDietDraft.VolumeMl" /></label>
                 <label>Calorias totais (kcal)<input type="number" min="0" step="any" @bind="AdultDietDraft.Kcal" /></label>
@@ -2058,7 +2058,7 @@
 {
     <div class="nutrition-settings-overlay">
         <section class="nutrition-settings-modal" role="dialog" aria-modal="true">
-            <header class="nutrition-settings-header"><div class="triage-modal-brand">SND</div><h2>Clínico - Configuração de Estado Nutricional</h2><button type="button" class="ns-close" aria-label="Fechar" @onclick="CloseClinicalSettings">×</button></header>
+            <header class="nutrition-settings-header"><div class="triage-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div><h2>Clínico - Configuração de Estado Nutricional</h2><button type="button" class="ns-close" aria-label="Fechar" @onclick="CloseClinicalSettings">×</button></header>
             <div class="nutrition-settings-body">
                 <div class="nutrition-settings-toolbar"><div><h3>Classificações nutricionais</h3><p>Gerencie as classificações e suas cores de identificação.</p></div><button type="button" class="ns-new" @onclick="() => EditNutritionOption(null)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#087ebd" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5" fill="#e0f2fe"/><path d="M12 7v10M7 12h10" stroke="#16965b"/></svg> Nova classificação</button></div>
                 <table><thead><tr><th>Classificação</th><th>Cor de identificação</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
@@ -2082,7 +2082,7 @@
     @if (NutritionEditorOpen)
     {
         <div class="nutrition-settings-overlay ns-editor-overlay"><section class="nutrition-settings-modal ns-editor" role="dialog" aria-modal="true">
-            <header class="nutrition-settings-header"><div class="triage-modal-brand">SND</div><h2>@(NutritionEditingItem == null ? "Nova classificação" : "Editar classificação")</h2><button type="button" @onclick="() => NutritionEditorOpen = false">×</button></header>
+            <header class="nutrition-settings-header"><div class="triage-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div><h2>@(NutritionEditingItem == null ? "Nova classificação" : "Editar classificação")</h2><button type="button" @onclick="() => NutritionEditorOpen = false">×</button></header>
             <div class="nutrition-settings-body"><label>Nome da classificação<input @bind="NutritionEditName" /></label><label>Cor de identificação<select @bind="NutritionEditColor"><option value="gray">Cinza</option><option value="red">Vermelho</option><option value="green">Verde</option><option value="yellow">Amarelo</option><option value="blue">Azul</option><option value="purple">Roxo</option></select></label><label class="ns-check"><input type="checkbox" @bind="NutritionEditActive" /> Classificação ativa</label><p>@NutritionEditError</p></div>
             <footer><button type="button" @onclick="() => NutritionEditorOpen = false">Cancelar</button><button type="button" class="ns-primary" @onclick="() => SaveNutritionOption(nutritionGroup)">Salvar</button></footer>
         </section></div>
@@ -12998,4 +12998,26 @@
     .calculator-modal .calculator-result-card.has-error strong, .calculator-modal .calculator-result-card.has-error small { color:#78613c; }
     .calculator-modal .calculator-result-card.has-error .calculator-result-icon { background:#f4e9d5; color:#78613c; }
     .calculator-modal .calculator-result-icon { flex-basis:34px; height:34px; font-size:18px; }
+
+    /* Shared clinical dialog brand: reuse the existing transparent SND logo. */
+    .triage-modal-brand.snd-modal-logo,
+    .adult-modal-brand.snd-modal-logo,
+    .triage-action-modal .action-modal-header .triage-modal-brand.snd-modal-logo,
+    .npo-modal-header-branded .adult-modal-brand.snd-modal-logo,
+    .fasting-modal-header-branded .adult-modal-brand.snd-modal-logo {
+        display:flex; align-items:center; justify-content:center;
+        width:108px; height:48px; flex:0 0 108px;
+        max-width:25vw; background:transparent; border:0;
+        border-radius:0; box-shadow:none; padding:0;
+    }
+    .snd-modal-logo img { display:block; width:100%; height:100%; object-fit:contain; background:transparent; }
+    @@media (max-width:520px) {
+        .triage-modal-brand.snd-modal-logo,
+        .adult-modal-brand.snd-modal-logo,
+        .triage-action-modal .action-modal-header .triage-modal-brand.snd-modal-logo,
+        .npo-modal-header-branded .adult-modal-brand.snd-modal-logo,
+        .fasting-modal-header-branded .adult-modal-brand.snd-modal-logo {
+            width:76px; flex-basis:76px; height:40px;
+        }
+    }
 </style>
