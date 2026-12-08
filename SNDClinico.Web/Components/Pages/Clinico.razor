@@ -585,7 +585,7 @@
 
                     <section class="adult-map-panel">
                         <div class="adult-map-table-wrap">
-                            <table class="adult-map-table">
+                            <table class="adult-map-table adult-diet-map-table">
                                 <thead>
                                     <tr>
                                         <th>Data do<br />mapa</th>
@@ -599,9 +599,9 @@
                                         <th>Diarreia</th>
                                         <th>Volume (mL)</th>
                                         <th>Calorias (kcal)</th>
-                                        <th>Adequação calórica<br /><small>Prescrita / Recomendada</small></th>
+                                        <th>Adequação calórica</th>
                                         <th>Proteína (g)</th>
-                                        <th>Adequação proteica<br /><small>Prescrita / Recomendada</small></th>
+                                        <th>Adequação proteica</th>
                                         <th>Ações</th>
                                     </tr>
                                 </thead>
@@ -714,7 +714,7 @@
                                         <th>Dieta</th>
                                         <th>VM</th>
                                         <th>Diarreia</th>
-                                        <th>Volume (mL)<br /><small>Infundido / Prescrito</small></th>
+                                        <th>Volume prescrito (mL)</th>
                                         <th>Calorias (kcal)<br /><small>Recomendada / Prescrita</small></th>
                                         <th>Readequação<br />calórica</th>
                                         <th>Proteína (g)<br /><small>Recomendada / Prescrita</small></th>
@@ -734,12 +734,7 @@
                                             <td>@patient.Diet</td>
                                             <td>@(patient.MechanicalVentilation ? "Sim" : "Não")</td>
                                             <td>@(patient.Diarrhea ? "Sim" : "Não")</td>
-                                            <td>
-                                                <div class="adult-value-stack">
-                                                    <span><small>Infundido</small>@patient.VolumeInfused</span>
-                                                    <span><small>Prescrito</small>@patient.VolumePrescribed</span>
-                                                </div>
-                                            </td>
+                                            <td>@patient.VolumePrescribed</td>
                                             <td>
                                                 <div class="adult-value-stack">
                                                     <span><small>Recomendada</small>@patient.CaloriesRecommended</span>
@@ -1582,7 +1577,7 @@
                         <label class="adult-check"><input type="checkbox" @bind="PediatricFormMechanicalVentilation" /> Ventilação mecânica</label>
                         <label class="adult-check"><input type="checkbox" @bind="PediatricFormDiarrhea" /> Diarreia</label>
                         <label>Volume prescrito (mL)<input type="number" min="0" step="1" @bind="PediatricFormVolumePrescribed" /></label>
-                        <label>Volume infundido (mL)<input type="number" min="0" step="1" @bind="PediatricFormVolumeInfused" /></label>
+                        
                     </div>
                 </section>
 
@@ -13082,5 +13077,17 @@
     @@media(max-width:570px) {
         .indicator-modal .overview-metric.fasting-patient-indicator-card { grid-template-columns:88px minmax(0,1fr) !important; }
         .indicator-modal .fasting-patient-indicator-card .ti-kpi-icon,.indicator-modal .fasting-patient-indicator-card img.ti-illustration { width:88px !important;height:88px !important; }
+    }
+
+    /* Cabeçalhos compactos e sem divisórias verticais nos mapas de dietas. */
+    .adult-map-table.adult-diet-map-table thead th,
+    .adult-map-table.pediatric-map-table thead th {
+        border-left:0 !important; border-right:0 !important;
+        padding-top:8px !important; padding-bottom:8px !important;
+        height:auto !important; line-height:1.25;
+    }
+    .adult-map-table.adult-diet-map-table tbody td,
+    .adult-map-table.pediatric-map-table tbody td {
+        border-left:0 !important; border-right:0 !important;
     }
 </style>
