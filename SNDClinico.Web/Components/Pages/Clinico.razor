@@ -1586,7 +1586,7 @@
                     <div class="adult-form-grid">
                         <label class="adult-field-wide">
                             Dieta
-                            <select @bind="AdultFormDiet">
+                            <select @bind="AdultFormDiet" @bind:after="RecalculateAdultPrescription">
                                 @foreach (var option in AdultDietOptions)
                                 {
                                     <option value="@option.Name">@option.Name</option>
@@ -1600,26 +1600,26 @@
                                 @foreach (var supplement in AdultFormSupplements)
                                 {
                                     <label class="adult-supplement-item">
-                                        <span><input type="checkbox" @bind="supplement.Selected" /> @supplement.Name</span>
-                                        <span class="adult-supplement-quantity"><input type="number" min="0" step="1" disabled="@(!supplement.Selected)" @bind="supplement.Quantity" /> <small>porções/dia</small></span>
+                                        <span><input type="checkbox" @bind="supplement.Selected" @bind:after="RecalculateAdultPrescription" /> @supplement.Name</span>
+                                        <span class="adult-supplement-quantity"><input type="number" min="0" step="1" disabled="@(!supplement.Selected)" @bind="supplement.Quantity" @bind:after="RecalculateAdultPrescription" /> <small>porções/dia</small></span>
                                     </label>
                                 }
                             </div>
                         </div>
                         <label class="adult-check"><input type="checkbox" @bind="AdultFormMechanicalVentilation" /> Ventilação mecânica</label>
                         <label class="adult-check"><input type="checkbox" @bind="AdultFormDiarrhea" /> Diarreia</label>
-                        <label>Volume prescrito (mL)<input type="number" min="0" step="1" @bind="AdultFormVolumePrescribed" /></label>
+                        <label>Volume prescrito (mL)<input type="number" min="0" step="1" @bind="AdultFormVolumePrescribed" @bind:after="RecalculateAdultPrescription" /></label>
                         <label>Volume infundido (mL)<input type="number" min="0" step="1" @bind="AdultFormVolumeInfused" /></label>
                     </div>
                 </section>
 
                 <section class="adult-form-section">
-                    <div class="adult-section-title"><span>02</span><div><b>Energia e proteínas</b><small>O cálculo automático utilizará somente composições verificadas no catálogo institucional</small></div></div>
+                    <div class="adult-section-title"><span>02</span><div><b>Energia e proteínas</b><small>Cálculo pelo volume prescrito e pelas porções de suplementos do catálogo. Não inclui refeições por via oral.</small></div></div>
                     <div class="adult-form-grid">
-                        <label>Calorias recomendadas (kcal)<input @bind="AdultFormCaloriesRecommended" placeholder="Valor recomendado" /></label>
-                        <label>Calorias prescritas (kcal)<input @bind="AdultFormCaloriesPrescribed" placeholder="Valor prescrito" /></label>
-                        <label>Proteína recomendada (g)<input @bind="AdultFormProteinRecommended" placeholder="Valor recomendado" /></label>
-                        <label>Proteína prescrita (g)<input @bind="AdultFormProteinPrescribed" placeholder="Valor prescrito" /></label>
+                        <label>Calorias recomendadas (kcal)<input @bind="AdultFormCaloriesRecommended" @bind:event="oninput" placeholder="Valor recomendado" /></label>
+                        <label>Calorias prescritas (kcal)<input @bind="AdultFormCaloriesPrescribed" @bind:event="oninput" placeholder="Valor prescrito" /></label>
+                        <label>Proteína recomendada (g)<input @bind="AdultFormProteinRecommended" @bind:event="oninput" placeholder="Valor recomendado" /></label>
+                        <label>Proteína prescrita (g)<input @bind="AdultFormProteinPrescribed" @bind:event="oninput" placeholder="Valor prescrito" /></label>
                     </div>
                 </section>
 
@@ -1707,25 +1707,25 @@
                     <div class="adult-form-grid">
                         <label class="adult-field-wide">
                             Dieta
-                            <select @bind="PediatricFormDiet">
+                            <select @bind="PediatricFormDiet" @bind:after="RecalculatePediatricPrescription">
                                 <option>Não definida</option>
                                 @foreach (var name in ClinicalSettingGroups.First(x => x.Title == "Dietas — Pediatria").Items.Where(x => x.Active).Select(x => x.Name).Append(PediatricFormDiet).Where(x => x != "Não definida").Distinct()) { <option value="@name">@name</option> }
                             </select>
                         </label>
                         <label class="adult-check"><input type="checkbox" @bind="PediatricFormMechanicalVentilation" /> Ventilação mecânica</label>
                         <label class="adult-check"><input type="checkbox" @bind="PediatricFormDiarrhea" /> Diarreia</label>
-                        <label>Volume prescrito (mL)<input type="number" min="0" step="1" @bind="PediatricFormVolumePrescribed" /></label>
+                        <label>Volume prescrito (mL)<input type="number" min="0" step="1" @bind="PediatricFormVolumePrescribed" @bind:after="RecalculatePediatricPrescription" /></label>
                         
                     </div>
                 </section>
 
                 <section class="adult-form-section">
-                    <div class="adult-section-title"><span>02</span><div><b>Energia e proteínas</b><small>Valores recomendados e prescritos para acompanhamento pediátrico</small></div></div>
+                    <div class="adult-section-title"><span>02</span><div><b>Energia e proteínas</b><small>Cálculo pelo volume prescrito e pela composição da dieta cadastrada. Não inclui refeições por via oral.</small></div></div>
                     <div class="adult-form-grid">
-                        <label>Calorias recomendadas (kcal)<input @bind="PediatricFormCaloriesRecommended" placeholder="Valor recomendado" /></label>
-                        <label>Calorias prescritas (kcal)<input @bind="PediatricFormCaloriesPrescribed" placeholder="Valor prescrito" /></label>
-                        <label>Proteína recomendada (g)<input @bind="PediatricFormProteinRecommended" placeholder="Valor recomendado" /></label>
-                        <label>Proteína prescrita (g)<input @bind="PediatricFormProteinPrescribed" placeholder="Valor prescrito" /></label>
+                        <label>Calorias recomendadas (kcal)<input @bind="PediatricFormCaloriesRecommended" @bind:event="oninput" placeholder="Valor recomendado" /></label>
+                        <label>Calorias prescritas (kcal)<input @bind="PediatricFormCaloriesPrescribed" @bind:event="oninput" placeholder="Valor prescrito" /></label>
+                        <label>Proteína recomendada (g)<input @bind="PediatricFormProteinRecommended" @bind:event="oninput" placeholder="Valor recomendado" /></label>
+                        <label>Proteína prescrita (g)<input @bind="PediatricFormProteinPrescribed" @bind:event="oninput" placeholder="Valor prescrito" /></label>
                     </div>
                 </section>
 
@@ -3305,6 +3305,62 @@
             .Select(x => $"{names[x.index]} {x.value}x/dia");
         var summary = string.Join(", ", items);
         return string.IsNullOrWhiteSpace(summary) ? "—" : summary;
+    }
+
+    private static decimal? PrescriptionNumber(string value)
+    {
+        return decimal.TryParse((value ?? "").Trim().Replace(",", "."), NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture, out var number) && number >= 0 ? number : null;
+    }
+
+    private (string Calories, string Protein) CalculateCatalogPrescription(string groupTitle, string dietName, string volumeText, IEnumerable<AdultSupplementSelection> supplements)
+    {
+        var diet = ClinicalSettingGroups.FirstOrDefault(x => x.Title == groupTitle)?.Items
+            .FirstOrDefault(x => string.Equals(x.Name, dietName, StringComparison.OrdinalIgnoreCase));
+        var volume = PrescriptionNumber(volumeText);
+        var oral = string.Equals(dietName.Trim(), "VO", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(dietName.Trim(), "Oral", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(dietName.Trim(), "Via oral", StringComparison.OrdinalIgnoreCase);
+        var selected = supplements.Where(x => x.Selected).ToList();
+        var supplementCatalog = ClinicalSettingGroups.FirstOrDefault(x => x.Title == "Suplementos nutricionais")?.Items;
+        decimal? Total(Func<ClinicalSettingOption, decimal?> nutrient)
+        {
+            decimal total = 0;
+            var hasComponent = false;
+            if (!oral)
+            {
+                if (diet == null || diet.VolumeMl is not > 0 || !volume.HasValue || nutrient(diet) is not decimal value || value < 0)
+                    return null;
+                total += volume.Value / diet.VolumeMl.Value * value;
+                hasComponent = true;
+            }
+            foreach (var selection in selected)
+            {
+                var product = supplementCatalog?.FirstOrDefault(x => string.Equals(x.Name, selection.Name, StringComparison.OrdinalIgnoreCase));
+                var quantity = PrescriptionNumber(selection.Quantity);
+                if (product == null || product.VolumeMl is not > 0 || !quantity.HasValue || nutrient(product) is not decimal value || value < 0)
+                    return null;
+                total += quantity.Value * value;
+                hasComponent = true;
+            }
+            return hasComponent ? total : null;
+        }
+        string Display(decimal? value) => value?.ToString("0.##", CultureInfo.GetCultureInfo("pt-BR")) ?? "";
+        return (Display(Total(x => x.Kcal)), Display(Total(x => x.Protein)));
+    }
+
+    private void RecalculateAdultPrescription()
+    {
+        var values = CalculateCatalogPrescription("Dietas — Adulto", AdultFormDiet, AdultFormVolumePrescribed, AdultFormSupplements);
+        AdultFormCaloriesPrescribed = values.Calories;
+        AdultFormProteinPrescribed = values.Protein;
+    }
+
+    private void RecalculatePediatricPrescription()
+    {
+        var values = CalculateCatalogPrescription("Dietas — Pediatria", PediatricFormDiet, PediatricFormVolumePrescribed, Array.Empty<AdultSupplementSelection>());
+        PediatricFormCaloriesPrescribed = values.Calories;
+        PediatricFormProteinPrescribed = values.Protein;
     }
 
     private static string CalculateAdequacy(string prescribed, string recommended)
