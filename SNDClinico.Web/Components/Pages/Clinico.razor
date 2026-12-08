@@ -281,12 +281,15 @@
                                         }
                                         </tbody></table>
                                     </div>
-                                    <div class="ti-panel"><h3>Suplementação nutricional</h3><small>Doses prescritas; via não registrada permanece sem classificação</small>
+                                    <div class="ti-panel"><h3>Suplementação nutricional</h3><small>Doses prescritas; via inferida pela dieta registrada no mapa</small>
                                         <table style="width:100%;font-size:14px;border-collapse:collapse"><thead><tr><th style="text-align:left;font-size:13px;color:#173b55">Categoria</th><th style="font-size:13px;color:#173b55">Oral</th><th style="font-size:13px;color:#173b55">Enteral</th><th style="font-size:13px;color:#173b55">Sem via</th></tr></thead><tbody>
                                         @foreach (var category in new[] {"Hipercalórico","Cicatrização","Controle glicêmico","Módulo de proteína","Não classificado"})
                                         {
-                                            var count = records.SelectMany(x => x.Supplements.Where(y => y.Selected)).Where(x => AdultIndicatorSupplementCategory(x.Name) == category).Sum(x => int.TryParse(x.Quantity,out var q) ? Math.Max(0,q) : 0);
-                                            <tr style="border-bottom:1px solid #e8edf1"><td style="padding:10px 0;font-size:14px;color:#173b55">@category</td><td style="text-align:center;font-size:14px;color:#173b55">—</td><td style="text-align:center;font-size:14px;color:#173b55">—</td><td style="text-align:center;font-size:14px;color:#173b55">@count</td></tr>
+                                            var doses = records.SelectMany(x => x.Supplements.Where(y => y.Selected).Select(y => new { Via = AdultSupplementIndicatorVia(x.Diet), Supplement = y })).Where(x => AdultIndicatorSupplementCategory(x.Supplement.Name) == category).ToList();
+                                            var oral = doses.Where(x => x.Via == "Oral").Sum(x => int.TryParse(x.Supplement.Quantity, out var q) ? Math.Max(0,q) : 0);
+                                            var enteral = doses.Where(x => x.Via == "Enteral").Sum(x => int.TryParse(x.Supplement.Quantity, out var q) ? Math.Max(0,q) : 0);
+                                            var count = doses.Where(x => x.Via == "Sem via").Sum(x => int.TryParse(x.Supplement.Quantity, out var q) ? Math.Max(0,q) : 0);
+                                            <tr style="border-bottom:1px solid #e8edf1"><td style="padding:10px 0;font-size:14px;color:#173b55">@category</td><td style="text-align:center;font-size:14px;color:#173b55">@oral</td><td style="text-align:center;font-size:14px;color:#173b55">@enteral</td><td style="text-align:center;font-size:14px;color:#173b55">@count</td></tr>
                                         }
                                         </tbody></table>
                                     </div>
@@ -4947,6 +4950,18 @@
     }
     private DateTime IndicatorMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private void ShiftIndicatorMonth(int delta) => IndicatorMonth = IndicatorMonth.AddMonths(delta);
+    private static string AdultSupplementIndicatorVia(string diet)
+    {
+        var normalized = PediatricIndicatorNormalize(diet);
+        if (string.IsNullOrWhiteSpace(normalized) || normalized is "nao definida" or "nao definido" or "nao informado" or "nao informada" or "sem dieta")
+            return "Sem via";
+        var oral = AdultIndicatorVia(diet, "VO");
+        var enteral = AdultIndicatorVia(diet, "SNE");
+        if (AdultIndicatorVia(diet, "NPT") || AdultIndicatorVia(diet, "NPO") || (oral && enteral))
+            return "Sem via";
+        return oral ? "Oral" : "Enteral";
+    }
+
     private static bool AdultIndicatorVia(string diet, string via)
     {
         var d = (diet ?? "").Trim().ToUpperInvariant();
