@@ -618,7 +618,7 @@
                                 <img src="images/clinico/mapa-adulto/icone-adicionar-paciente-3d.svg" alt="" />
                                 <span>Adicionar paciente</span>
                             </button>
-                            <button type="button" class="adult-copy-button" @onclick="CopyLastAdultMap">
+                            <button type="button" class="adult-copy-button" @onclick="CopyLastAdultMap" disabled="@CopyAdultMapBusy">
                                 <img src="images/clinico/mapa-adulto/icone-copiar-mapa-3d.svg" alt="" />
                                 <span>Copiar último mapa</span>
                             </button>
@@ -736,7 +736,7 @@
                                 <img src="images/clinico/mapa-adulto/icone-adicionar-paciente-3d.svg" alt="" />
                                 <span>Adicionar paciente</span>
                             </button>
-                            <button type="button" class="adult-copy-button" @onclick="CopyLastPediatricMap">
+                            <button type="button" class="adult-copy-button" @onclick="CopyLastPediatricMap" disabled="@CopyPediatricMapBusy">
                                 <img src="images/clinico/mapa-adulto/icone-copiar-mapa-3d.svg" alt="" />
                                 <span>Copiar último mapa</span>
                             </button>
@@ -3737,44 +3737,61 @@
         ToastMessage = "Dados anteriores carregados para conferência.";
     }
 
+    private bool CopyAdultMapBusy;
     private async Task CopyLastAdultMap()
     {
-        if (!AdultMapPatients.Any()) { ToastMessage = "Não há mapa anterior para copiar."; return; }
-        var lastMap = AdultMapPatients.Select(x => x.MapDate).Distinct().LastOrDefault();
-        var copied = AdultMapPatients.Where(x => x.MapDate == lastMap).ToList();
-        foreach (var patient in copied)
+        if (CopyAdultMapBusy) return;
+        if (!MapDate.HasValue || MapDate.Value.Date > DateTime.Today)
         {
-            var clone = new AdultMapPatient
-            {
-                Id = 0,
-                TriageId = patient.TriageId,
-                MapDate = MapDateDisplay,
-                Bed = patient.Bed,
-                Name = patient.Name,
-                Age = patient.Age,
-                NutritionalState = patient.NutritionalState,
-                Diet = patient.Diet,
-                Cubitan = patient.Cubitan,
-                Ensure = patient.Ensure,
-                Just = patient.Just,
-                Nutren = patient.Nutren,
-                Proline = patient.Proline,
-                MechanicalVentilation = patient.MechanicalVentilation,
-                Diarrhea = patient.Diarrhea,
-                VolumePrescribed = patient.VolumePrescribed,
-                VolumeInfused = patient.VolumeInfused,
-                CaloriesRecommended = patient.CaloriesRecommended,
-                CaloriesPrescribed = patient.CaloriesPrescribed,
-                ProteinRecommended = patient.ProteinRecommended,
-                ProteinPrescribed = patient.ProteinPrescribed,
-                CaloricAdequacy = patient.CaloricAdequacy,
-                ProteinAdequacy = patient.ProteinAdequacy
-            };
-            if (clone.TriageId > 0 && DateTime.TryParseExact(clone.MapDate, "dd/MM/yyyy", CultureInfo.GetCultureInfo("pt-BR"), DateTimeStyles.None, out var copyDate))
-                await SaveClinicalRecordAsync(clone.TriageId, "MAPA_ADULTO", copyDate, clone);
+            ToastMessage = "Selecione uma data válida para o mapa de destino.";
+            return;
         }
-        await LoadAdultMapRecordsAsync();
-        ToastMessage = $"{copied.Count} paciente(s) copiado(s) para o mapa de {MapDateDisplay}.";
+        var destination = MapDate.Value.Date;
+        CopyAdultMapBusy = true;
+        try
+        {
+            await LoadAdultMapRecordsAsync();
+            var sourceDate = AdultMapPatients.Select(x => ParseDate(x.MapDate))
+                .Where(x => x.HasValue && x.Value.Date < destination)
+                .Max();
+            if (!sourceDate.HasValue)
+            {
+                ToastMessage = "Não há mapa anterior à data selecionada para copiar.";
+                return;
+            }
+            var source = AdultMapPatients
+                .Where(x => ParseDate(x.MapDate)?.Date == sourceDate.Value.Date)
+                .ToList();
+            var existing = AdultMapPatients
+                .Where(x => ParseDate(x.MapDate)?.Date == destination)
+                .Select(x => x.TriageId).ToHashSet();
+            var added = 0;
+            var skipped = 0;
+            var invalid = 0;
+            await using var transaction = await Db.Database.BeginTransactionAsync();
+            foreach (var patient in source)
+            {
+                if (patient.TriageId <= 0) { invalid++; continue; }
+                if (existing.Contains(patient.TriageId)) { skipped++; continue; }
+                var clone = JsonSerializer.Deserialize<AdultMapPatient>(JsonSerializer.Serialize(patient));
+                if (clone == null) { invalid++; continue; }
+                clone.Id = 0;
+                clone.MapDate = destination.ToString("dd/MM/yyyy");
+                await SaveClinicalRecordAsync(clone.TriageId, "MAPA_ADULTO", destination, clone, allowMultiplePerDay: true);
+                existing.Add(clone.TriageId);
+                added++;
+            }
+            await transaction.CommitAsync();
+            await LoadAdultMapRecordsAsync();
+            AdultMapDateApplied = destination;
+            ToastMessage = $"Mapa de {sourceDate.Value:dd/MM/yyyy}: {added} copiado(s), {skipped} já existente(s), {invalid} inválido(s). Revise os dados do novo dia.";
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex.GetType().Name);
+            ToastMessage = "Não foi possível concluir a cópia. Atualize o mapa e confira os registros.";
+        }
+        finally { CopyAdultMapBusy = false; }
     }
 
 
@@ -3969,48 +3986,60 @@
             OpenPediatricPatientModal();
     }
 
+    private bool CopyPediatricMapBusy;
     private async Task CopyLastPediatricMap()
     {
-        if (!PediatricMapPatients.Any())
+        if (CopyPediatricMapBusy) return;
+        if (!PediatricMapDate.HasValue || PediatricMapDate.Value.Date > DateTime.Today)
         {
-            ToastMessage = "Não há mapa pediátrico anterior para copiar.";
+            ToastMessage = "Selecione uma data válida para o mapa de destino.";
             return;
         }
-
-        var lastMap = PediatricMapPatients.Select(x => x.MapDate).Distinct().LastOrDefault();
-        var previousPatients = PediatricMapPatients.Where(x => x.MapDate == lastMap).ToList();
-        foreach (var patient in previousPatients)
+        var destination = PediatricMapDate.Value.Date;
+        CopyPediatricMapBusy = true;
+        try
         {
-            PediatricMapPatients.Add(new PediatricMapPatient
+            await LoadPediatricMapRecordsAsync();
+            var sourceDate = PediatricMapPatients.Select(x => ParseDate(x.MapDate))
+                .Where(x => x.HasValue && x.Value.Date < destination)
+                .Max();
+            if (!sourceDate.HasValue)
             {
-                Id = 0,
-                TriageId = patient.TriageId,
-                MapDate = PediatricMapDateDisplay,
-                Bed = patient.Bed,
-                Name = patient.Name,
-                Age = patient.Age,
-                NutritionalState = patient.NutritionalState,
-                Diet = patient.Diet,
-                MechanicalVentilation = patient.MechanicalVentilation,
-                Diarrhea = patient.Diarrhea,
-                VolumePrescribed = patient.VolumePrescribed,
-                VolumeInfused = patient.VolumeInfused,
-                CaloriesRecommended = patient.CaloriesRecommended,
-                CaloriesPrescribed = patient.CaloriesPrescribed,
-                ProteinRecommended = patient.ProteinRecommended,
-                ProteinPrescribed = patient.ProteinPrescribed,
-                CaloricAdequacy = patient.CaloricAdequacy,
-                ProteinAdequacy = patient.ProteinAdequacy
-            });
+                ToastMessage = "Não há mapa anterior à data selecionada para copiar.";
+                return;
+            }
+            var source = PediatricMapPatients
+                .Where(x => ParseDate(x.MapDate)?.Date == sourceDate.Value.Date)
+                .ToList();
+            var existing = PediatricMapPatients
+                .Where(x => ParseDate(x.MapDate)?.Date == destination)
+                .Select(x => x.TriageId).ToHashSet();
+            var added = 0;
+            var skipped = 0;
+            var invalid = 0;
+            await using var transaction = await Db.Database.BeginTransactionAsync();
+            foreach (var patient in source)
+            {
+                if (patient.TriageId <= 0) { invalid++; continue; }
+                if (existing.Contains(patient.TriageId)) { skipped++; continue; }
+                var clone = JsonSerializer.Deserialize<PediatricMapPatient>(JsonSerializer.Serialize(patient));
+                if (clone == null) { invalid++; continue; }
+                clone.Id = 0;
+                clone.MapDate = destination.ToString("dd/MM/yyyy");
+                await SaveClinicalRecordAsync(clone.TriageId, "MAPA_PEDIATRICO", destination, clone, allowMultiplePerDay: true);
+                existing.Add(clone.TriageId);
+                added++;
+            }
+            await transaction.CommitAsync();
+            await LoadPediatricMapRecordsAsync();
+            ToastMessage = $"Mapa de {sourceDate.Value:dd/MM/yyyy}: {added} copiado(s), {skipped} já existente(s), {invalid} inválido(s). Revise os dados do novo dia.";
         }
-
-        foreach (var clone in PediatricMapPatients.Where(x => x.MapDate == PediatricMapDateDisplay && x.Id == 0).ToList())
+        catch (Exception ex)
         {
-            if (clone.TriageId > 0 && DateTime.TryParseExact(clone.MapDate, "dd/MM/yyyy", CultureInfo.GetCultureInfo("pt-BR"), DateTimeStyles.None, out var copyDate))
-                await SaveClinicalRecordAsync(clone.TriageId, "MAPA_PEDIATRICO", copyDate, clone);
+            Console.Error.WriteLine(ex.GetType().Name);
+            ToastMessage = "Não foi possível concluir a cópia. Atualize o mapa e confira os registros.";
         }
-        await LoadPediatricMapRecordsAsync();
-        ToastMessage = $"{previousPatients.Count} paciente(s) copiado(s) para o mapa pediátrico de {PediatricMapDateDisplay}.";
+        finally { CopyPediatricMapBusy = false; }
     }
 
     // Importação demonstrativa do Salux: os registros são mantidos em memória nesta prévia.
