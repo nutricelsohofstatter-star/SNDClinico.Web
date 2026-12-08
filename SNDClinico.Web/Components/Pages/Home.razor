@@ -7,19 +7,7 @@
     <header class="snd-header">
         <div class="snd-header-inner">
 
-            <a href="/" class="snd-brand">
-                <div class="snd-brand-logo">
-                    <svg viewBox="0 0 40 40" fill="none">
-                        <path d="M15 3h10v12h12v10H25v12H15V25H3V15h12V3Z"
-                              fill="currentColor" />
-                    </svg>
-                </div>
-
-                <div class="snd-brand-name">
-                    <strong>SND Hospitalar</strong>
-                    <span>Gestão de Nutrição Hospitalar</span>
-                </div>
-            </a>
+            <a href="/" class="snd-brand" aria-label="SND Hospitalar"><img class="snd-home-original-logo" src="/images/clinico/snd-logo.png" alt="SND" /></a>
 
             <div class="snd-header-separator"></div>
 
@@ -28,20 +16,7 @@
             </div>
 
             <div class="snd-header-right">
-                <div class="snd-team">
-                    <span class="snd-team-avatar">
-                        <svg viewBox="0 0 24 24" fill="none"
-                             stroke="currentColor" stroke-width="1.8"
-                             stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                            <circle cx="9" cy="7" r="4" />
-                            <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                        </svg>
-                    </span>
-                    <span>Equipe de Nutrição</span>
-                    <span class="snd-chevron">⌄</span>
-                </div>
+                <span class="snd-home-team-text">Equipe de Nutrição</span>
 
                 <form method="post" action="/sair" class="snd-logout-form">
                     <AntiforgeryToken />
@@ -164,29 +139,7 @@
                                 </svg>
                             </span>
 
-                            <!-- ÍCONE 3D CLÍNICO -->
-                            <div class="snd-card-decoration clinical-card-decoration" aria-hidden="true">
-                                <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
-                                    <defs>
-                                        <linearGradient id="medBase" x1="22" y1="12" x2="96" y2="108" gradientUnits="userSpaceOnUse"><stop stop-color="#8BE2FF"/><stop offset=".48" stop-color="#2688F4"/><stop offset="1" stop-color="#1747B8"/></linearGradient>
-                                        <linearGradient id="medPaper" x1="34" y1="20" x2="85" y2="94" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#D8EAFE"/></linearGradient>
-                                        <linearGradient id="medClip" x1="47" y1="10" x2="73" y2="27" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#8CAFCB"/></linearGradient>
-                                        <filter id="medShadow" x="0" y="0" width="120%" height="130%"><feGaussianBlur stdDeviation="3"/></filter>
-                                    </defs>
-                                    <ellipse cx="61" cy="108" rx="34" ry="6" fill="#164A91" opacity=".2" filter="url(#medShadow)"/>
-                                    <rect x="24" y="17" width="70" height="86" rx="15" fill="#123F91" opacity=".22"/>
-                                    <rect x="20" y="12" width="70" height="86" rx="15" fill="url(#medBase)" stroke="#EAF8FF" stroke-width="3"/>
-                                    <rect x="28" y="21" width="54" height="69" rx="9" fill="url(#medPaper)"/>
-                                    <rect x="43" y="8" width="25" height="14" rx="5" fill="url(#medClip)" stroke="#FFFFFF" stroke-width="2"/>
-                                    <rect x="44" y="34" width="22" height="18" rx="5" fill="#2386E8"/>
-                                    <path d="M55 38v10M50 43h10" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
-                                    <path d="M38 64h31M38 74h23" stroke="#9CB6D0" stroke-width="4" stroke-linecap="round"/>
-                                    <circle cx="82" cy="82" r="20" fill="#0D3D8B" opacity=".2"/>
-                                    <circle cx="80" cy="78" r="18" fill="#F8FCFF" stroke="#72BFFF" stroke-width="3"/>
-                                    <path d="M65 79h8l4-9 6 19 5-11h7" fill="none" stroke="#19BDA2" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-                                    <path d="M34 28c5-5 11-7 18-7" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity=".7"/>
-                                </svg>
-                            </div>
+                            
                         </div>
                     </div>
                 </a>
@@ -252,31 +205,7 @@
                                 </svg>
                             </span>
 
-                            <!-- ÍCONE 3D PRODUÇÃO -->
-                            <div class="snd-card-decoration production-card-decoration" aria-hidden="true">
-                                <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
-                                    <defs>
-                                        <linearGradient id="foodPot" x1="30" y1="35" x2="91" y2="94" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset=".32" stop-color="#DCE8F0"/><stop offset=".65" stop-color="#91A7B8"/><stop offset="1" stop-color="#F7FCFF"/></linearGradient>
-                                        <linearGradient id="foodLid" x1="31" y1="28" x2="88" y2="48" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset=".55" stop-color="#B7C9D7"/><stop offset="1" stop-color="#F7FCFF"/></linearGradient>
-                                        <linearGradient id="foodVeg" x1="18" y1="65" x2="52" y2="100" gradientUnits="userSpaceOnUse"><stop stop-color="#B9F45A"/><stop offset=".55" stop-color="#43B64C"/><stop offset="1" stop-color="#16804B"/></linearGradient>
-                                        <linearGradient id="foodTomato" x1="26" y1="82" x2="57" y2="110" gradientUnits="userSpaceOnUse"><stop stop-color="#FF8B75"/><stop offset=".55" stop-color="#F04438"/><stop offset="1" stop-color="#B42318"/></linearGradient>
-                                        <filter id="foodShadow" x="0" y="0" width="130%" height="130%"><feGaussianBlur stdDeviation="3"/></filter>
-                                    </defs>
-                                    <ellipse cx="62" cy="108" rx="39" ry="6" fill="#176A65" opacity=".18" filter="url(#foodShadow)"/>
-                                    <path d="M37 48h53l-5 42a10 10 0 0 1-10 9H52a10 10 0 0 1-10-9l-5-42Z" fill="url(#foodPot)" stroke="#8297A7" stroke-width="2.5"/>
-                                    <path d="M31 57h-6a8 8 0 0 0 0 16h10M96 57h6a8 8 0 0 1 0 16h-10" fill="none" stroke="#AABBC8" stroke-width="6" stroke-linecap="round"/>
-                                    <path d="M32 48c2-9 13-15 31-15s29 6 31 15H32Z" fill="url(#foodLid)" stroke="#FFFFFF" stroke-width="2"/>
-                                    <path d="M53 30c0-7 4-11 10-11s10 4 10 11" fill="none" stroke="#9AAEBD" stroke-width="5" stroke-linecap="round"/>
-                                    <path d="M53 29c0-7 4-11 10-11s10 4 10 11" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
-                                    <path d="M22 82c-8-13 0-25 10-25 7 0 11 8 8 15 9-7 18-2 17 7-1 11-16 17-27 10-4-2-6-4-8-7Z" fill="url(#foodVeg)"/>
-                                    <path d="M32 65c-1-8 4-13 10-13M36 69c6-8 12-8 16-6" fill="none" stroke="#E4FFC0" stroke-width="3" stroke-linecap="round"/>
-                                    <circle cx="38" cy="91" r="13" fill="url(#foodTomato)"/>
-                                    <path d="M37 78l2-5 3 5 5-2-2 5" fill="#299A4A" stroke="#187A3D" stroke-width="1.5" stroke-linejoin="round"/>
-                                    <path d="M75 91c0-8 7-15 13-15 7 0 12 7 12 15 0 7-5 12-12 12S75 98 75 91Z" fill="#F5B938"/>
-                                    <path d="M87 77c1-5 4-8 8-9" fill="none" stroke="#53B65D" stroke-width="4" stroke-linecap="round"/>
-                                    <path d="M42 53c8-5 20-6 31-3" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity=".7"/>
-                                </svg>
-                            </div>
+                            
                         </div>
                     </div>
                 </a>
@@ -306,6 +235,16 @@
 </main>
 
 
+
+<style>
+    .snd-dashboard .snd-brand {display:flex;align-items:center;justify-content:flex-start;min-width:0;}
+    .snd-dashboard .snd-home-original-logo {display:block;width:152px;max-width:100%;height:53px;object-fit:contain;background:transparent;}
+    .snd-dashboard .snd-home-team-text {font:600 13px Inter,sans-serif;color:#426078;padding:0 8px;white-space:nowrap;}
+    .snd-dashboard .snd-module-card .snd-card-bottom {display:flex!important;justify-content:stretch!important;align-items:center!important;min-height:0!important;height:auto!important;margin-top:auto!important;padding-top:16px!important;gap:0!important;}
+    .snd-dashboard .snd-module-card .snd-card-bottom .snd-action {display:flex!important;align-items:center!important;justify-content:center!important;width:100%!important;min-height:40px!important;box-sizing:border-box!important;border-radius:9px!important;gap:12px!important;}
+    .snd-dashboard .snd-module-card .snd-card-details {min-height:0!important;height:auto!important;display:flex!important;flex-direction:column!important;padding-bottom:20px!important;}
+    @@media(max-width:600px){.snd-dashboard .snd-home-original-logo {width:110px;height:44px;} .snd-dashboard .snd-home-team-text {font-size:11px;white-space:normal;padding:0 4px;}}
+</style>
 
 @code {
     private DateTime Agora => DateTime.UtcNow.AddHours(-3);
