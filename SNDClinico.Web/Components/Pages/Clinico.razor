@@ -770,7 +770,7 @@
                                 <tbody>
                                     @foreach (var patient in FilteredPediatricPatients)
                                     {
-                                        <tr>
+                                        <tr class="@(OpenSharedActionId == patient.Id ? "adult-row-menu-open shared-row-menu-open" : "")">
                                             <td>@patient.MapDate</td>
                                             <td><b>@patient.Bed</b></td>
                                             <td class="adult-patient-name">@patient.Name</td>
@@ -795,10 +795,26 @@
                                             </td>
                                             <td>@patient.ProteinAdequacy</td>
                                             <td>
-                                                <button type="button" class="adult-actions-trigger" @onclick="() => EditPediatricPatient(patient)">
-                                                    <img src="images/clinico/triagem/btn-acoes.png" alt="" />
-                                                    <span>Editar</span>
-                                                </button>
+                                                <div class="adult-row-actions">
+                                                    <button type="button" class="adult-actions-trigger" @onclick="() => ToggleSharedRowActions(patient.Id)" aria-expanded="@(OpenSharedActionId == patient.Id)">
+                                                        <img src="images/clinico/triagem/btn-acoes.png" alt="" />
+                                                        <span>Ações</span><span class="adult-actions-chevron">⌄</span>
+                                                    </button>
+                                                    @if (OpenSharedActionId == patient.Id)
+                                                    {
+                                                        <div class="adult-actions-menu">
+                                                            <button type="button" class="adult-action-edit" @onclick="() => EditSharedAction(() => EditPediatricPatient(patient))">
+                                                                <span class="adult-action-icon"><img src="images/clinico/triagem/icone-editar-triagem-3d.png" alt="" /></span>
+                                                                <span><strong>Editar registro</strong><small>Atualizar terapia nutricional</small></span>
+                                                            </button>
+                                                            <div class="adult-actions-divider"></div>
+                                                            <button type="button" class="adult-action-delete" @onclick='() => OpenSharedDelete(patient.Id, "MAPA_PEDIATRICO", patient.Name)'>
+                                                                <span class="adult-action-icon"><img src="images/clinico/triagem/icone-excluir-registro-3d.svg" alt="" /></span>
+                                                                <span><strong>Excluir registro</strong><small>Retirar registro da listagem</small></span>
+                                                            </button>
+                                                        </div>
+                                                    }
+                                                </div>
                                             </td>
                                         </tr>
                                     }
@@ -888,7 +904,7 @@
                                 <tbody>
                                     @foreach (var record in FilteredNpoRecords)
                                     {
-                                        <tr>
+                                        <tr class="@(OpenSharedActionId == record.Id ? "adult-row-menu-open shared-row-menu-open" : "")">
                                             <td class="npo-patient-name">@record.PatientName</td>
                                             <td>@record.Age</td>
                                             <td><b>@record.Bed</b></td>
@@ -898,7 +914,26 @@
                                             <td>@(record.ExitDate?.ToString("dd/MM/yyyy") ?? "—")</td>
                                             <td>@(string.IsNullOrWhiteSpace(record.ExitTime) ? "—" : record.ExitTime)</td>
                                             <td><span class="npo-duration @(record.ExitDate.HasValue ? "closed" : "ongoing")">@GetNpoDuration(record)</span></td>
-                                            <td><button class="npo-action" @onclick="() => EditNpo(record)">@(record.ExitDate.HasValue ? "Visualizar / editar" : "Editar período")</button></td>
+                                            <td><div class="adult-row-actions">
+                                                    <button type="button" class="adult-actions-trigger" @onclick="() => ToggleSharedRowActions(record.Id)" aria-expanded="@(OpenSharedActionId == record.Id)">
+                                                        <img src="images/clinico/triagem/btn-acoes.png" alt="" />
+                                                        <span>Ações</span><span class="adult-actions-chevron">⌄</span>
+                                                    </button>
+                                                    @if (OpenSharedActionId == record.Id)
+                                                    {
+                                                        <div class="adult-actions-menu">
+                                                            <button type="button" class="adult-action-edit" @onclick="() => EditSharedAction(() => EditNpo(record))">
+                                                                <span class="adult-action-icon"><img src="images/clinico/triagem/icone-editar-triagem-3d.png" alt="" /></span>
+                                                                <span><strong>Editar registro</strong><small>Atualizar período de NPO</small></span>
+                                                            </button>
+                                                            <div class="adult-actions-divider"></div>
+                                                            <button type="button" class="adult-action-delete" @onclick='() => OpenSharedDelete(record.Id, "NPO", record.PatientName)'>
+                                                                <span class="adult-action-icon"><img src="images/clinico/triagem/icone-excluir-registro-3d.svg" alt="" /></span>
+                                                                <span><strong>Excluir registro</strong><small>Retirar registro da listagem</small></span>
+                                                            </button>
+                                                        </div>
+                                                    }
+                                                </div></td>
                                         </tr>
                                     }
                                 </tbody>
@@ -984,7 +1019,7 @@
                                 <tbody>
                                     @foreach (var record in FilteredFastingRecords)
                                     {
-                                        <tr>
+                                        <tr class="@(OpenSharedActionId == record.Id ? "adult-row-menu-open shared-row-menu-open" : "")">
                                             <td>@(record.Date?.ToString("dd/MM/yyyy") ?? "—")</td>
                                             <td>@(record.Time?.ToString("HH:mm") ?? "—")</td>
                                             <td><b>@record.Bed</b></td>
@@ -993,7 +1028,26 @@
                                             <td>@record.Procedure</td>
                                             <td><span class="fasting-status @(record.ReceivedMalto == "Sim" ? "yes" : "neutral")">@record.ReceivedMalto</span></td>
                                             <td><span class="fasting-status @(record.Emesis == "Sim" ? "alert" : "neutral")">@record.Emesis</span></td>
-                                            <td><button class="fasting-action" @onclick="() => EditFasting(record)">Ações⌄</button></td>
+                                            <td><div class="adult-row-actions">
+                                                    <button type="button" class="adult-actions-trigger" @onclick="() => ToggleSharedRowActions(record.Id)" aria-expanded="@(OpenSharedActionId == record.Id)">
+                                                        <img src="images/clinico/triagem/btn-acoes.png" alt="" />
+                                                        <span>Ações</span><span class="adult-actions-chevron">⌄</span>
+                                                    </button>
+                                                    @if (OpenSharedActionId == record.Id)
+                                                    {
+                                                        <div class="adult-actions-menu">
+                                                            <button type="button" class="adult-action-edit" @onclick="() => EditSharedAction(() => EditFasting(record))">
+                                                                <span class="adult-action-icon"><img src="images/clinico/triagem/icone-editar-triagem-3d.png" alt="" /></span>
+                                                                <span><strong>Editar registro</strong><small>Atualizar abreviação de jejum</small></span>
+                                                            </button>
+                                                            <div class="adult-actions-divider"></div>
+                                                            <button type="button" class="adult-action-delete" @onclick='() => OpenSharedDelete(record.Id, "ABREVIACAO_JEJUM", record.PatientName)'>
+                                                                <span class="adult-action-icon"><img src="images/clinico/triagem/icone-excluir-registro-3d.svg" alt="" /></span>
+                                                                <span><strong>Excluir registro</strong><small>Retirar registro da listagem</small></span>
+                                                            </button>
+                                                        </div>
+                                                    }
+                                                </div></td>
                                         </tr>
                                     }
                                 </tbody>
@@ -1408,6 +1462,17 @@
         </div>
     </main>
 </div>
+@if (SharedDeleteId > 0)
+{
+    <div class="adult-modal-backdrop">
+        <section class="adult-modal adult-delete-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="shared-delete-title">
+            <header class="adult-modal-header"><div class="adult-modal-brand adult-delete-brand">!</div><div class="adult-modal-title"><h2 id="shared-delete-title">Excluir registro</h2></div><button type="button" class="adult-modal-close" disabled="@SharedDeleteBusy" @onclick="CloseSharedDelete">×</button></header>
+            <div class="adult-modal-body"><p><strong>@SharedDeleteName</strong></p><p class="adult-delete-message">O registro será retirado da listagem e dos indicadores. A internação e o histórico original serão preservados no banco de dados.</p>@if (!string.IsNullOrEmpty(SharedDeleteError)) { <p role="alert">@SharedDeleteError</p> }</div>
+            <footer class="adult-delete-footer"><button type="button" class="adult-cancel" disabled="@SharedDeleteBusy" @onclick="CloseSharedDelete">Cancelar</button><button type="button" class="adult-confirm-delete" disabled="@SharedDeleteBusy" @onclick="ConfirmSharedDeleteAsync">Excluir registro</button></footer>
+        </section>
+    </div>
+}
+
 @if (ShowDeleteAdultPatientModal && SelectedAdultPatientForDelete is not null)
 {
     <div class="adult-modal-backdrop" @onclick="CloseDeleteAdultPatient">
@@ -3252,6 +3317,51 @@
 
     private void CloseDeleteAdultPatient() => ShowDeleteAdultPatientModal = false;
 
+    private int OpenSharedActionId, SharedDeleteId;
+    private string SharedDeleteModule = "", SharedDeleteName = "", SharedDeleteError = "";
+    private bool SharedDeleteBusy;
+    private void ToggleSharedRowActions(int id) => OpenSharedActionId = OpenSharedActionId == id ? 0 : id;
+    private void EditSharedAction(Action edit) { OpenSharedActionId = 0; edit(); }
+    private void OpenSharedDelete(int id, string module, string name) { OpenSharedActionId = 0; SharedDeleteId = id; SharedDeleteModule = module; SharedDeleteName = name; SharedDeleteError = ""; }
+    private void CloseSharedDelete() { if (!SharedDeleteBusy) { SharedDeleteId = 0; SharedDeleteError = ""; } }
+    private static long SharedExcludedId(string payload)
+    {
+        try { using var doc = JsonDocument.Parse(payload); return doc.RootElement.TryGetProperty("registroId", out var id) && id.TryGetInt64(out var value) ? value : 0L; }
+        catch (JsonException) { return 0L; }
+    }
+    private async Task<List<RegistroClinico>> LoadSharedActiveRecordsAsync(string module)
+    {
+        var rows = await Db.RegistrosClinicos.AsNoTracking().Where(x => x.Modulo == module || x.Modulo == module + "_EXCLUSAO").OrderByDescending(x => x.DataReferencia).ToListAsync();
+        var excluded = rows.Where(x => x.Modulo == module + "_EXCLUSAO").Select(x => SharedExcludedId(x.ConteudoJson)).ToHashSet();
+        return rows.Where(x => x.Modulo == module && !excluded.Contains(x.Id)).ToList();
+    }
+    private async Task ConfirmSharedDeleteAsync()
+    {
+        if (SharedDeleteBusy || SharedDeleteId <= 0 || SharedDeleteModule is not ("MAPA_PEDIATRICO" or "NPO" or "ABREVIACAO_JEJUM")) return;
+        SharedDeleteBusy = true;
+        RegistroClinico? marker = null;
+        try {
+            var id = SharedDeleteId; var module = SharedDeleteModule;
+            var original = await Db.RegistrosClinicos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.Modulo == module);
+            if (original == null) { SharedDeleteError = "Registro não localizado."; return; }
+            var active = await LoadSharedActiveRecordsAsync(module);
+            if (active.Any(x => x.Id == id)) {
+                marker = new RegistroClinico { InternacaoClinicaId = original.InternacaoClinicaId, Modulo = module + "_EXCLUSAO", DataReferencia = DateOnly.FromDateTime(DateTime.Today), ConteudoJson = JsonSerializer.Serialize(new { registroId = id, motivo = "Retirado manualmente", preservaHistorico = true }), CriadoEm = DateTime.UtcNow, AtualizadoEm = DateTime.UtcNow };
+                Db.RegistrosClinicos.Add(marker);
+                await Db.SaveChangesAsync();
+            }
+            if (module == "MAPA_PEDIATRICO") await LoadPediatricMapRecordsAsync();
+            else if (module == "NPO") await LoadNpoRecordsAsync();
+            else await LoadFastingRecordsAsync();
+            SharedDeleteId = 0;
+            ToastMessage = "Registro retirado. Histórico clínico preservado.";
+        } catch (Exception ex) {
+            if (marker != null && Db.Entry(marker).State == EntityState.Added) Db.Entry(marker).State = EntityState.Detached;
+            Console.Error.WriteLine(ex.GetType().Name);
+            SharedDeleteError = "Não foi possível confirmar a operação. Atualize a página antes de tentar novamente.";
+        } finally { SharedDeleteBusy = false; }
+    }
+
     private async Task ConfirmDeleteAdultPatient()
     {
         if (SelectedAdultPatientForDelete is null || SelectedAdultPatientForDelete.Id <= 0)
@@ -4066,8 +4176,7 @@
 
     private async Task LoadPediatricMapRecordsAsync()
     {
-        var rows = await Db.RegistrosClinicos.AsNoTracking().Where(x => x.Modulo == "MAPA_PEDIATRICO")
-            .OrderByDescending(x => x.DataReferencia).ToListAsync();
+        var rows = await LoadSharedActiveRecordsAsync("MAPA_PEDIATRICO");
         PediatricMapPatients = rows.Select(x =>
         {
             var item = JsonSerializer.Deserialize<PediatricMapPatient>(x.ConteudoJson) ?? new PediatricMapPatient();
@@ -4092,8 +4201,7 @@
 
     private async Task LoadNpoRecordsAsync()
     {
-        var rows = await Db.RegistrosClinicos.AsNoTracking().Where(x => x.Modulo == "NPO")
-            .OrderByDescending(x => x.DataReferencia).ToListAsync();
+        var rows = await LoadSharedActiveRecordsAsync("NPO");
         NpoRecords = rows.Select(x =>
         {
             var item = JsonSerializer.Deserialize<NpoRecord>(x.ConteudoJson) ?? new NpoRecord();
@@ -4105,8 +4213,7 @@
 
     private async Task LoadFastingRecordsAsync()
     {
-        var rows = await Db.RegistrosClinicos.AsNoTracking().Where(x => x.Modulo == "ABREVIACAO_JEJUM")
-            .OrderByDescending(x => x.DataReferencia).ToListAsync();
+        var rows = await LoadSharedActiveRecordsAsync("ABREVIACAO_JEJUM");
         FastingRecords = rows.Select(x =>
         {
             var item = JsonSerializer.Deserialize<FastingRecord>(x.ConteudoJson) ?? new FastingRecord();
@@ -4796,7 +4903,7 @@
         new("configuracoes", "Configurações", "images/clinico/menu/icone-menu-configuracoes.png", "Área de configuração dos parâmetros do sistema.")
     }; private string CurrentTitle => MenuItems.FirstOrDefault(x => x.Key == ActiveSection)?.Label ?? "SND Clínico";
     private string CurrentDescription => MenuItems.FirstOrDefault(x => x.Key == ActiveSection)?.Description ?? "";
-    private void SelectSection(string key) { ActiveSection = key; ShowCalculatorModal = false; ToastMessage = ""; }
+    private void SelectSection(string key) { OpenSharedActionId = 0; ActiveSection = key; ShowCalculatorModal = false; ToastMessage = ""; }
     private void ReturnToHome() => Navigation.NavigateTo("/");
     private void SelectIndicator(string key) { SelectedIndicator = key; }
     private void CloseIndicatorModal() { SelectedIndicator = null; }
@@ -13184,4 +13291,9 @@
     }
     .pediatric-indicator-panels { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px; }
     @@media(max-width:760px) { .pediatric-indicator-panels { grid-template-columns:minmax(0,1fr); } }
+
+    .npo-table-panel,.npo-table-scroll,.fasting-table-panel,.fasting-table-wrap { overflow:visible !important; }
+    .npo-table tbody tr.shared-row-menu-open,.fasting-table tbody tr.shared-row-menu-open { position:relative;z-index:50; }
+    .npo-table tbody tr.shared-row-menu-open td:last-child,.fasting-table tbody tr.shared-row-menu-open td:last-child { position:relative;z-index:51;overflow:visible; }
+    .npo-table td:last-child,.fasting-table td:last-child { overflow:visible; }
 </style>
