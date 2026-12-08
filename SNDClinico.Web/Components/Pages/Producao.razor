@@ -6321,23 +6321,30 @@
             display: none !important;
         }
     }
+
+    /* Visual do menu de Produção alinhado ao SND Clínico. */
+    .prod-app .prod-sidebar .prod-brand { display:flex !important; align-items:center !important; justify-content:center !important; min-height:76px !important; padding:0 8px 12px !important; margin:0 0 12px !important; background:transparent !important; border-bottom:0 !important; box-shadow:none !important; }
+    .prod-app .prod-sidebar .prod-snd-logo { display:block; width:174px; max-width:100%; height:64px; object-fit:contain; background:transparent; }
+    .prod-app .prod-sidebar .prod-menu-heading { margin:0 12px 8px !important; }
+    .prod-app .prod-sidebar .prod-navigation { gap:5px !important; }
+    .prod-app .prod-sidebar .prod-navigation .prod-nav-item { min-height:48px !important; padding:8px 12px !important; gap:12px !important; font-size:12px !important; font-weight:500 !important; color:#526779 !important; border-radius:9px !important; }
+    .prod-app .prod-sidebar .prod-navigation .prod-nav-item.active { color:#165a91 !important; background:#eaf2fc !important; border-color:transparent !important; font-weight:700 !important; }
+    .prod-app .prod-sidebar .prod-navigation .prod-nav-item.active::before { display:none !important; }
+    .prod-app .prod-sidebar .prod-navigation .prod-nav-icon { width:29px !important; height:29px !important; min-width:29px !important; flex:0 0 29px !important; }
+    .prod-app .prod-sidebar .prod-navigation .prod-nav-icon img { display:block; width:29px; height:29px; object-fit:contain; }
+    .prod-app .prod-sidebar .prod-sidebar-bottom { margin-top:auto !important; padding:10px 3px 0 !important; }
+    .prod-app .prod-sidebar .prod-sidebar-divider { margin:0 0 12px !important; }
+    .prod-app .prod-sidebar .prod-back-link { min-height:43px !important; margin:0 !important; padding:8px 10px !important; border:1px solid #dce8f2 !important; border-radius:9px !important; background:#f5f9fd !important; color:#35648c !important; gap:10px !important; white-space:normal !important; }
+    .prod-app .prod-sidebar .prod-back-link .prod-back-text { font-size:11px !important; font-weight:650 !important; flex:1; }
+    .prod-app .prod-sidebar .prod-back-icon svg { display:block; width:19px;height:19px; }
+    .prod-app .prod-sidebar .prod-back-arrow { margin-left:auto;color:#8297a9; }
 </style>
 
 <div class="prod-app">
 
     <aside class="prod-sidebar">
 
-        <a href="/" class="prod-brand">
-            <div class="prod-brand-symbol" aria-hidden="true">
-                <svg viewBox="0 0 24 24" role="img" aria-label="Cruz médica" focusable="false">
-                    <path d="M9 2.75h6v6.25h6.25v6H15v6.25H9V15H2.75V9H9V2.75Z" fill="currentColor" />
-                </svg>
-            </div>
-            <div class="prod-brand-text">
-                <strong>SND Hospitalar</strong>
-                <small>GESTÃO DE NUTRIÇÃO HOSPITALAR</small>
-            </div>
-        </a>
+        <a href="/" class="prod-brand" aria-label="SND — página inicial"><img class="prod-snd-logo" src="/images/clinico/snd-logo.png" alt="SND" /></a>
 
         <div class="prod-menu-heading">
             <div class="prod-menu-label">MENU PRINCIPAL</div>
@@ -6346,59 +6353,32 @@
         <nav class="prod-navigation">
 
             <button class="@MenuClass("alimentos")" title="Cadastro de alimentos" @onclick="AbrirAlimentos">
-                <span class="prod-nav-icon">
-                    <svg viewBox="0 0 24 24">
-                        <path d="M12 21c-4.5-2.5-7-6-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4-2.5 7.5-7 10Z" />
-                        <path d="M12 8c0-3 1.5-5 4-6" />
-                    </svg>
-                </span>
+                <span class="prod-nav-icon"><img src="/images/icons/ico_informacoes_alimento.png" alt="" /></span>
                 <span>Cadastro de alimentos</span>
             </button>
 
             <button class="@MenuClass("fichas")" title="Fichas técnicas" @onclick="AbrirFichas">
-                <span class="prod-nav-icon">
-                    <svg viewBox="0 0 24 24">
-                        <path d="M7 3h7l5 5v13H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
-                        <path d="M14 3v6h5M9 13h6M9 17h6" />
-                    </svg>
-                </span>
+                <span class="prod-nav-icon"><img src="/images/icons/ico_fichas_tecnicas.png" alt="" /></span>
                 <span>Fichas técnicas</span>
             </button>
 
             <button class="@MenuClass("cardapios")" title="Planejamento de cardápios" @onclick="AbrirCardapios">
-                <span class="prod-nav-icon">
-                    <svg viewBox="0 0 24 24">
-                        <rect x="3" y="4" width="18" height="17" rx="3" />
-                        <path d="M16 2v4M8 2v4M3 9h18M8 13h3M8 17h3" />
-                    </svg>
-                </span>
+                <span class="prod-nav-icon"><img src="/images/icons/ico_cardapios.png" alt="" /></span>
                 <span>Planejamento de cardápios</span>
             </button>
 
             <button class="@MenuClass("relatorios")" title="Relatórios" @onclick="AbrirRelatorios">
-                <span class="prod-nav-icon">
-                    <svg viewBox="0 0 24 24">
-                        <path d="M4 19V5M4 19h17" />
-                        <path d="m7 15 4-4 3 2 6-7" />
-                    </svg>
-                </span>
+                <span class="prod-nav-icon"><img src="/images/relatorios/relatorio-producao.png" alt="" /></span>
                 <span>Relatórios</span>
             </button>
 
             <button class="@MenuClass("estoque")" title="Estoque interno" @onclick="AbrirEstoque">
-                <span class="prod-nav-icon">
-                    <svg viewBox="0 0 24 24">
-                        <path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" />
-                        <path d="M3.5 7.7 12 12l8.5-4.3M12 12v9M7.5 5.3l9 4.5" />
-                    </svg>
-                </span>
+                <span class="prod-nav-icon"><img src="/images/icons/ico_estoque_produtos.png" alt="" /></span>
                 <span>Estoque interno</span>
             </button>
 
             <button class="@MenuClass("configuracoes")" title="Configurações" @onclick="AbrirConfiguracoes">
-                <span class="prod-nav-icon">
-                    <svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" /><path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .9v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.9l-.1.1a1.8 1.8 0 0 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.9-3h-.2a1.8 1.8 0 0 1 0-3.6h.2a1.8 1.8 0 0 0 .9-3l-.1-.1a1.8 1.8 0 0 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.9v-.2a1.8 1.8 0 0 1 3.6 0v.2a1.8 1.8 0 0 0 3 .9l.1-.1a1.8 1.8 0 0 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .9 3h.2a1.8 1.8 0 0 1 0 3.6h-.2a1.8 1.8 0 0 0-.9 3Z" /></svg>
-                </span>
+                <span class="prod-nav-icon"><img src="/images/icons/ico_estoque_configuracoes.png" alt="" /></span>
                 <span>Configurações</span>
             </button>
 
@@ -6407,15 +6387,9 @@
         <div class="prod-sidebar-bottom">
             <div class="prod-sidebar-divider"></div>
 
-            <a href="/" class="prod-back-link" title="Voltar ao painel inicial">
-                <span class="prod-back-icon">←</span>
-                <span class="prod-back-text">Voltar ao painel inicial</span>
-            </a>
+            <a href="/" class="prod-back-link" title="Retornar à página inicial"><span class="prod-back-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.5 12 3.8l8.5 6.7M5.5 9.5v10h13v-10M9.5 19.5v-6h5v6"/></svg></span><span class="prod-back-text">Retornar à página inicial</span><span class="prod-back-arrow" aria-hidden="true">→</span></a>
 
-            <div class="prod-sidebar-footer">
-                <span class="prod-footer-dot"></span>
-                SND HOSPITALAR
-            </div>
+            
         </div>
 
     </aside>
