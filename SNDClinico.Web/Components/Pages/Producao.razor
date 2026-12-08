@@ -6338,6 +6338,29 @@
     .prod-app .prod-sidebar .prod-back-link .prod-back-text { font-size:11px !important; font-weight:650 !important; flex:1; }
     .prod-app .prod-sidebar .prod-back-icon svg { display:block; width:19px;height:19px; }
     .prod-app .prod-sidebar .prod-back-arrow { margin-left:auto;color:#8297a9; }
+
+    .prod-app .food-page .food-new-button.food-new-clinical {
+        display:inline-flex !important; align-items:center !important; justify-content:center !important; gap:8px !important;
+        min-height:43px !important; padding:8px 15px !important; background:#fff !important; color:#245d88 !important;
+        border:1px solid #dbe6ef !important; border-radius:11px !important; box-shadow:0 3px 9px #173f6208 !important;
+        font:700 12px Inter,sans-serif !important;
+    }
+    .prod-app .food-page .food-new-button.food-new-clinical img { width:23px;height:23px;object-fit:contain; }
+    .prod-app .food-page .food-new-button.food-new-clinical:hover { background:#f5faff !important;border-color:#a5c8e5 !important; }
+    .food-modal.food-registration-clinical { width:min(920px,calc(100vw - 32px)) !important; max-height:calc(100dvh - 36px) !important; background:#fff !important; display:flex !important; flex-direction:column !important; overflow:hidden !important; }
+    .food-registration-clinical .food-modal-header { display:flex !important; align-items:center !important; justify-content:space-between !important; gap:12px !important; padding:16px 20px !important; min-height:76px !important; flex-shrink:0; background:#d8e9f7 !important; border-bottom:1px solid #bfd8ed !important; }
+    .food-registration-clinical .food-modal-brand { display:flex !important; align-items:center !important; gap:18px !important; min-width:0; }
+    .food-registration-clinical .food-registration-logo { width:108px;height:48px;object-fit:contain;flex:0 0 108px; }
+    .food-registration-clinical .food-modal-brand h2 { color:#173d5b !important; font:750 18px/1.3 Inter,sans-serif !important; margin:0 !important; }
+    .food-registration-clinical .food-modal-close { width:32px !important;height:32px !important;border-radius:8px !important;background:#fff !important;border:1px solid #d5e2ed !important;color:#42627d !important;flex-shrink:0; }
+    .food-registration-clinical form { min-height:0; display:flex !important;flex-direction:column !important;flex:1 1 auto;overflow:hidden; }
+    .food-registration-clinical .food-modal-body { min-height:0; overflow-y:auto !important; flex:1 1 auto; padding:20px !important; background:#fff !important; }
+    .food-registration-clinical .food-form-section { padding:0 !important; background:transparent !important; border:0 !important; }
+    .food-registration-clinical .food-form-section-heading { padding:0 !important; margin:0 0 14px !important; display:block !important; }
+    .food-registration-clinical .food-form-section-heading strong { color:#244c6a !important; font-size:13px !important; }
+    .food-registration-clinical .food-form-section-heading small { display:block; color:#7b8b99; }
+    .food-registration-clinical .food-modal-footer { flex-shrink:0; background:#f8fafc !important; border-top:1px solid #e2eaf0 !important; }
+    @@media(max-width:600px) { .food-registration-clinical .food-registration-logo {width:78px;flex-basis:78px;} .food-registration-clinical .food-modal-brand {gap:8px !important;} .food-registration-clinical .food-modal-brand h2 {font-size:15px !important;} .food-registration-clinical .food-modal-header {padding:12px !important;} }
 </style>
 
 <div class="prod-app">
@@ -6414,12 +6437,7 @@
                             </div>
                         </div>
 
-                        <button class="food-new-button" @onclick="AbrirNovoAlimento">
-                            <svg viewBox="0 0 24 24">
-                                <path d="M12 5v14M5 12h14" />
-                            </svg>
-                            Novo alimento
-                        </button>
+                        <button type="button" class="food-new-button food-new-clinical" @onclick="AbrirNovoAlimento"><img src="/images/clinico/triagem/btn-nova-triagem.png" alt="" /><span>Novo alimento</span></button>
                     </div>
 
                     <div class="food-toolbar">
@@ -8324,12 +8342,12 @@ else
 @if (ModalAberto)
 {
     <div class="food-modal-backdrop">
-        <section class="food-modal" @onclick:stopPropagation="true">
+        <section class="food-modal food-registration-clinical" role="dialog" aria-modal="true" aria-labelledby="food-registration-title" @onclick:stopPropagation="true">
 
             <header class="food-modal-header">
                 <div class="food-modal-brand">
-                    <span class="food-modal-brand-mark">SND</span>
-                    <span>Produção <b>·</b> Cadastro de alimentos</span>
+                    <img class="food-registration-logo" src="/images/clinico/snd-logo.png" alt="SND" />
+                    <h2 id="food-registration-title">Produção - @(Editando ? "Editar alimento" : "Novo alimento")</h2>
                 </div>
                 <button type="button" class="food-modal-close"
                         @onclick="FecharModal"
@@ -8338,25 +8356,12 @@ else
                 </button>
             </header>
 
-            <div class="food-modal-intro">
-                <img src="images/icons/ico_estoque_produtos.png"
-                     class="food-modal-3d-icon"
-                     alt="" />
-                <div class="food-modal-heading">
-                    <span class="food-modal-kicker">CADASTRO DE ALIMENTOS</span>
-                    <h2>@(Editando ? "Editar alimento" : "Novo alimento")</h2>
-                    <p>Informe os dados do alimento e sua composição nutricional.</p>
-                </div>
-            </div>
-
             <EditForm Model="Formulario" OnValidSubmit="SalvarAlimento">
                 <div class="food-modal-body">
 
                     <div class="food-form-section">
                         <div class="food-form-section-heading">
-                            <img class="food-form-section-icon"
-                                 src="images/icons/ico_informacoes_alimento.png"
-                                 alt="" />
+                            
                             <div>
                                 <strong>Informações do alimento</strong>
                                 <small>Identificação, unidade e valor de aquisição</small>
@@ -8435,9 +8440,7 @@ else
 
                     <div class="food-form-section">
                         <div class="food-form-section-heading">
-                            <img class="food-form-section-icon nutrition-section-icon"
-                                 src="images/icons/ico_composicao_nutricional.png"
-                                 alt="" />
+                            
                             <div>
                                 <strong>Composição nutricional da preparação</strong>
                                 <small>Valores referentes a 100 g ou 100 ml</small>
