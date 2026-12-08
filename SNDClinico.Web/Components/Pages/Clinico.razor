@@ -4459,7 +4459,11 @@
     private int EditingTriageId { get; set; }
     private IEnumerable<TriageRow> FilteredTriages => TriageRowsForPeriod.Where(x =>
         MatchesTriageFilter(x, TriageFilter) &&
-        (string.IsNullOrWhiteSpace(TriageSearch) || $"{x.Name} {x.Bed} {x.NutritionalState}".Contains(TriageSearch, StringComparison.OrdinalIgnoreCase)));
+        (string.IsNullOrWhiteSpace(TriageSearch) || $"{x.Name} {x.Bed} {x.NutritionalState}".Contains(TriageSearch, StringComparison.OrdinalIgnoreCase)))
+        .OrderByDescending(x => ParseDate(x.AdmissionDate))
+        .ThenByDescending(x => ParseDate(x.TriageDate))
+        .ThenBy(x => x.Name, StringComparer.Create(CultureInfo.GetCultureInfo("pt-BR"), true))
+        .ThenBy(x => x.Id);
 
     private string FormName { get; set; } = "";
     private DateTime? FormBirthDate { get; set; }
