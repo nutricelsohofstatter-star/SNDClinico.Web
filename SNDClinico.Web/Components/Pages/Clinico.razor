@@ -318,7 +318,7 @@
                                 <div class="ti-period"><div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div></div>
                                 <div class="overview-metrics">
                                     <div class="overview-metric ti-kpi ti-kpi-0"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/icone-npo.png" alt="" /></div><span>Total de horas em NPO</span><strong>@NpoIndicatorFormat(hours) h</strong><small>Horas acumuladas no período</small></div>
-                                    <div class="overview-metric ti-kpi ti-kpi-1"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/paciente-npo.png?v=1" alt="" onerror="this.onerror=null;this.src=\x27/images/clinico/internacoes.png\x27;" /></div><span>Total de pacientes em NPO</span><strong>@patients</strong><small>Pacientes registrados no período</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-1 npo-patient-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/paciente-npo.png?v=1" alt="" onerror="this.onerror=null;this.src=\x27/images/clinico/internacoes.png\x27;" /></div><span>Total de pacientes em NPO</span><strong>@patients</strong><small>Pacientes registrados no período</small></div>
                                     <div class="overview-metric ti-kpi ti-kpi-2"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/dias-meta.png" alt="" /></div><span>Média geral por paciente</span><strong style="color:#16805c">@(patients == 0 ? "—" : NpoIndicatorFormat(hours / patients) + " h")</strong><small>Tempo médio em NPO no período</small></div>
                                 </div>
                                 <div class="ti-panels">
@@ -13058,5 +13058,13 @@
         .indicator-modal .overview-metric.adult-map-indicator-card { grid-template-columns:92px minmax(0,1fr) !important; }
         .indicator-modal .adult-map-indicator-card .ti-kpi-icon,
         .indicator-modal .adult-map-indicator-card img.ti-illustration { width:92px !important;height:92px !important; }
+    }
+
+    .indicator-modal .overview-metric.npo-patient-indicator-card { grid-template-columns:108px minmax(0,1fr) !important; column-gap:10px; }
+    .indicator-modal .npo-patient-indicator-card .ti-kpi-icon,
+    .indicator-modal .npo-patient-indicator-card img.ti-illustration { width:108px !important; height:108px !important; max-width:100%; object-fit:contain; background:transparent; }
+    @@media(max-width:570px) {
+        .indicator-modal .overview-metric.npo-patient-indicator-card { grid-template-columns:88px minmax(0,1fr) !important; }
+        .indicator-modal .npo-patient-indicator-card .ti-kpi-icon,.indicator-modal .npo-patient-indicator-card img.ti-illustration { width:88px !important;height:88px !important; }
     }
 </style>
