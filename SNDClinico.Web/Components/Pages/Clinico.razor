@@ -1577,7 +1577,7 @@
                         <label>Estado nutricional<select class="adult-nutritional-state-select" @bind="AdultFormNutritionalState">
 @foreach (var option in NutritionOptions(AdultFormNutritionalState)) { <option value="@option">@option</option> }
 </select></label>
-                        <label>Leito<input @bind="AdultFormBed" readonly="@(!AdultManual)" /></label>
+                        <label>Leito<input @bind="AdultFormBed" placeholder="Ex.: UTI - A, 303" /></label>
                     </div>
                 </section>
 
@@ -3591,7 +3591,9 @@
             : TriageRows.FirstOrDefault(x => x.Name.Equals(patient.Name, StringComparison.OrdinalIgnoreCase))?.Id ?? 0;
         AdultFormName = patient.Name; AdultFormBed = patient.Bed; AdultFormAge = patient.Age;
         AdultFormNutritionalState = patient.NutritionalState; AdultFormDiet = patient.Diet;
-        if (!AdultManual && AdultFormTriageId != 0) LoadAdultPatientFromTriage();
+        // Ao editar um mapa histórico, não substituir os dados registrados naquele dia pela triagem atual.
+        if (!AdultManual && AdultFormTriageId != 0 && !AdultFormBirthDate.HasValue)
+            AdultFormBirthDate = TriageRows.FirstOrDefault(x => x.Id == AdultFormTriageId)?.BirthDate;
         AdultFormSupplements = AdultSupplementOptions.Select(option =>
         {
             var saved = patient.Supplements.FirstOrDefault(x => x.Name.Equals(option.Name, StringComparison.OrdinalIgnoreCase));
