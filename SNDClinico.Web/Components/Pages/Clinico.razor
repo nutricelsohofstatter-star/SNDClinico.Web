@@ -349,9 +349,9 @@
                                 var emesisCount = fastingMonth.Count(x => string.Equals(x.Emesis, "Sim", StringComparison.OrdinalIgnoreCase));
                                 <div class="ti-period"><div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div></div>
                                 <div class="overview-metrics">
-                                    <div class="overview-metric ti-kpi ti-kpi-0"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/jejum-abreviacoes.png" alt="" /></div><span>Total de abreviações de jejum</span><strong>@fastingMonth.Count</strong><small>Registros de abreviação no período</small></div>
-                                    <div class="overview-metric ti-kpi ti-kpi-2"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/jejum-malto.png" alt="" /></div><span>Total que receberam malto</span><strong style="color:#16805c">@maltoCount</strong><small>Registros com recebimento de maltodextrina</small></div>
-                                    <div class="overview-metric ti-kpi ti-kpi-4"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/jejum-emese.png" alt="" /></div><span>Total que apresentaram êmese</span><strong style="color:#b45309">@emesisCount</strong><small>Registros com ocorrência de êmese</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-0 fasting-patient-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/paciente-abreviacao-jejum.png?v=1" alt="" onerror="this.onerror=null;this.src='/images/clinico/jejum-abreviacoes.png';" /></div><span>Total de abreviações de jejum</span><strong>@fastingMonth.Count</strong><small>Registros de abreviação no período</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-2 fasting-patient-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/paciente-maltodextrina.png?v=1" alt="" onerror="this.onerror=null;this.src='/images/clinico/jejum-malto.png';" /></div><span>Total que receberam malto</span><strong style="color:#16805c">@maltoCount</strong><small>Registros com recebimento de maltodextrina</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-4 fasting-patient-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/paciente-emese.png?v=1" alt="" onerror="this.onerror=null;this.src='/images/clinico/jejum-emese.png';" /></div><span>Total que apresentaram êmese</span><strong style="color:#b45309">@emesisCount</strong><small>Registros com ocorrência de êmese</small></div>
                                 </div>
                                 <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
                             }
@@ -13074,5 +13074,13 @@
     @@media(max-width:570px) {
         .indicator-modal .overview-metric.npo-hours-indicator-card { grid-template-columns:88px minmax(0,1fr) !important; }
         .indicator-modal .npo-hours-indicator-card .ti-kpi-icon,.indicator-modal .npo-hours-indicator-card img.ti-illustration { width:88px !important;height:88px !important; }
+    }
+
+    .indicator-modal .overview-metric.fasting-patient-indicator-card { grid-template-columns:108px minmax(0,1fr) !important; column-gap:10px; }
+    .indicator-modal .fasting-patient-indicator-card .ti-kpi-icon,
+    .indicator-modal .fasting-patient-indicator-card img.ti-illustration { width:108px !important; height:108px !important; max-width:100%; object-fit:contain; background:transparent; }
+    @@media(max-width:570px) {
+        .indicator-modal .overview-metric.fasting-patient-indicator-card { grid-template-columns:88px minmax(0,1fr) !important; }
+        .indicator-modal .fasting-patient-indicator-card .ti-kpi-icon,.indicator-modal .fasting-patient-indicator-card img.ti-illustration { width:88px !important;height:88px !important; }
     }
 </style>
