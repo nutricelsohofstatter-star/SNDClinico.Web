@@ -13459,4 +13459,31 @@
     .adult-modal .adult-entry-search .adult-search-input-wrap { width:100%; }
     .adult-modal .adult-identification-grid input:not([readonly]) { background:#fff; }
     @@media(max-width:600px) { .adult-modal .adult-entry-summary > .adult-entry-top { flex-wrap:wrap !important; gap:8px !important; } .adult-modal .adult-entry-source { flex:1 1 100% !important; width:100% !important; } }
+
+    /* Tipografia dos mapas alinhada à tabela de triagem. */
+    .adult-map-table.adult-diet-map-table,
+    .adult-map-table.pediatric-map-table { font-family:Inter,sans-serif; }
+    .adult-map-table.adult-diet-map-table thead th,
+    .adult-map-table.pediatric-map-table thead th {
+        font-size:10px; font-weight:800; line-height:1.35; letter-spacing:.12px;
+    }
+    .adult-map-table.adult-diet-map-table tbody td,
+    .adult-map-table.pediatric-map-table tbody td {
+        font-size:11px; line-height:1.5; overflow-wrap:anywhere; word-break:normal;
+    }
+    .adult-map-table.adult-diet-map-table .adult-patient-name,
+    .adult-map-table.pediatric-map-table .adult-patient-name {
+        font-size:11px; font-weight:800; letter-spacing:-.08px;
+    }
+    .adult-map-table.adult-diet-map-table .adult-state,
+    .adult-map-table.pediatric-map-table .adult-state {
+        font-size:9.5px; font-weight:750; line-height:1.25; padding:5px 8px;
+        max-width:100%; white-space:normal; box-sizing:border-box;
+    }
+    .adult-map-table.adult-diet-map-table .adult-value-stack,
+    .adult-map-table.pediatric-map-table .adult-value-stack {
+        font-size:11px; min-width:0;
+    }
+    .adult-map-table.adult-diet-map-table .adult-value-stack small,
+    .adult-map-table.pediatric-map-table .adult-value-stack small { font-size:9px; }
 </style>
