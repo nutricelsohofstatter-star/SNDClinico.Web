@@ -1512,6 +1512,14 @@
             <div class="adult-modal-body">
                 <section class="adult-patient-summary adult-patient-summary-compact">
                     <div class="adult-patient-picker adult-patient-picker-full adult-search-picker">
+                        <label>Origem do paciente</label>
+                        <div style="display:flex;gap:12px;flex-wrap:wrap;margin:8px 0">
+                            <button type="button" class="@(AdultManual ? "adult-cancel" : "adult-save")" disabled="@(EditingAdultPatientId != 0)" @onclick="() => SetAdultManual(false)">Paciente da triagem</button>
+                            <button type="button" class="@(AdultManual ? "adult-save" : "adult-cancel")" disabled="@(EditingAdultPatientId != 0)" @onclick="() => SetAdultManual(true)">Adicionar manualmente</button>
+                        </div>
+                        <label>Data do mapa<input type="date" @bind="AdultFormMapDate" disabled="@(EditingAdultPatientId != 0)" /></label>
+                        @if (!AdultManual)
+                        {
                         <label for="adult-triage-patient-search">Paciente da triagem</label>
                         <div class="adult-search-input-wrap">
                             <span class="adult-search-glass" aria-hidden="true">⌕</span>
@@ -1542,18 +1550,28 @@
                                 }
                             </div>
                         }
+                        }
                     </div>
                 </section>
 
                 <section class="adult-patient-identification">
                     <div class="adult-identification-grid">
-                        <label class="adult-identification-name">Nome completo<input value="@AdultFormName" readonly placeholder="Nome completo do paciente" /></label>
-                        <label>Data de nascimento<input value="@(AdultFormBirthDate?.ToString("dd/MM/yyyy") ?? "—")" readonly /></label>
-                        <label>Idade<input value="@(string.IsNullOrWhiteSpace(AdultFormAge) ? "—" : AdultFormAge)" readonly /></label>
+                        @if (AdultManual)
+                        {
+                            <label class="adult-identification-name">Nome completo<input @bind="AdultFormName" placeholder="Nome completo do paciente" /></label>
+                            <label>Data de nascimento<input type="date" @bind="AdultFormBirthDate" /></label>
+                            <label>Idade<input @bind="AdultFormAge" placeholder="Ex.: 58 anos" /></label>
+                        }
+                        else
+                        {
+                            <label class="adult-identification-name">Nome completo<input value="@AdultFormName" readonly placeholder="Nome completo do paciente" /></label>
+                            <label>Data de nascimento<input value="@(AdultFormBirthDate?.ToString("dd/MM/yyyy") ?? "—")" readonly /></label>
+                            <label>Idade<input value="@(string.IsNullOrWhiteSpace(AdultFormAge) ? "—" : AdultFormAge)" readonly /></label>
+                        }
                         <label>Estado nutricional<select class="adult-nutritional-state-select" @bind="AdultFormNutritionalState">
 @foreach (var option in NutritionOptions(AdultFormNutritionalState)) { <option value="@option">@option</option> }
 </select></label>
-                        <label>Leito<input value="@(string.IsNullOrWhiteSpace(AdultFormBed) ? "—" : AdultFormBed)" readonly /></label>
+                        <label>Leito<input @bind="AdultFormBed" readonly="@(!AdultManual)" /></label>
                     </div>
                 </section>
 
@@ -3170,6 +3188,7 @@
     // Mapa de dietas adulto — estrutura demonstrativa, pronta para integração posterior.
     private sealed class AdultMapPatient
     {
+        public bool ManualEntry { get; set; }
         public int Id { get; set; }
         public int TriageId { get; set; }
         public string MapDate { get; set; } = "";
@@ -3235,6 +3254,16 @@
     private string AdultProteinAdequacy => CalculateAdequacy(AdultFormProteinPrescribed, AdultFormProteinRecommended);
 
     private int AdultFormTriageId { get; set; }
+    private bool AdultManual { get; set; }
+    private DateTime? AdultFormMapDate { get; set; }
+    private const string AdultManualUnit = "MAPA_MANUAL";
+    private void SetAdultManual(bool manual)
+    {
+        if (AdultManual == manual) return;
+        ClearAdultPatientSelection();
+        AdultManual = manual;
+        ShowAdultPatientOptions = false;
+    }
     private string AdultPatientSearch { get; set; } = "";
     private bool ShowAdultPatientOptions { get; set; }
     private IEnumerable<TriageRow> FilteredAdultTriageRows => TriageRows
@@ -3290,6 +3319,8 @@
     private void ResetAdultPatientForm()
     {
         EditingAdultPatientId = 0;
+        AdultManual = false;
+        AdultFormMapDate = MapDate ?? DateTime.Today;
         AdultFormTriageId = 0;
         AdultPatientSearch = "";
         ShowAdultPatientOptions = false;
@@ -3470,12 +3501,17 @@
     private void EditAdultPatient(AdultMapPatient patient)
     {
         EditingAdultPatientId = patient.Id;
+        AdultManual = patient.ManualEntry;
+        AdultFormMapDate = ParseDate(patient.MapDate);
+        AdultFormBirthDate = patient.BirthDate;
+        AdultPatientSearch = patient.Name;
+        ShowAdultPatientOptions = false;
         AdultFormTriageId = patient.TriageId != 0
             ? patient.TriageId
             : TriageRows.FirstOrDefault(x => x.Name.Equals(patient.Name, StringComparison.OrdinalIgnoreCase))?.Id ?? 0;
         AdultFormName = patient.Name; AdultFormBed = patient.Bed; AdultFormAge = patient.Age;
         AdultFormNutritionalState = patient.NutritionalState; AdultFormDiet = patient.Diet;
-        if (AdultFormTriageId != 0) LoadAdultPatientFromTriage();
+        if (!AdultManual && AdultFormTriageId != 0) LoadAdultPatientFromTriage();
         AdultFormSupplements = AdultSupplementOptions.Select(option =>
         {
             var saved = patient.Supplements.FirstOrDefault(x => x.Name.Equals(option.Name, StringComparison.OrdinalIgnoreCase));
@@ -3508,7 +3544,9 @@
     {
         Id = id,
         TriageId = AdultFormTriageId,
-        MapDate = MapDateDisplay,
+        MapDate = FormatDate(AdultFormMapDate),
+        ManualEntry = AdultManual,
+        BirthDate = AdultFormBirthDate,
         Bed = AdultFormBed,
         Name = AdultFormName,
         Age = AdultFormAge,
@@ -3534,27 +3572,65 @@
 
     private async Task SaveAdultPatient()
     {
-        var admissionId = await ResolveAdmissionIdAsync(AdultFormTriageId, AdultFormName);
-        if (admissionId <= 0)
-        {
-            ToastMessage = "Selecione um paciente com internação válida importada do Salux.";
-            return;
-        }
         if (string.IsNullOrWhiteSpace(AdultFormName) || string.IsNullOrWhiteSpace(AdultFormBed))
         {
             ToastMessage = "Informe o nome completo e o leito do paciente.";
             return;
         }
-
-        var item = BuildAdultPatient(EditingAdultPatientId);
-        item.TriageId = admissionId;
-        if (!DateTime.TryParseExact(item.MapDate, "dd/MM/yyyy", CultureInfo.GetCultureInfo("pt-BR"), DateTimeStyles.None, out var mapDate))
+        if (!AdultFormMapDate.HasValue || AdultFormMapDate.Value.Date > DateTime.Today ||
+            (AdultFormBirthDate.HasValue && AdultFormBirthDate.Value.Date > AdultFormMapDate.Value.Date))
         {
-            ToastMessage = "Informe uma data válida para o mapa adulto.";
+            ToastMessage = "Informe uma data válida para o mapa e nascimento.";
             return;
         }
-        await SaveClinicalRecordAsync(admissionId, "MAPA_ADULTO", mapDate, item, EditingAdultPatientId);
+        var mapDate = AdultFormMapDate.Value.Date;
+        if (AdultManual && AdultFormBirthDate.HasValue && string.IsNullOrWhiteSpace(AdultFormAge))
+        {
+            var birth = AdultFormBirthDate.Value.Date;
+            var age = mapDate.Year - birth.Year;
+            if (birth.AddYears(age) > mapDate) age--;
+            AdultFormAge = $"{age} anos";
+        }
+        var item = BuildAdultPatient(EditingAdultPatientId);
+        var admissionId = AdultFormTriageId;
+        if (AdultManual && EditingAdultPatientId == 0)
+        {
+            await using var transaction = await Db.Database.BeginTransactionAsync();
+            var patient = new PacienteClinico
+            {
+                NumeroFia = "M" + Guid.NewGuid().ToString("N").Substring(0, 15),
+                NomeCompleto = AdultFormName.Trim(),
+                DataNascimento = AdultFormBirthDate.HasValue ? DateOnly.FromDateTime(AdultFormBirthDate.Value) : null
+            };
+            Db.PacientesClinicos.Add(patient);
+            await Db.SaveChangesAsync();
+            var admission = new InternacaoClinica
+            {
+                PacienteClinicoId = patient.Id,
+                DataInternacao = DateOnly.FromDateTime(mapDate),
+                Unidade = AdultManualUnit,
+                Ativa = false,
+                ImportadaEm = DateTime.UtcNow,
+                AtualizadaEm = DateTime.UtcNow
+            };
+            Db.InternacoesClinicas.Add(admission);
+            await Db.SaveChangesAsync();
+            item.TriageId = admission.Id;
+            await SaveClinicalRecordAsync(admission.Id, "MAPA_ADULTO", mapDate, item);
+            await transaction.CommitAsync();
+        }
+        else
+        {
+            if (admissionId <= 0 || !await Db.InternacoesClinicas.AnyAsync(x => x.Id == admissionId))
+            {
+                ToastMessage = "Selecione um paciente válido da triagem.";
+                return;
+            }
+            item.TriageId = admissionId;
+            await SaveClinicalRecordAsync(admissionId, "MAPA_ADULTO", mapDate, item, EditingAdultPatientId);
+        }
         await LoadAdultMapRecordsAsync();
+        MapDate = AdultFormMapDate;
         AdultMapDateApplied = MapDate;
         ShowAdultPatientModal = false;
         ToastMessage = "Terapia nutricional adulta salva no histórico do paciente.";
@@ -3562,9 +3638,13 @@
 
     private async Task SaveAdultPatientAndNext()
     {
+        var manual = AdultManual;
         await SaveAdultPatient();
         if (!ShowAdultPatientModal)
+        {
             OpenAdultPatientModal();
+            AdultManual = manual;
+        }
     }
 
     private void CopyPreviousAdultPatient()
@@ -4280,6 +4360,7 @@
     private async Task LoadCentralAdmissionsAsync()
     {
         var admissions = await Db.InternacoesClinicas.AsNoTracking()
+            .Where(x => x.Unidade != AdultManualUnit)
             .Include(x => x.Paciente)
             .OrderByDescending(x => x.DataInternacao)
             .ToListAsync();
