@@ -63,7 +63,7 @@ public static class AccountEndpoints
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <meta name="theme-color" content="#102b46">
-            <title>Acesso | SND Clínico</title>
+            <title>Acesso | SND Hospitalar</title>
             <style>
                 * { box-sizing: border-box; }
 
@@ -359,36 +359,45 @@ public static class AccountEndpoints
                     .painel { min-height: 235px; }
                     .formulario { padding: 30px 21px 34px; }
                 }
+            
+                .painel {
+                    background: linear-gradient(115deg, #062c50 0%, #064b68 52%, rgba(0,151,151,.65) 100%);
+                    background-image: linear-gradient(120deg,#062c50 0%,rgba(5,65,92,.97) 40%,rgba(0,138,151,.65) 100%),url('/images/modulo-producao.jpg');
+                    background-size: cover; background-position:center,right bottom;
+                }
+                .painel::before {right:-180px;top:55px;width:620px;height:620px;border-color:rgba(107,238,230,.16);box-shadow:0 0 0 48px rgba(55,223,213,.06),0 0 0 96px rgba(55,223,213,.04);}
+                .marca .logo-snd {width:190px;height:76px;object-fit:contain;display:block;background:rgba(255,255,255,.96);border-radius:12px;padding:8px 12px;}
+                .painel-conteudo {position:relative;padding:32px 0;}
+                .painel h1 {font-size:clamp(32px,3.6vw,46px);line-height:1.13;letter-spacing:-1.4px;}
+                .painel h1::after {content:"";display:block;width:45px;height:4px;border-radius:3px;background:#25e0d4;margin-top:20px;}
+                .painel p {color:#eef9ff;line-height:1.6;font-size:15px;}
+                .formulario h2 {font-size:34px;color:#102f4b;}
+                .botao {position:relative;background:linear-gradient(105deg,#06556e,#009b99);border-radius:10px;}
+                .seta-entrada {position:absolute;right:20px;font-size:22px;line-height:1;}
+                .mostrar::before {content:"";display:inline-block;width:15px;height:15px;vertical-align:middle;margin-right:5px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E") center/contain no-repeat;}
+                .senha input {padding-right:105px;}
+                @media(max-width:760px) { .marca .logo-snd {width:145px;height:58px;} .painel h1 {font-size:32px;} .formulario h2 {font-size:29px;} }
             </style>
         </head>
         <body>
             <main class="container">
                 <section class="painel">
-                    <div class="marca">
-                        <div class="simbolo" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                 stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M12 3v18M3 12h18" />
-                            </svg>
-                        </div>
-                        <span>SND CLÍNICO</span>
-                    </div>
+                    <div class="marca"><img class="logo-snd" src="/images/clinico/snd-logo.png" alt="SND"></div>
                     <div class="painel-conteudo">
-                        <h1>Nutrição hospitalar com inteligência.</h1>
+                        <h1>Gestão nutricional integrada.</h1>
                         <p>
-                            Gestão clínica e nutricional em um ambiente
-                            integrado, organizado e seguro.
+                            Assistência clínica e produção hospitalar em uma única plataforma segura e organizada.
                         </p>
                     </div>
                     <div class="rodape-painel">
-                        SISTEMA DE NUTRIÇÃO E DIETÉTICA
+                        SERVIÇO DE NUTRIÇÃO E DIETÉTICA
                     </div>
                 </section>
 
                 <section class="formulario">
-                    <h2>Bem-vindo</h2>
+                    <h2>Bem-vindo!</h2>
                     <p class="subtitulo">
-                        Entre com suas credenciais para continuar.
+                        Acesse sua conta para continuar.
                     </p>
 
                     {{mensagemHtml}}
@@ -439,7 +448,7 @@ public static class AccountEndpoints
                         </div>
 
                         <button class="botao" type="submit">
-                            <span class="texto-botao">Entrar no sistema</span>
+                            <span class="texto-botao">Entrar no sistema</span><span class="seta-entrada" aria-hidden="true">→</span>
                         </button>
                     </form>
 
@@ -450,7 +459,7 @@ public static class AccountEndpoints
                             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
                             <path d="m9 12 2 2 4-4" />
                         </svg>
-                        Ambiente protegido · SND Clínico
+                        Ambiente seguro e protegido
                     </div>
                 </section>
             </main>
