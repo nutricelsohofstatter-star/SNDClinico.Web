@@ -6361,6 +6361,25 @@
     .food-registration-clinical .food-form-section-heading small { display:block; color:#7b8b99; }
     .food-registration-clinical .food-modal-footer { flex-shrink:0; background:#f8fafc !important; border-top:1px solid #e2eaf0 !important; }
     @@media(max-width:600px) { .food-registration-clinical .food-registration-logo {width:78px;flex-basis:78px;} .food-registration-clinical .food-modal-brand {gap:8px !important;} .food-registration-clinical .food-modal-brand h2 {font-size:15px !important;} .food-registration-clinical .food-modal-header {padding:12px !important;} }
+
+    .prod-app .recipe-page .food-new-button.recipe-new-clinical {
+        display:inline-flex !important;align-items:center !important;justify-content:center !important;gap:8px !important;
+        min-height:43px !important;padding:8px 15px !important;background:#fff !important;color:#245d88 !important;
+        border:1px solid #dbe6ef !important;border-radius:11px !important;box-shadow:0 3px 9px #173f6208 !important;
+        font:700 12px Inter,sans-serif !important;
+    }
+    .prod-app .recipe-page .food-new-button.recipe-new-clinical img {width:23px;height:23px;object-fit:contain;}
+    .prod-app .recipe-page .food-new-button.recipe-new-clinical:hover {background:#f5faff !important;border-color:#a5c8e5 !important;}
+    .recipe-create-modal.recipe-create-clinical {width:min(760px,calc(100vw - 32px)) !important;max-height:calc(100dvh - 36px) !important;background:#fff !important;display:flex !important;flex-direction:column !important;overflow:hidden !important;}
+    .recipe-create-clinical .recipe-create-topbar {display:flex !important;align-items:center !important;justify-content:space-between !important;gap:12px !important;padding:16px 20px !important;min-height:76px !important;flex-shrink:0;background:#d8e9f7 !important;border-bottom:1px solid #bfd8ed !important;}
+    .recipe-create-clinical .recipe-create-brand {display:flex !important;align-items:center !important;gap:18px !important;min-width:0;}
+    .recipe-create-clinical .recipe-create-logo {width:108px;height:48px;object-fit:contain;flex:0 0 108px;}
+    .recipe-create-clinical .recipe-create-brand h2 {color:#173d5b !important;font:750 18px/1.3 Inter,sans-serif !important;margin:0 !important;}
+    .recipe-create-clinical .food-modal-close {width:32px !important;height:32px !important;border-radius:8px !important;background:#fff !important;border:1px solid #d5e2ed !important;color:#42627d !important;flex-shrink:0;}
+    .recipe-create-clinical form {min-height:0;display:flex !important;flex-direction:column !important;flex:1 1 auto;overflow:hidden;}
+    .recipe-create-clinical .recipe-create-body {min-height:0;overflow-y:auto !important;flex:1 1 auto;padding:20px !important;background:#fff !important;}
+    .recipe-create-clinical footer {flex-shrink:0;background:#f8fafc !important;border-top:1px solid #e2eaf0 !important;}
+    @@media(max-width:600px) {.recipe-create-clinical .recipe-create-logo {width:78px;flex-basis:78px;} .recipe-create-clinical .recipe-create-brand {gap:8px !important;} .recipe-create-clinical .recipe-create-brand h2 {font-size:15px !important;} .recipe-create-clinical .recipe-create-topbar {padding:12px !important;}}
 </style>
 
 <div class="prod-app">
@@ -6735,7 +6754,7 @@
                                     <p>Preparações com ingredientes, rendimento, custo e composição nutricional calculados automaticamente.</p>
                                 </div>
                             </div>
-                            <button class="food-new-button" @onclick="AbrirNovaFicha"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg> Nova ficha técnica</button>
+                            <button type="button" class="food-new-button recipe-new-clinical" @onclick="AbrirNovaFicha"><img src="/images/icons/ico_fichas_tecnicas.png" alt="" /><span>Nova ficha técnica</span></button>
                         </div>
                         <div class="recipe-search-toolbar">
                             <div class="recipe-search-box">
@@ -8299,22 +8318,14 @@ else
 @if (FichaModalAberto)
 {
     <div class="recipe-create-backdrop" @onclick="FecharFichaModal">
-        <section class="recipe-create-modal" @onclick:stopPropagation="true">
+        <section class="recipe-create-modal recipe-create-clinical" role="dialog" aria-modal="true" aria-labelledby="recipe-create-title" @onclick:stopPropagation="true">
             <header class="recipe-create-topbar">
                 <div class="recipe-create-brand">
-                    <span class="recipe-create-brand-mark">SND</span>
-                    <span>Produção <b>·</b> Fichas técnicas</span>
+                    <img class="recipe-create-logo" src="/images/clinico/snd-logo.png" alt="SND" />
+                    <h2 id="recipe-create-title">Produção - Nova ficha técnica</h2>
                 </div>
                 <button type="button" class="food-modal-close" @onclick="FecharFichaModal" aria-label="Fechar">×</button>
             </header>
-            <div class="recipe-create-intro">
-                <img src="images/icons/ico_fichas_tecnicas.png" class="recipe-create-3d-icon" alt="" />
-                <div>
-                    <span class="recipe-create-kicker">FICHAS TÉCNICAS</span>
-                    <h2>Nova ficha técnica</h2>
-                    <p>Informe os dados iniciais da preparação.</p>
-                </div>
-            </div>
             <EditForm Model="FichaFormulario" OnValidSubmit="CriarFichaEEditar">
                 <div class="recipe-create-body">
                     <div class="food-form-field"><label>Nome da preparação</label><InputText class="food-input" @bind-Value="FichaFormulario.Nome" placeholder="Digite o nome da preparação" /></div>
