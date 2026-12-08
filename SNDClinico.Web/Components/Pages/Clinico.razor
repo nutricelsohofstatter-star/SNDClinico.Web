@@ -1500,14 +1500,14 @@
 
 @if (ShowAdultPatientModal)
 {
-    <div class="adult-modal-backdrop" @onclick="CloseAdultPatientModal">
+    <div class="adult-modal-backdrop">
         <section class="adult-modal" role="dialog" aria-modal="true" aria-labelledby="adult-modal-title" @onclick:stopPropagation="true">
             <header class="adult-modal-header">
                 <div class="adult-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div>
                 <div class="adult-modal-title">
                     <h2 id="adult-modal-title">Clínico - @(EditingAdultPatientId == 0 ? "Registrar terapia nutricional" : "Editar terapia nutricional")</h2>
                 </div>
-                <button class="adult-modal-close" @onclick="CloseAdultPatientModal">×</button>
+                <button type="button" class="adult-modal-close" aria-label="Fechar" @onclick="CloseAdultPatientModal">×</button>
             </header>
             <div class="adult-modal-body">
                 <section class="adult-patient-summary adult-entry-summary">
@@ -1634,7 +1634,7 @@
             </div>
             <footer class="adult-modal-footer">
                 <span>@(EditingAdultPatientId == 0 ? "Nova terapia nutricional" : "Editando terapia nutricional")</span>
-                <div><button class="adult-cancel" @onclick="CloseAdultPatientModal">Cancelar</button><button class="adult-save" @onclick="SaveAdultPatient">Salvar e fechar</button><button class="adult-save-next" @onclick="SaveAdultPatientAndNext">Salvar e próximo</button></div>
+                <div><button type="button" class="adult-cancel" @onclick="CloseAdultPatientModal">Cancelar</button><button type="button" class="adult-save" @onclick="SaveAdultPatient">Salvar e fechar</button><button type="button" class="adult-save-next" @onclick="SaveAdultPatientAndNext">Salvar e próximo</button></div>
             </footer>
         </section>
     </div>
