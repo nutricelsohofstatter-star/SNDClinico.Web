@@ -15,6 +15,10 @@
 @using ExcelDataReader
 
 <PageTitle>SND Clínico</PageTitle>
+@if (!string.IsNullOrWhiteSpace(ClinicalSettingsError))
+{
+    <div role="alert" style="position:fixed;bottom:18px;right:18px;z-index:99999;max-width:420px;background:#fff1f2;color:#991b1b;padding:14px;border:1px solid #fecdd3;border-radius:10px">@ClinicalSettingsError</div>
+}
 
 <div class="clinico-app">
     <aside class="sidebar">
@@ -2695,6 +2699,7 @@
     }
     private async Task SaveAdultDiet(ClinicalSettingGroup group)
     {
+        if (!ClinicalSettingsReady || ClinicalSettingsSaving) { ClinicalSettingsError = "Gravação indisponível. Feche e reabra as configurações."; return; }
         var d = AdultDietDraft;
         if (d == null) return;
         d.Name = d.Name.Trim();
@@ -2715,6 +2720,7 @@
     }
     private async Task RemoveAdultDiet(ClinicalSettingGroup group)
     {
+        if (!ClinicalSettingsReady || ClinicalSettingsSaving) { ClinicalSettingsError = "Gravação indisponível. Feche e reabra as configurações."; return; }
         var item = AdultDietDelete; if (item == null) return;
         var index = group.Items.IndexOf(item); if (index < 0) return;
         group.Items.RemoveAt(index);
@@ -2724,6 +2730,7 @@
     private ClinicalSettingOption? NutritionDeleteItem;
     private async Task DeleteNutritionPreview(ClinicalSettingGroup group)
     {
+        if (!ClinicalSettingsReady || ClinicalSettingsSaving) { ClinicalSettingsError = "Gravação indisponível. Feche e reabra as configurações."; return; }
         var item = NutritionDeleteItem;
         if (item == null) return;
         var index = group.Items.IndexOf(item);
@@ -2738,24 +2745,59 @@
         if (!string.IsNullOrWhiteSpace(current) && !names.Contains(current)) names.Add(current);
         return names;
     }
+    private string? ClinicalSettingsVersion;
+    private bool ClinicalSettingsReady, ClinicalSettingsSaving;
+    private string ClinicalSettingsError = "";
     private async Task LoadSettingsAsync()
     {
-        await Db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS snd_clinical_settings (id integer PRIMARY KEY, payload text NOT NULL)");
-        var rows = await Db.Database.SqlQueryRaw<string>("SELECT payload AS \"Value\" FROM snd_clinical_settings WHERE id = 1").ToListAsync();
-        if (rows.Count > 0)
+        ClinicalSettingsReady = false;
+        try
         {
-            var groups = System.Text.Json.JsonSerializer.Deserialize<List<ClinicalSettingGroup>>(rows[0]);
-            if (groups != null) ClinicalSettingGroups = groups;
+            await Db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS snd_clinical_settings (id integer PRIMARY KEY, payload text NOT NULL)");
+            var initial = JsonSerializer.Serialize(ClinicalSettingGroups);
+            await Db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO snd_clinical_settings (id,payload) VALUES (1,{initial}) ON CONFLICT (id) DO NOTHING");
+            var rows = await Db.Database.SqlQueryRaw<string>("SELECT payload AS \"Value\" FROM snd_clinical_settings WHERE id = 1").ToListAsync();
+            var payload = rows.Single();
+            var groups = JsonSerializer.Deserialize<List<ClinicalSettingGroup>>(payload) ?? throw new InvalidOperationException("Configurações inválidas.");
+            ClinicalSettingGroups = groups;
+            ClinicalSettingsVersion = payload;
+            ClinicalSettingsReady = true;
+            ClinicalSettingsError = "";
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex.GetType().Name);
+            ClinicalSettingsError = "Não foi possível carregar as configurações do banco. Atualize a página antes de alterar opções.";
+            ToastMessage = ClinicalSettingsError;
         }
     }
     private async Task PersistSettingsAsync()
     {
-        await Db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS snd_clinical_settings (id integer PRIMARY KEY, payload text NOT NULL)");
-        var payload = System.Text.Json.JsonSerializer.Serialize(ClinicalSettingGroups);
-        await Db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO snd_clinical_settings (id,payload) VALUES (1,{payload}) ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload");
+        if (!ClinicalSettingsReady || ClinicalSettingsVersion == null || ClinicalSettingsSaving)
+            throw new InvalidOperationException("Configurações indisponíveis.");
+        ClinicalSettingsSaving = true;
+        try
+        {
+            var payload = JsonSerializer.Serialize(ClinicalSettingGroups);
+            var previous = ClinicalSettingsVersion;
+            var affected = await Db.Database.ExecuteSqlInterpolatedAsync($"UPDATE snd_clinical_settings SET payload = {payload} WHERE id = 1 AND payload = {previous}");
+            if (affected != 1)
+                throw new InvalidOperationException("Configurações modificadas em outra sessão.");
+            ClinicalSettingsVersion = payload;
+            ClinicalSettingsError = "";
+            ToastMessage = "Configuração salva no PostgreSQL.";
+        }
+        catch
+        {
+            ClinicalSettingsReady = false;
+            ClinicalSettingsError = "Gravação não confirmada ou dados alterados em outra sessão. Feche e reabra as configurações para recarregar a versão atual.";
+            throw;
+        }
+        finally { ClinicalSettingsSaving = false; }
     }
     private async Task ToggleSettingAsync(ClinicalSettingOption item)
     {
+        if (!ClinicalSettingsReady || ClinicalSettingsSaving) { ClinicalSettingsError = "Gravação indisponível. Feche e reabra as configurações."; return; }
         item.Active = !item.Active;
         try { await PersistSettingsAsync(); } catch (Exception ex) { item.Active = !item.Active; Console.Error.WriteLine(ex); ToastMessage = "Não foi possível salvar a situação."; }
     }
@@ -2787,6 +2829,7 @@
     }
     private async Task SaveNutritionOption(ClinicalSettingGroup group)
     {
+        if (!ClinicalSettingsReady || ClinicalSettingsSaving) { ClinicalSettingsError = "Gravação indisponível. Feche e reabra as configurações."; return; }
         var name = NutritionEditName.Trim();
         if (name.Length == 0 || group.Items.Any(x => x != NutritionEditingItem && string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)))
         { NutritionEditError = "Informe um nome válido e não duplicado."; return; }
@@ -2803,13 +2846,22 @@
     }
     private ClinicalSettingGroup? SelectedClinicalSettingGroup { get; set; }
 
-    private void OpenClinicalSettings(ClinicalSettingGroup group) => SelectedClinicalSettingGroup = group;
+    private async Task OpenClinicalSettings(ClinicalSettingGroup group)
+    {
+        if (ClinicalSettingsSaving) return;
+        var title = group.Title;
+        await LoadSettingsAsync();
+        if (!ClinicalSettingsReady) return;
+        NutritionEditorOpen = false; NutritionDeleteItem = null; NutritionEditingItem = null;
+        AdultDietDraft = null; AdultDietOriginal = null; AdultDietDelete = null;
+        SelectedClinicalSettingGroup = ClinicalSettingGroups.FirstOrDefault(x => x.Title == title);
+    }
     private void CloseClinicalSettings() { SelectedClinicalSettingGroup = null; AdultDietDraft = null; AdultDietDelete = null; AdultDietError = ""; }
 
-    private void HandleClinicalSettingsKey(KeyboardEventArgs e, ClinicalSettingGroup group)
+    private async Task HandleClinicalSettingsKey(KeyboardEventArgs e, ClinicalSettingGroup group)
     {
         if (e.Key is "Enter" or " ")
-            OpenClinicalSettings(group);
+            await OpenClinicalSettings(group);
     }
 
     private string GetClinicalSettingImage(string title) => title switch
@@ -2826,6 +2878,7 @@
 
     private async Task AddClinicalOption(ClinicalSettingGroup group)
     {
+        if (!ClinicalSettingsReady || ClinicalSettingsSaving) { ClinicalSettingsError = "Gravação indisponível. Feche e reabra as configurações."; return; }
         var value = group.NewValue.Trim();
         if (string.IsNullOrWhiteSpace(value)) { ToastMessage = "Informe o nome da opção que deseja adicionar."; return; }
         if (group.Items.Any(x => string.Equals(x.Name, value, StringComparison.OrdinalIgnoreCase))) { ToastMessage = "Essa opção já está cadastrada neste grupo."; return; }
@@ -2836,6 +2889,7 @@
     }
     private async Task RemoveClinicalOption(ClinicalSettingGroup group, ClinicalSettingOption option)
     {
+        if (!ClinicalSettingsReady || ClinicalSettingsSaving) { ClinicalSettingsError = "Gravação indisponível. Feche e reabra as configurações."; return; }
         var index = group.Items.IndexOf(option);
         if (index < 0) return;
         group.Items.RemoveAt(index);
