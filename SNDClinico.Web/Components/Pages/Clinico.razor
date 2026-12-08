@@ -4320,8 +4320,8 @@
 
             var latestTriage = patientHistory
                 .Where(x => x.Modulo == "TRIAGEM")
-                .OrderByDescending(x => x.DataReferencia)
-                .ThenByDescending(x => x.AtualizadoEm)
+                .OrderByDescending(x => x.AtualizadoEm)
+                .ThenByDescending(x => x.DataReferencia)
                 .FirstOrDefault();
 
             if (latestTriage is not null)
@@ -4330,7 +4330,7 @@
                 var root = document.RootElement;
                 row.Bed = ReadPayloadString(root, "leito") ?? "—";
                 row.TriageDate = ReadPayloadDate(root, "dataTriagem")?.ToString("dd/MM/yyyy")
-                    ?? latestTriage.DataReferencia.ToString("dd/MM/yyyy");
+                    ?? (root.TryGetProperty("dataTriagem", out _) ? "—" : latestTriage.DataReferencia.ToString("dd/MM/yyyy"));
                 row.NutritionalState = ReadPayloadString(root, "estadoNutricional") ?? "Não avaliado";
                 row.Result = ReadPayloadString(root, "resultado") ?? "Pendente";
                 row.Assistance = ReadPayloadString(root, "nivelAssistencia") ?? "Não definido";
@@ -4338,7 +4338,7 @@
                 row.DiagnosisMethod = ReadPayloadString(root, "metodoDiagnostico") ?? "";
                 row.Diagnosis = ReadPayloadString(root, "diagnostico") ?? "";
                 row.RetriageDate = ReadPayloadDate(root, "dataRetrIagemPrevista")?.ToString("dd/MM/yyyy") ?? "—";
-                row.Status = "aberto";
+                row.Status = ParseDate(row.TriageDate).HasValue ? "aberto" : "pendente";
             }
 
             var latestReturn = patientHistory
@@ -4544,7 +4544,7 @@
             return;
         }
 
-        var triageDate = FormTriageDate ?? DateTime.Today;
+        var triageDate = FormTriageDate;
         var payload = JsonSerializer.Serialize(new
         {
             paciente = admission.Paciente.NomeCompleto,
@@ -4559,11 +4559,12 @@
             diagnostico = FormDiagnosis,
             dataRetrIagemPrevista = FormRetriageDate
         });
-        var referenceDate = DateOnly.FromDateTime(triageDate);
+        // DataReferencia é obrigatória no histórico; não representa triagem realizada quando dataTriagem é nula.
+        var referenceDate = DateOnly.FromDateTime(triageDate ?? DateTime.Today);
         var existingEvaluation = await Db.RegistrosClinicos
             .Where(x => x.InternacaoClinicaId == admission.Id
                 && x.Modulo == "TRIAGEM"
-                && x.DataReferencia == referenceDate)
+                && (!triageDate.HasValue || x.DataReferencia == referenceDate))
             .OrderByDescending(x => x.AtualizadoEm)
             .FirstOrDefaultAsync();
 
@@ -4597,9 +4598,9 @@
         row.DiagnosisMethod = FormDiagnosisMethod;
         row.Diagnosis = FormDiagnosis;
         row.RetriageDate = FormatDate(FormRetriageDate);
-        row.Status = "aberto";
+        row.Status = triageDate.HasValue ? "aberto" : "pendente";
         ShowTriageModal = false;
-        ToastMessage = "Triagem salva no banco de dados.";
+        ToastMessage = triageDate.HasValue ? "Triagem salva no banco de dados." : "Dados salvos. Triagem permanece pendente.";
     }
     private void RegisterReturn(TriageRow row)
     {
