@@ -366,7 +366,7 @@ public static class AccountEndpoints
                     background-size: cover; background-position:center,right bottom;
                 }
                 .painel::before {right:-180px;top:55px;width:620px;height:620px;border-color:rgba(107,238,230,.16);box-shadow:0 0 0 48px rgba(55,223,213,.06),0 0 0 96px rgba(55,223,213,.04);}
-                .marca .logo-snd {width:210px;height:82px;object-fit:contain;display:block;background:transparent;border:0;border-radius:0;padding:0;filter:drop-shadow(0 1px 1px rgba(255,255,255,.75)) drop-shadow(0 3px 8px rgba(132,223,255,.38));}
+                .marca .logo-snd {width:210px;height:82px;object-fit:contain;display:block;background:transparent;border:0;border-radius:0;padding:0;filter:none;}
                 .painel-conteudo {position:relative;padding:32px 0;}
                 .painel h1 {font-size:clamp(32px,3.6vw,46px);line-height:1.13;letter-spacing:-1.4px;}
                 .painel h1::after {content:"";display:block;width:45px;height:4px;border-radius:3px;background:#25e0d4;margin-top:20px;}
