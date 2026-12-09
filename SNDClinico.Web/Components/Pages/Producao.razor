@@ -8053,35 +8053,58 @@ else if (secao == "configuracoes")
 @if (ModalSaida)
 {
     <div class="stock-modal-backdrop">
-        <section class="stock-modal" role="dialog" aria-modal="true" aria-labelledby="stock-saida-title" @onclick:stopPropagation="true">
+        <section class="stock-modal stock-saida-modal" role="dialog" aria-modal="true" aria-labelledby="stock-saida-title" @onclick:stopPropagation="true">
             <header class="stock-dialog-brandbar">
-                <div class="stock-dialog-brand"><img src="images/clinico/snd-logo.png" alt="SND" style="width:90px;height:40px;object-fit:contain" /><span>Produção · Estoque Interno</span></div>
+                <div class="stock-dialog-brand"><img src="images/clinico/snd-logo.png" alt="SND" /><h2 id="stock-saida-title">Produção - Registrar saída</h2></div>
                 <button type="button" class="stock-dialog-close" aria-label="Fechar" disabled="@GravandoProducao" @onclick="FecharSaida">×</button>
             </header>
-            <div class="stock-modal-hero">
-                <img src="images/icons/ico_estoque_movimentacoes.png" alt="" />
-                <div class="stock-modal-hero-copy"><h2 id="stock-saida-title">Registrar saída</h2><p>Selecione o produto e o lote para registrar a baixa de estoque.</p></div>
-            </div>
             <div class="stock-dialog-body">
                 <div class="stock-form-grid">
-                    <label>Produto *<select @bind="SaidaProdutoId" @bind:after="SelecionarProdutoSaida" disabled="@GravandoProducao"><option value="0">Selecione o alimento</option>
-                        @foreach (var produto in Produtos.Where(p => p.Ativo && SaldoLivre(p.Id) > 0).OrderBy(p => p.Nome))
-                        { <option value="@produto.Id">@produto.Nome (@produto.UnidadeMedida)</option> }
-                    </select></label>
-                    <label>Lote *<select @bind="SaidaLoteId" disabled="@GravandoProducao"><option value="0">Selecione o lote</option>
+                    <div class="stock-saida-picker">
+                        <label for="saida-produto-busca">Produto *</label>
+                        <div class="stock-saida-search">
+                            <input id="saida-produto-busca" type="text" value="@SaidaBuscaProduto" @oninput="BuscarProdutoSaida" @onfocus="() => SaidaMostrarProdutos = true" placeholder="Digite o nome do alimento..." autocomplete="off" disabled="@GravandoProducao" />
+                            @if (SaidaProdutoId > 0) { <button type="button" class="stock-saida-clear" @onclick="LimparProdutoSaida" disabled="@GravandoProducao" aria-label="Limpar produto">×</button> }
+                        </div>
+                        @if (SaidaMostrarProdutos)
+                        {
+                            <div class="stock-saida-options">
+                                @foreach (var produto in ProdutosFiltradosSaida)
+                                {
+                                    <button type="button" @onclick="() => EscolherProdutoSaida(produto.Id)" disabled="@GravandoProducao">@produto.Nome (@produto.UnidadeMedida)</button>
+                                }
+                                @if (!ProdutosFiltradosSaida.Any()) { <small>Nenhum alimento com saldo disponível.</small> }
+                            </div>
+                        }
+                    </div>
+                    <label>Lote *<select @bind="SaidaLoteId" @bind:after="AlterarLoteSaida" disabled="@GravandoProducao"><option value="0">Selecione o lote</option>
                         @foreach (var lote in LotesDisponiveisSaida)
-                        { <option value="@lote.Id">@lote.Codigo · Val. @lote.Validade.ToString("dd/MM/yyyy") · @lote.Quantidade.ToString("N3", Pt) @lote.Unidade</option> }
+                        { <option value="@lote.Id">@lote.Codigo · Val. @lote.Validade.ToString("dd/MM/yyyy")</option> }
                     </select></label>
-                    <label>Quantidade (@(Lotes.FirstOrDefault(l => l.Id == SaidaLoteId)?.Unidade ?? "unidade")) *<input type="number" min="0.001" step="0.001" @bind="SaidaQuantidade" disabled="@GravandoProducao" /></label>
+                    <label>Quantidade (@(LoteSelecionadoSaida?.Unidade ?? "unidade")) *
+                        <input type="number" min="0.001" step="0.001" max="@SaldoLimiteSaida.ToString(CultureInfo.InvariantCulture)" @bind="SaidaQuantidade" @bind:event="oninput" class="@(SaidaExcedeSaldo ? "stock-saida-invalid" : "")" aria-invalid="@(SaidaExcedeSaldo ? "true" : "false")" disabled="@GravandoProducao" />
+                        @if (LoteSelecionadoSaida != null)
+                        {
+                            <small class="stock-saida-balance">Saldo disponível: @SaldoLimiteSaida.ToString("N3", Pt) @LoteSelecionadoSaida.Unidade</small>
+                        }
+                        @if (SaidaExcedeSaldo)
+                        {
+                            <small class="stock-saida-warning" role="alert">A quantidade informada é maior que o saldo disponível do lote.</small>
+                        }
+                    </label>
                     <label>Destino *<select @bind="SaidaDestino" disabled="@GravandoProducao"><option value="">Selecione</option><option>Produção</option><option>Clínica</option><option>Transferência</option><option>Doação</option><option>Outros</option></select></label>
-                    <label>Responsável *<input @bind="SaidaResponsavel" disabled="@GravandoProducao" /></label>
+                    <label>Responsável *<select @bind="SaidaResponsavel" disabled="@GravandoProducao">
+                        <option value="">Selecione o responsável</option>
+                        @foreach (var responsavel in ResponsaveisRecebimento.OrderBy(x => x))
+                        { <option value="@responsavel">@responsavel</option> }
+                    </select></label>
                     <label class="span-2">Observação / destino detalhado<input @bind="SaidaObservacao" disabled="@GravandoProducao" /></label>
                 </div>
                 @if (!string.IsNullOrWhiteSpace(ErroSaida)) { <div class="stock-form-error" role="alert">@ErroSaida</div> }
             </div>
             <footer class="stock-dialog-footer">
                 <span class="stock-dialog-required">A saída será registrada no extrato do item.</span>
-                <div class="stock-dialog-footer-actions"><button type="button" class="stock-secondary" disabled="@GravandoProducao" @onclick="FecharSaida">Cancelar</button><button type="button" class="stock-primary" disabled="@GravandoProducao" @onclick="SalvarSaida">✓ Registrar saída</button></div>
+                <div class="stock-dialog-footer-actions"><button type="button" class="stock-secondary" disabled="@GravandoProducao" @onclick="FecharSaida">Cancelar</button><button type="button" class="stock-primary" disabled="@(GravandoProducao || SaidaExcedeSaldo || SaidaQuantidade <= 0 || SaidaLoteId <= 0)" @onclick="SalvarSaida">✓ Registrar saída</button></div>
             </footer>
         </section>
     </div>
@@ -11016,6 +11039,26 @@ else
     .price-batch-modal .price-batch-changed td { background:#f1f8fd; }
     .price-batch-modal .price-batch-changed .price-batch-input { background:#fff !important; border-color:#82b4da !important; }
     @@media(max-width:650px) { .price-batch-modal .price-batch-table { min-width:570px; } .price-batch-modal .food-modal-body { padding:12px !important; } }
+
+    .stock-saida-modal .stock-dialog-brandbar { min-height:76px !important; padding:16px 20px !important; background:#d8e9f7 !important; border-bottom:1px solid #bfd8ed !important; }
+    .stock-saida-modal .stock-dialog-brand { display:flex; align-items:center; gap:18px; min-width:0; }
+    .stock-saida-modal .stock-dialog-brand img { width:108px; height:48px; object-fit:contain; flex:0 0 108px; }
+    .stock-saida-modal .stock-dialog-brand h2 { margin:0; color:#173d5b; font:750 18px/1.3 Inter,sans-serif; }
+    .stock-saida-modal .stock-dialog-close { width:32px!important; height:32px!important; border-radius:8px!important; border:1px solid #d5e2ed!important; background:#fff!important; }
+    .stock-saida-modal .stock-dialog-body { padding:20px!important; }
+    .stock-saida-picker { position:relative; min-width:0; display:flex; flex-direction:column; gap:6px; }
+    .stock-saida-search { position:relative; }
+    .stock-saida-search input { box-sizing:border-box; width:100%; padding-right:36px!important; }
+    .stock-saida-clear { position:absolute; right:8px; top:50%; transform:translateY(-50%); border:0; border-radius:50%; background:#e7eef5; color:#48627b; width:24px; height:24px; cursor:pointer; }
+    .stock-saida-options { max-height:180px; overflow:auto; border:1px solid #d4e1ed; border-radius:8px; background:#fff; box-shadow:0 5px 14px #213d561a; }
+    .stock-saida-options button { display:block; width:100%; text-align:left; border:0; border-bottom:1px solid #edf2f6; background:#fff; padding:10px 12px; color:#294c69; font:500 12px Inter,sans-serif; cursor:pointer; }
+    .stock-saida-options button:hover,.stock-saida-options button:focus-visible { background:#eaf4fc; }
+    .stock-saida-options small { display:block; padding:12px; color:#64798c; }
+    .stock-saida-modal .stock-saida-balance { color:#526b81; font-size:11px; font-weight:500; }
+    .stock-saida-modal .stock-saida-warning { color:#b42332; font-size:11px; font-weight:650; }
+    .stock-saida-modal .stock-saida-invalid { border-color:#d84d5c!important; background:#fff4f4!important; }
+    .stock-saida-modal button:disabled { opacity:.55; cursor:not-allowed; }
+    @@media(max-width:600px) { .stock-saida-modal .stock-dialog-brand img { width:78px; flex-basis:78px; } .stock-saida-modal .stock-dialog-brand h2 {font-size:15px;} .stock-saida-modal .stock-dialog-brand {gap:8px;} }
 </style>
 
 @code {
@@ -13236,11 +13279,39 @@ else
     private bool ModalSaida;
     private int SaidaProdutoId, SaidaLoteId;
     private decimal SaidaQuantidade;
+    private string SaidaBuscaProduto = "";
+    private bool SaidaMostrarProdutos;
+    private IEnumerable<Produto> ProdutosFiltradosSaida => Produtos.Where(p => p.Ativo && SaldoLivre(p.Id) > 0 && (string.IsNullOrWhiteSpace(SaidaBuscaProduto) || NormalizarNomeAlimento(p.Nome).Contains(NormalizarNomeAlimento(SaidaBuscaProduto)))).OrderBy(p => p.Nome);
+    private Lote? LoteSelecionadoSaida => LotesDisponiveisSaida.FirstOrDefault(l => l.Id == SaidaLoteId);
+    private decimal SaldoLimiteSaida => Math.Min(LoteSelecionadoSaida?.Quantidade ?? 0m, SaldoLivre(SaidaProdutoId));
+    private bool SaidaExcedeSaldo => SaidaLoteId > 0 && SaidaQuantidade > SaldoLimiteSaida;
+    private void BuscarProdutoSaida(ChangeEventArgs args)
+    {
+        SaidaBuscaProduto = args.Value?.ToString() ?? "";
+        SaidaProdutoId = SaidaLoteId = 0;
+        SaidaQuantidade = 0;
+        ErroSaida = "";
+        SaidaMostrarProdutos = true;
+    }
+    private void LimparProdutoSaida() => BuscarProdutoSaida(new ChangeEventArgs { Value = "" });
+    private void EscolherProdutoSaida(int id)
+    {
+        var produto = Produtos.FirstOrDefault(p => p.Id == id && p.Ativo && SaldoLivre(p.Id) > 0);
+        if (produto == null) return;
+        SaidaProdutoId = id;
+        SaidaBuscaProduto = produto.Nome;
+        SaidaMostrarProdutos = false;
+        SelecionarProdutoSaida();
+        ErroSaida = "";
+    }
+    private void AlterarLoteSaida() { ErroSaida = ""; }
     private string SaidaDestino = "", SaidaResponsavel = "", SaidaObservacao = "", ErroSaida = "";
     private IEnumerable<Lote> LotesDisponiveisSaida => Lotes.Where(l => l.ProdutoId == SaidaProdutoId && l.Quantidade > 0 && l.Validade.Date >= DateTime.Today).OrderBy(l => l.Validade).ThenBy(l => l.Id);
     private void AbrirSaida()
     {
         SaidaProdutoId = SaidaLoteId = 0;
+        SaidaBuscaProduto = "";
+        SaidaMostrarProdutos = false;
         SaidaQuantidade = 0;
         SaidaDestino = SaidaResponsavel = SaidaObservacao = ErroSaida = "";
         ModalSaida = true;
@@ -13254,7 +13325,7 @@ else
         var lote = LotesDisponiveisSaida.FirstOrDefault(l => l.Id == SaidaLoteId);
         if (produto == null || lote == null) { ErroSaida = "Selecione um produto ativo e um lote válido com saldo."; return; }
         if (SaidaQuantidade <= 0 || SaidaQuantidade > lote.Quantidade || SaidaQuantidade > SaldoLivre(produto.Id)) { ErroSaida = "Informe uma quantidade positiva que não ultrapasse o saldo disponível."; return; }
-        if (string.IsNullOrWhiteSpace(SaidaDestino) || string.IsNullOrWhiteSpace(SaidaResponsavel) || ((SaidaDestino == "Outros" || SaidaDestino == "Transferência") && string.IsNullOrWhiteSpace(SaidaObservacao))) { ErroSaida = "Informe destino, responsável e, quando necessário, a observação."; return; }
+        if (string.IsNullOrWhiteSpace(SaidaDestino) || !ResponsaveisRecebimento.Contains(SaidaResponsavel) || ((SaidaDestino == "Outros" || SaidaDestino == "Transferência") && string.IsNullOrWhiteSpace(SaidaObservacao))) { ErroSaida = "Informe destino, responsável e, quando necessário, a observação."; return; }
         var anterior = SnapshotEstoque();
         lote.Quantidade -= SaidaQuantidade;
         Movimentacoes.Add(new() { Data = DateTime.Now, ProdutoId = produto.Id, Tipo = "Saída - " + SaidaDestino, Produto = produto.Nome, Lote = lote.Codigo, Quantidade = SaidaQuantidade, Unidade = lote.Unidade, Sinal = "−", Responsavel = SaidaResponsavel.Trim(), Observacao = SaidaObservacao.Trim() });
