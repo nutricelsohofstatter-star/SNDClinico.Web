@@ -6652,7 +6652,7 @@
                                                     <tr @key="ingrediente">
                                                         <td><strong>@ingrediente.NomeAlimento</strong></td>
                                                         <td><InputNumber class="recipe-cell-input" @bind-Value="ingrediente.QuantidadeBruta" @bind-Value:after="() => AlterarPesoBruto(ingrediente)" min="0" /></td>
-                                                        <td><InputNumber class="recipe-cell-input" @bind-Value:get="PesoLiquidoExibido(ingrediente)" @bind-Value:set="(decimal valor) => AlterarPesoLiquido(ingrediente, valor)" min="0" /></td>
+                                                        <td><InputNumber class="recipe-cell-input" @bind-Value="ingrediente.PesoLiquidoEditor" min="0" /></td>
                                                         <td>@Numero(ingrediente.FC)</td><td>@(ingrediente.IC?.ToString("0.####", Cultura) ?? "—")</td>
                                                         <td>@CustoIngredienteReferencia(ingrediente).ToString("C2", Cultura)</td>
                                                         <td>@Numero(KcalIngrediente(ingrediente))</td>
@@ -12786,6 +12786,16 @@ else
     private class IngredienteFichaVm
     {
         public decimal? IC { get; set; }
+        public decimal PesoLiquidoEditor
+        {
+            get => IC is > 0 ? Math.Round(QuantidadeLiquida * IC.Value, 3) : QuantidadeLiquida;
+            set
+            {
+                if (value < 0) return;
+                QuantidadeLiquida = IC is > 0 ? Math.Round(value / IC.Value, 3) : value;
+                if (IC is > 0) QuantidadeBruta = Math.Round(QuantidadeLiquida * FC, 3);
+            }
+        }
         public int AlimentoId { get; set; }
         public string NomeAlimento { get; set; } = "";
         public string Unidade { get; set; } = "g";
