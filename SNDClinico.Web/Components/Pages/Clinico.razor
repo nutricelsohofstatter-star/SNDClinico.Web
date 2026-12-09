@@ -1646,7 +1646,7 @@
 
 @if (ShowPediatricPatientModal)
 {
-    <div class="adult-modal-backdrop" @onclick="ClosePediatricPatientModal">
+    <div class="adult-modal-backdrop">
         <section class="adult-modal" role="dialog" aria-modal="true" aria-labelledby="pediatric-modal-title" @onclick:stopPropagation="true">
             <header class="adult-modal-header">
                 <div class="adult-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div>
@@ -1656,8 +1656,22 @@
                 <button type="button" class="adult-modal-close" @onclick="ClosePediatricPatientModal" aria-label="Fechar">×</button>
             </header>
             <div class="adult-modal-body">
-                <section class="adult-patient-summary adult-patient-summary-compact">
-                    <div class="adult-patient-picker adult-patient-picker-full adult-search-picker">
+                <section class="adult-patient-summary adult-entry-summary">
+                    <div class="adult-entry-top">
+                        <div class="adult-entry-source">
+                            <label>Origem do paciente</label>
+                            <div class="adult-entry-switch" role="group" aria-label="Origem do paciente">
+                                <button type="button" class="@(!PediatricManual ? "is-active" : "")" aria-pressed="@(!PediatricManual)" disabled="@(EditingPediatricPatientId != 0)" @onclick="() => SetPediatricManual(false)">Paciente da triagem</button>
+                                <button type="button" class="@(PediatricManual ? "is-active" : "")" aria-pressed="@PediatricManual" disabled="@(EditingPediatricPatientId != 0)" @onclick="() => SetPediatricManual(true)">Cadastro manual</button>
+                            </div>
+                        </div>
+                        <label class="adult-entry-date">Data do mapa
+                            <input type="date" @bind="PediatricFormMapDate" disabled="@(EditingPediatricPatientId != 0)" />
+                        </label>
+                    </div>
+                    @if (!PediatricManual)
+                    {
+                        <div class="adult-patient-picker adult-search-picker adult-entry-search">
                         <label for="pediatric-triage-patient-search">Paciente da triagem</label>
                         <div class="adult-search-input-wrap">
                             <span class="adult-search-glass" aria-hidden="true">⌕</span>
@@ -1688,20 +1702,28 @@
                                 }
                             </div>
                         }
-                    </div>
+                        </div>
+                    }
                 </section>
 
                 <section class="adult-patient-identification">
                     <div class="adult-identification-grid">
-                        <label class="adult-identification-name">Nome completo<input value="@PediatricFormName" readonly placeholder="Nome completo do paciente" /></label>
-                        <label>Idade<input value="@(string.IsNullOrWhiteSpace(PediatricFormAge) ? "—" : PediatricFormAge)" readonly /></label>
-                        <label>
-                            Estado nutricional
-                            <select class="adult-nutritional-state-select" @bind="PediatricFormNutritionalState">
+                        @if (PediatricManual)
+                        {
+                            <label class="adult-identification-name">Nome completo<input @bind="PediatricFormName" placeholder="Nome completo do paciente" /></label>
+                            <label>Data de nascimento<input type="date" @bind="PediatricFormBirthDate" /></label>
+                            <label>Idade<input @bind="PediatricFormAge" placeholder="Ex.: 6 meses, 3 anos" /></label>
+                        }
+                        else
+                        {
+                            <label class="adult-identification-name">Nome completo<input value="@PediatricFormName" readonly placeholder="Nome completo do paciente" /></label>
+                            <label>Data de nascimento<input value="@(PediatricFormBirthDate?.ToString("dd/MM/yyyy") ?? "—")" readonly /></label>
+                            <label>Idade<input value="@(string.IsNullOrWhiteSpace(PediatricFormAge) ? "—" : PediatricFormAge)" readonly /></label>
+                        }
+                        <label>Estado nutricional<select class="adult-nutritional-state-select" @bind="PediatricFormNutritionalState">
 @foreach (var option in NutritionOptions(PediatricFormNutritionalState)) { <option value="@option">@option</option> }
-</select>
-                        </label>
-                        <label>Leito<input @bind="PediatricFormBed" placeholder="Ex.: PED-01" /></label>
+</select></label>
+                        <label>Leito<input @bind="PediatricFormBed" placeholder="Ex.: UTI PED - A" /></label>
                     </div>
                 </section>
 
@@ -1745,8 +1767,8 @@
                 <span>@(EditingPediatricPatientId == 0 ? "Nova terapia nutricional pediátrica" : "Editando terapia nutricional pediátrica")</span>
                 <div>
                     <button type="button" class="adult-cancel" @onclick="ClosePediatricPatientModal">Cancelar</button>
-                    <button type="button" class="adult-save" @onclick="SavePediatricPatient">Salvar e fechar</button>
-                    <button type="button" class="adult-save-next" @onclick="SavePediatricPatientAndNext">Salvar e próximo</button>
+                    <button type="button" class="adult-save" disabled="@SavingPediatricPatient" @onclick="SavePediatricPatient">Salvar e fechar</button>
+                    <button type="button" class="adult-save-next" disabled="@SavingPediatricPatient" @onclick="SavePediatricPatientAndNext">Salvar e próximo</button>
                 </div>
             </footer>
         </section>
@@ -3812,6 +3834,8 @@
     // Mapa de dietas pediátrico — registros demonstrativos independentes do mapa adulto.
     private sealed class PediatricMapPatient
     {
+        public bool ManualEntry { get; set; }
+        public DateTime? BirthDate { get; set; }
         public int Id { get; set; }
         public int TriageId { get; set; }
         public string MapDate { get; set; } = "";
@@ -3844,6 +3868,26 @@
     private bool ShowPediatricPatientModal { get; set; }
     private int EditingPediatricPatientId { get; set; }
     private int PediatricFormTriageId { get; set; }
+    private bool PediatricManual { get; set; }
+    private DateTime? PediatricFormMapDate { get; set; }
+    private DateTime? PediatricFormBirthDate { get; set; }
+    private bool SavingPediatricPatient;
+    private void SetPediatricManual(bool manual)
+    {
+        if (EditingPediatricPatientId != 0 || PediatricManual == manual) return;
+        ClearPediatricPatientSelection();
+        PediatricManual = manual;
+        ShowPediatricPatientOptions = false;
+    }
+    private static string PediatricAgeAt(DateTime birth, DateTime date)
+    {
+        if (birth.Date > date.Date) return "";
+        var months = (date.Year - birth.Year) * 12 + date.Month - birth.Month;
+        if (birth.AddMonths(months).Date > date.Date) months--;
+        if (months == 0) return $"{(date.Date - birth.Date).Days} dias";
+        if (months < 24) return $"{months} meses";
+        return $"{months / 12} anos e {months % 12} meses";
+    }
     private string PediatricPatientSearch { get; set; } = "";
     private bool ShowPediatricPatientOptions { get; set; }
     private IEnumerable<TriageRow> FilteredPediatricTriageRows => TriageRows
@@ -3869,6 +3913,9 @@
     private void ResetPediatricPatientForm()
     {
         EditingPediatricPatientId = 0;
+        PediatricManual = false;
+        PediatricFormMapDate = PediatricMapDate ?? DateTime.Today;
+        PediatricFormBirthDate = null;
         PediatricFormTriageId = 0;
         PediatricPatientSearch = "";
         ShowPediatricPatientOptions = false;
@@ -3891,26 +3938,35 @@
 
     private void OnPediatricPatientSearchChanged(ChangeEventArgs args)
     {
+        if (EditingPediatricPatientId != 0) return;
+        PediatricFormTriageId = 0;
+        PediatricFormBirthDate = null;
+        PediatricFormName = PediatricFormAge = PediatricFormBed = "";
+        PediatricFormNutritionalState = "Não avaliado";
         PediatricPatientSearch = args.Value?.ToString() ?? "";
         ShowPediatricPatientOptions = true;
     }
 
     private void SelectPediatricTriagePatient(int triageId)
     {
-        PediatricFormTriageId = triageId;
+        if (EditingPediatricPatientId != 0) return;
         var triage = TriageRows.FirstOrDefault(x => x.Id == triageId);
         if (triage is null) return;
+        PediatricFormTriageId = triageId;
         PediatricPatientSearch = triage.Name;
         ShowPediatricPatientOptions = false;
         PediatricFormName = triage.Name;
-        PediatricFormAge = triage.Age;
+        PediatricFormBirthDate = triage.BirthDate;
+        PediatricFormAge = triage.BirthDate.HasValue ? PediatricAgeAt(triage.BirthDate.Value, PediatricFormMapDate ?? DateTime.Today) : triage.Age;
         PediatricFormBed = triage.Bed;
         PediatricFormNutritionalState = string.IsNullOrWhiteSpace(triage.NutritionalState) ? "Não avaliado" : triage.NutritionalState;
     }
 
     private void ClearPediatricPatientSelection()
     {
+        if (EditingPediatricPatientId != 0) return;
         PediatricFormTriageId = 0;
+        PediatricFormBirthDate = null;
         PediatricPatientSearch = "";
         ShowPediatricPatientOptions = true;
         PediatricFormName = PediatricFormAge = PediatricFormBed = "";
@@ -3925,6 +3981,9 @@
     private void EditPediatricPatient(PediatricMapPatient patient)
     {
         EditingPediatricPatientId = patient.Id;
+        PediatricManual = patient.ManualEntry;
+        PediatricFormMapDate = ParseDate(patient.MapDate);
+        PediatricFormBirthDate = patient.BirthDate ?? TriageRows.FirstOrDefault(x => x.Id == patient.TriageId)?.BirthDate;
         PediatricFormTriageId = patient.TriageId;
         PediatricPatientSearch = patient.Name;
         ShowPediatricPatientOptions = false;
@@ -3948,7 +4007,9 @@
     {
         Id = id,
         TriageId = PediatricFormTriageId,
-        MapDate = PediatricMapDateDisplay,
+        MapDate = FormatDate(PediatricFormMapDate),
+        ManualEntry = PediatricManual,
+        BirthDate = PediatricFormBirthDate,
         Bed = PediatricFormBed,
         Name = PediatricFormName,
         Age = PediatricFormAge,
@@ -3968,36 +4029,77 @@
 
     private async Task SavePediatricPatient()
     {
-        var admissionId = await ResolveAdmissionIdAsync(PediatricFormTriageId, PediatricFormName);
-        if (admissionId <= 0)
-        {
-            ToastMessage = "O paciente pediátrico precisa estar cadastrado nas internações importadas do Salux.";
-            return;
-        }
+        if (SavingPediatricPatient) return;
         if (string.IsNullOrWhiteSpace(PediatricFormName) || string.IsNullOrWhiteSpace(PediatricFormBed))
+        { ToastMessage = "Informe o nome completo e o leito do paciente pediátrico."; return; }
+        if (!PediatricFormMapDate.HasValue || PediatricFormMapDate.Value.Date > DateTime.Today ||
+            (PediatricFormBirthDate.HasValue && PediatricFormBirthDate.Value.Date > PediatricFormMapDate.Value.Date))
+        { ToastMessage = "Informe datas válidas para o mapa e nascimento."; return; }
+        var mapDate = PediatricFormMapDate.Value.Date;
+        if (PediatricFormBirthDate.HasValue && (!PediatricManual || string.IsNullOrWhiteSpace(PediatricFormAge)))
+            PediatricFormAge = PediatricAgeAt(PediatricFormBirthDate.Value, mapDate);
+        SavingPediatricPatient = true;
+        try
         {
-            ToastMessage = "Informe o nome completo e o leito do paciente pediátrico.";
-            return;
+            var item = BuildPediatricPatient(EditingPediatricPatientId);
+            if (PediatricManual && EditingPediatricPatientId == 0)
+            {
+                await using var transaction = await Db.Database.BeginTransactionAsync();
+                var patient = new PacienteClinico
+                {
+                    NumeroFia = "M" + Guid.NewGuid().ToString("N").Substring(0, 15),
+                    NomeCompleto = PediatricFormName.Trim(),
+                    DataNascimento = PediatricFormBirthDate.HasValue ? DateOnly.FromDateTime(PediatricFormBirthDate.Value) : null
+                };
+                Db.PacientesClinicos.Add(patient);
+                await Db.SaveChangesAsync();
+                var admission = new InternacaoClinica
+                {
+                    PacienteClinicoId = patient.Id,
+                    DataInternacao = DateOnly.FromDateTime(mapDate),
+                    Unidade = AdultManualUnit,
+                    Ativa = false,
+                    ImportadaEm = DateTime.UtcNow,
+                    AtualizadaEm = DateTime.UtcNow
+                };
+                Db.InternacoesClinicas.Add(admission);
+                await Db.SaveChangesAsync();
+                item.TriageId = admission.Id;
+                await SaveClinicalRecordAsync(admission.Id, "MAPA_PEDIATRICO", mapDate, item);
+                await transaction.CommitAsync();
+            }
+            else
+            {
+                var admissionId = PediatricFormTriageId;
+                if (admissionId <= 0 || !await Db.InternacoesClinicas.AnyAsync(x => x.Id == admissionId))
+                { ToastMessage = "Selecione um paciente válido da triagem."; return; }
+                item.TriageId = admissionId;
+                await SaveClinicalRecordAsync(admissionId, "MAPA_PEDIATRICO", mapDate, item, EditingPediatricPatientId);
+            }
+            PediatricMapDate = mapDate;
+            ShowPediatricPatientModal = false;
+            await LoadPediatricMapRecordsAsync();
+            ToastMessage = "Terapia nutricional pediátrica salva no histórico do paciente.";
         }
-
-        var item = BuildPediatricPatient(EditingPediatricPatientId);
-        item.TriageId = admissionId;
-        if (!DateTime.TryParseExact(item.MapDate, "dd/MM/yyyy", CultureInfo.GetCultureInfo("pt-BR"), DateTimeStyles.None, out var mapDate))
+        catch (Exception ex)
         {
-            ToastMessage = "Informe uma data válida para o mapa pediátrico.";
-            return;
+            Console.Error.WriteLine(ex.GetType().Name);
+            Db.ChangeTracker.Clear();
+            ToastMessage = "Não foi possível confirmar o registro. Atualize o mapa antes de tentar novamente.";
         }
-        await SaveClinicalRecordAsync(admissionId, "MAPA_PEDIATRICO", mapDate, item, EditingPediatricPatientId);
-        await LoadPediatricMapRecordsAsync();
-        ShowPediatricPatientModal = false;
-        ToastMessage = "Terapia nutricional pediátrica salva no histórico do paciente.";
+        finally { SavingPediatricPatient = false; }
     }
 
     private async Task SavePediatricPatientAndNext()
     {
+        if (SavingPediatricPatient) return;
+        var manual = PediatricManual;
         await SavePediatricPatient();
         if (!ShowPediatricPatientModal)
+        {
             OpenPediatricPatientModal();
+            PediatricManual = manual;
+        }
     }
 
     private bool CopyPediatricMapBusy;
