@@ -543,7 +543,7 @@
                                                 }
                                             </td>
                                             <td>@patient.Assistance</td>
-                                            <td>@patient.RetriageDate</td>
+                                            <td>@patient.RetriageDate @if (patient.RetriagePerformed.HasValue && NextTriageReturn(patient) is DateTime nextReturn) { <small style="display:block;color:#526b81;margin-top:3px">Próximo: @nextReturn.ToString("dd/MM/yyyy")</small> }</td>
                                             <td>@patient.RetriageResult</td>
                                             <td class="triage-actions-cell">
                                                 <div class="triage-action-wrap">
@@ -1935,7 +1935,7 @@
 </select></label>
                         <label>Triagem — pontuação ou resultado<input @bind="FormResult" placeholder="Ex.: 3 pontos / Com risco" /></label>
                         <label>Nível de assistência<select @bind="FormAssistance"><option>Não definido</option><option>Primário</option><option>Secundário</option><option>Terciário</option></select></label>
-                        <label>Data da retriagem<input type="date" @bind="FormRetriageDate" /></label>
+                        <label>Data prevista da retriagem<input type="date" @bind="FormRetriageDate" /></label>
                         <label>Retriagem realizada em<input type="date" @bind="FormRetriageDone" /></label>
                         <label class="field-full">Resultado da retriagem<input @bind="FormRetriageResult" placeholder="Resultado, pontuação ou classificação" /></label>
                     </div>
@@ -4544,7 +4544,10 @@
                 row.Method = ReadPayloadString(root, "metodo") ?? "";
                 row.DiagnosisMethod = ReadPayloadString(root, "metodoDiagnostico") ?? "";
                 row.Diagnosis = ReadPayloadString(root, "diagnostico") ?? "";
-                row.RetriageDate = ReadPayloadDate(root, "dataRetrIagemPrevista")?.ToString("dd/MM/yyyy") ?? "—";
+                row.RetriageScheduled = ReadPayloadDate(root, "dataRetrIagemPrevista");
+                row.RetriagePerformed = ReadPayloadDate(root, "dataRetriagemRealizada");
+                row.RetriageResult = ReadPayloadString(root, "resultadoRetriagem") ?? "—";
+                row.RetriageDate = FormatDate(row.RetriagePerformed ?? row.RetriageScheduled);
                 row.Status = ParseDate(row.TriageDate).HasValue ? "aberto" : "pendente";
             }
 
@@ -4554,11 +4557,12 @@
                 .ThenByDescending(x => x.CriadoEm)
                 .FirstOrDefault();
 
-            if (latestReturn is not null)
+            if (latestReturn is not null && (!row.RetriagePerformed.HasValue || latestReturn.DataReferencia.ToDateTime(TimeOnly.MinValue).Date >= row.RetriagePerformed.Value.Date))
             {
                 using var document = JsonDocument.Parse(latestReturn.ConteudoJson);
                 var root = document.RootElement;
-                row.RetriageDate = latestReturn.DataReferencia.ToString("dd/MM/yyyy");
+                row.RetriagePerformed = latestReturn.DataReferencia.ToDateTime(TimeOnly.MinValue);
+                row.RetriageDate = FormatDate(row.RetriagePerformed);
                 row.RetriageResult = ReadPayloadString(root, "resultado") ?? "—";
                 row.ReturnNotes = ReadPayloadString(root, "observacoes") ?? "";
                 row.Status = "aberto";
@@ -4631,6 +4635,8 @@
         public string DiagnosisMethod { get; set; } = "";
         public string Diagnosis { get; set; } = "";
         public string RetriageDate { get; set; } = "—";
+        public DateTime? RetriagePerformed { get; set; }
+        public DateTime? RetriageScheduled { get; set; }
         public string RetriageResult { get; set; } = "—";
         public string ReturnNotes { get; set; } = "";
         public string NextReturn { get; set; } = "—";
@@ -4695,8 +4701,9 @@
 
     private static DateTime? NextTriageReturn(TriageRow row)
     {
-        var date = ParseDate(row.RetriageDate);
-        if (string.IsNullOrWhiteSpace(row.RetriageResult) || row.RetriageResult == "—") return date;
+        var date = row.RetriagePerformed;
+        if (!date.HasValue) return row.RetriageScheduled;
+        if (row.RetriageScheduled.HasValue && row.RetriageScheduled.Value.Date > date.Value.Date) return row.RetriageScheduled;
         var level = (row.Assistance ?? "").Trim().ToLowerInvariant();
         var interval = level.StartsWith("prim") || level == "n1" ? 7 : level.StartsWith("sec") || level == "n2" ? 4 : level.StartsWith("ter") || level == "n3" ? 2 : 0;
         return interval > 0 ? date?.AddDays(interval) : null;
@@ -4737,7 +4744,7 @@
         FormName = row.Name; FormAdmissionDate = ParseDate(row.AdmissionDate); FormTriageDate = ParseDate(row.TriageDate);
         FormBirthDate = row.BirthDate; FormBed = row.Bed; FormNutritionalState = row.NutritionalState;
         FormResult = row.Result; FormAssistance = row.Assistance;
-        FormRetriageDate = ParseDate(row.RetriageDate); FormRetriageDone = null; FormRetriageResult = row.RetriageResult == "—" ? "" : row.RetriageResult;
+        FormRetriageDate = row.RetriageScheduled; FormRetriageDone = row.RetriagePerformed; FormRetriageResult = row.RetriageResult == "—" ? "" : row.RetriageResult;
         OpenActionId = 0; ShowTriageModal = true;
     }
     private async Task SaveTriage()
@@ -4751,6 +4758,8 @@
             return;
         }
 
+        if (FormRetriageDone.HasValue && (!FormTriageDate.HasValue || FormRetriageDone.Value.Date < FormTriageDate.Value.Date || FormRetriageDone.Value.Date > DateTime.Today || string.IsNullOrWhiteSpace(FormRetriageResult)))
+        { ToastMessage = "Informe uma data de retriagem realizada válida e seu resultado."; return; }
         var triageDate = FormTriageDate;
         var payload = JsonSerializer.Serialize(new
         {
@@ -4764,7 +4773,9 @@
             nivelAssistencia = FormAssistance,
             metodoDiagnostico = FormDiagnosisMethod,
             diagnostico = FormDiagnosis,
-            dataRetrIagemPrevista = FormRetriageDate
+            dataRetrIagemPrevista = FormRetriageDate,
+            dataRetriagemRealizada = FormRetriageDone,
+            resultadoRetriagem = FormRetriageResult
         });
         // DataReferencia é obrigatória no histórico; não representa triagem realizada quando dataTriagem é nula.
         var referenceDate = DateOnly.FromDateTime(triageDate ?? DateTime.Today);
@@ -4804,7 +4815,10 @@
         row.Method = FormMethod;
         row.DiagnosisMethod = FormDiagnosisMethod;
         row.Diagnosis = FormDiagnosis;
-        row.RetriageDate = FormatDate(FormRetriageDate);
+        row.RetriageScheduled = FormRetriageDate;
+        row.RetriagePerformed = FormRetriageDone;
+        row.RetriageResult = string.IsNullOrWhiteSpace(FormRetriageResult) ? "—" : FormRetriageResult;
+        row.RetriageDate = FormatDate(row.RetriagePerformed ?? row.RetriageScheduled);
         row.Status = triageDate.HasValue ? "aberto" : "pendente";
         ShowTriageModal = false;
         ToastMessage = triageDate.HasValue ? "Triagem salva no banco de dados." : "Dados salvos. Triagem permanece pendente.";
@@ -4843,6 +4857,7 @@
         });
 
         await Db.SaveChangesAsync();
+        SelectedTriageAction.RetriagePerformed = ReturnFormDate;
         SelectedTriageAction.RetriageDate = FormatDate(ReturnFormDate);
         SelectedTriageAction.RetriageResult = ReturnFormResult.Trim();
         SelectedTriageAction.ReturnNotes = ReturnFormNotes.Trim();
