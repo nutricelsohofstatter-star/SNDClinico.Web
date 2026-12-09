@@ -7567,7 +7567,7 @@ else
 
                         </div>
                         <div class="stock-card-actions">
-                            <button type="button" class="stock-card-link primary" @onclick='() => Abrir("configuracoes")'>Ver parâmetros <b>→</b></button>
+                            <button type="button" class="stock-card-link primary" @onclick="AbrirAjusteEstoque">Ajuste de estoque <b>→</b></button>
                             <button type="button" class="stock-card-link primary" @onclick='() => Abrir("configuracoes")'>Ajustar regras <b>→</b></button>
                         </div>
                     </article>
@@ -7955,6 +7955,71 @@ else if (secao == "configuracoes")
         </footer>
     </section>
 </div>
+}
+@if (ModalAjusteEstoque)
+{
+    <div class="stock-modal-backdrop">
+        <section class="stock-modal stock-saida-modal" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+            <header class="stock-dialog-brandbar">
+                <div class="stock-dialog-brand"><img src="images/clinico/snd-logo.png" alt="SND" /><h2>Produção - Ajuste de estoque</h2></div>
+                <button type="button" class="stock-dialog-close" disabled="@GravandoProducao" @onclick="FecharAjusteEstoque">×</button>
+            </header>
+            <div class="stock-dialog-body">
+                @if (AjusteSelecionado == null)
+                {
+                    <div class="stock-form-grid">
+                        <label class="span-2">Buscar alimento<input @bind="BuscaAjuste" @bind:event="oninput" placeholder="Digite o nome..." /></label>
+                        <label>Data inicial<input type="date" @bind="InicioAjuste" /></label>
+                        <label>Data final<input type="date" @bind="FimAjuste" /></label>
+                        <label>Movimentação<select @bind="FiltroAjuste"><option value="">Todos</option><option value="Entrada">Recebimentos</option><option value="Saída">Saídas</option><option value="Perda">Perdas e descartes</option><option value="Correção">Correções</option></select></label>
+                    </div>
+                    <div class="stock-table-wrap">
+                        <table class="stock-table"><thead><tr><th>DATA</th><th>ALIMENTO</th><th>MOVIMENTAÇÃO</th><th>QUANTIDADE</th><th>AÇÕES</th></tr></thead><tbody>
+                        @foreach (var mov in Movimentacoes.Where(x => (!InicioAjuste.HasValue || x.Data.Date >= InicioAjuste.Value.Date) && (!FimAjuste.HasValue || x.Data.Date <= FimAjuste.Value.Date) && NormalizarNomeAlimento(x.Produto).Contains(NormalizarNomeAlimento(BuscaAjuste)) && (FiltroAjuste == "" || x.Tipo.StartsWith(FiltroAjuste))).OrderByDescending(x => x.Data))
+                        {
+                            <tr><td>@mov.Data.ToString("dd/MM/yyyy HH:mm")</td><td>@mov.Produto</td><td>@mov.Tipo</td><td>@mov.Sinal @mov.Quantidade.ToString("N3", Pt) @mov.Unidade</td><td>
+                            @if (PodeCorrigirMovimento(mov)) { <button type="button" class="stock-secondary" @onclick="() => EditarAjuste(mov)">Editar</button> }
+                            else if (mov.QuantidadeCorrigida.HasValue) { <small>Corrigido: @mov.QuantidadeCorrigida.Value.ToString("N3", Pt)</small> }
+                            else { <small>Histórico</small> }
+                            </td></tr>
+                        }
+                        </tbody></table>
+                    </div>
+                }
+                else
+                {
+                    <div class="stock-info-strip"><strong>@AjusteSelecionado.Produto</strong> · @AjusteSelecionado.Tipo · Lote @AjusteSelecionado.Lote</div>
+                    <div class="stock-form-grid">
+                        <label>Quantidade original<input value="@AjusteSelecionado.Quantidade.ToString("N3", Pt)" readonly /></label>
+                        <label>Quantidade correta (@AjusteSelecionado.Unidade)<input type="number" min="0" step="0.001" @bind="QuantidadeAjuste" @bind:event="oninput" disabled="@GravandoProducao" /></label>
+                        <label>Saldo atual<input value="@SaldoFisico(AjusteSelecionado.ProdutoId).ToString("N3", Pt)" readonly /></label>
+                        <label>Saldo após correção<input value="@((SaldoFisico(AjusteSelecionado.ProdutoId) + DiferencaAjuste).ToString("N3", Pt))" readonly /></label>
+                        @if (DiferencaAjuste > 0)
+                        {
+                            <label>Lote para reposição *<input @bind="LoteAjuste" /></label>
+                            <label>Validade conferida *<input type="date" @bind="ValidadeAjuste" /></label>
+                        }
+                        <label class="span-2">Motivo da correção *<input @bind="MotivoAjuste" /></label>
+                        <label>Responsável pelo ajuste *<select @bind="ResponsavelAjuste"><option value="">Selecione</option>@foreach (var nome in ResponsaveisRecebimento.OrderBy(x => x)) { <option value="@nome">@nome</option> }</select></label>
+                    </div>
+                    <small>Informe zero para cancelar integralmente a quantidade registrada. O lançamento original será preservado.</small>
+                    @if (SaldoFisico(AjusteSelecionado.ProdutoId) + DiferencaAjuste < 0) { <div class="stock-form-error">A correção deixaria o estoque negativo.</div> }
+                }
+                @if (!string.IsNullOrWhiteSpace(ErroAjuste)) { <div class="stock-form-error" role="alert">@ErroAjuste</div> }
+            </div>
+            <footer class="stock-dialog-footer">
+                <span class="stock-dialog-required">Histórico de correções preservado.</span>
+                <div class="stock-dialog-footer-actions">
+                    @if (AjusteSelecionado != null)
+                    {
+                        <button type="button" class="stock-secondary" disabled="@GravandoProducao" @onclick="VoltarAjuste">Cancelar</button>
+                        <button type="button" class="stock-primary" disabled="@(GravandoProducao || QuantidadeAjuste < 0 || DiferencaAjuste == 0 || SaldoFisico(AjusteSelecionado.ProdutoId) + DiferencaAjuste < 0)" @onclick="SalvarAjusteEstoque">Salvar correção</button>
+                    }
+                    else { <button type="button" class="stock-secondary" @onclick="FecharAjusteEstoque">Fechar</button> }
+                </div>
+            </footer>
+        </section>
+    </div>
 }
 @if (ModalExtratoItem)
 {
@@ -13287,6 +13352,65 @@ else
         if (FormRecebimento.Recusada.Value > 0) Movimentacoes.Add(new() { Data = DateTime.Now, ProdutoId = p.Id, Tipo = "Recusa no recebimento", Produto = p.Nome, Lote = loteCodigo, Quantidade = FormRecebimento.Recusada.Value, Unidade = p.UnidadeMedida, Sinal = "×", Responsavel = FormRecebimento.Responsavel, Observacao = "Item recusado na conferência. " + FormRecebimento.Observacao });
         if (await GravarEstadoProducaoAsync(true, anterior)) FecharModalRecebimento();
     }
+    private bool ModalAjusteEstoque;
+    private Movimentacao? AjusteSelecionado;
+    private string BuscaAjuste = "", FiltroAjuste = "", MotivoAjuste = "", ResponsavelAjuste = "", LoteAjuste = "", ErroAjuste = "";
+    private DateTime? InicioAjuste, FimAjuste, ValidadeAjuste;
+    private decimal QuantidadeAjuste;
+    private decimal DiferencaAjuste => AjusteSelecionado == null ? 0m : (QuantidadeAjuste - AjusteSelecionado.Quantidade) * (AjusteSelecionado.Sinal == "+" ? 1m : -1m);
+    private bool PodeCorrigirMovimento(Movimentacao m) => !m.QuantidadeCorrigida.HasValue && (m.Tipo == "Entrada por recebimento" || m.Tipo.StartsWith("Saída - ") || m.Tipo == "Perda / descarte") && Produtos.Any(p => p.Id == m.ProdutoId && p.UnidadeMedida == m.Unidade);
+    private void AbrirAjusteEstoque()
+    {
+        AjusteSelecionado = null;
+        BuscaAjuste = FiltroAjuste = ErroAjuste = "";
+        InicioAjuste = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        FimAjuste = DateTime.Today;
+        ModalAjusteEstoque = true;
+    }
+    private void FecharAjusteEstoque() { if (!GravandoProducao) { ModalAjusteEstoque = false; AjusteSelecionado = null; } }
+    private void VoltarAjuste() { if (!GravandoProducao) { AjusteSelecionado = null; ErroAjuste = ""; } }
+    private void EditarAjuste(Movimentacao m)
+    {
+        if (!PodeCorrigirMovimento(m)) return;
+        AjusteSelecionado = m; QuantidadeAjuste = m.Quantidade; LoteAjuste = m.Lote;
+        ValidadeAjuste = null; MotivoAjuste = ResponsavelAjuste = ErroAjuste = "";
+    }
+    private async Task SalvarAjusteEstoque()
+    {
+        var m = AjusteSelecionado;
+        if (!PersistenciaPronta || GravandoProducao || m == null || !Movimentacoes.Contains(m) || !PodeCorrigirMovimento(m)) { ErroAjuste = "Operação indisponível. Reabra a lista."; return; }
+        var delta = DiferencaAjuste;
+        if (QuantidadeAjuste < 0 || delta == 0 || SaldoFisico(m.ProdutoId) + delta < 0) { ErroAjuste = "Quantidade inválida ou saldo insuficiente."; return; }
+        if (string.IsNullOrWhiteSpace(MotivoAjuste) || !ResponsaveisRecebimento.Contains(ResponsavelAjuste)) { ErroAjuste = "Informe o motivo e selecione o responsável."; return; }
+        if (delta > 0 && (string.IsNullOrWhiteSpace(LoteAjuste) || !ValidadeAjuste.HasValue || ValidadeAjuste.Value.Year < 1900)) { ErroAjuste = "Informe lote e validade conferidos para repor o saldo."; return; }
+        var anterior = SnapshotEstoque();
+        var produto = Produtos.First(p => p.Id == m.ProdutoId);
+        if (delta > 0)
+        {
+            var lote = Lotes.FirstOrDefault(l => l.ProdutoId == m.ProdutoId && l.Codigo.Equals(LoteAjuste.Trim(), StringComparison.OrdinalIgnoreCase) && l.Validade.Date == ValidadeAjuste!.Value.Date);
+            if (lote == null)
+            {
+                lote = new Lote { Id = ProximoLoteId++, ProdutoId = produto.Id, ProdutoNome = produto.Nome, Codigo = LoteAjuste.Trim(), Validade = ValidadeAjuste!.Value.Date, Unidade = produto.UnidadeMedida, Local = produto.Local, SaldoEstimado = true };
+                Lotes.Add(lote);
+            }
+            lote.Quantidade += delta;
+            lote.SaldoEstimado = true;
+        }
+        else
+        {
+            var restante = -delta;
+            foreach (var lote in Lotes.Where(l => l.ProdutoId == m.ProdutoId && l.Quantidade > 0).OrderByDescending(l => l.Codigo.Equals(m.Lote, StringComparison.OrdinalIgnoreCase)).ThenBy(l => l.Validade))
+            {
+                var baixa = Math.Min(restante, lote.Quantidade); lote.Quantidade -= baixa; restante -= baixa;
+                if (restante <= 0) break;
+            }
+            foreach (var lote in Lotes.Where(l => l.ProdutoId == m.ProdutoId)) lote.SaldoEstimado = true;
+        }
+        m.QuantidadeCorrigida = QuantidadeAjuste;
+        Movimentacoes.Add(new Movimentacao { Data = DateTime.Now, ProdutoId = m.ProdutoId, Produto = m.Produto, Tipo = "Correção - " + m.Tipo, Lote = delta > 0 ? LoteAjuste.Trim() : m.Lote, Quantidade = Math.Abs(delta), Unidade = m.Unidade, Sinal = delta > 0 ? "+" : "−", Responsavel = ResponsavelAjuste, Observacao = $"Original: {m.Data:dd/MM/yyyy HH:mm:ss}; quantidade {m.Quantidade} → {QuantidadeAjuste}. Motivo: {MotivoAjuste.Trim()}" });
+        if (await GravarEstadoProducaoAsync(true, anterior)) { AjusteSelecionado = null; ErroAjuste = ""; }
+        else { AjusteSelecionado = null; ErroAjuste = ErroPersistencia; }
+    }
     private bool ModalSaida;
     private int SaidaProdutoId;
     private string SaidaLoteManual = "";
@@ -13443,7 +13567,7 @@ else
     private sealed class Produto { public int Id { get; set; } public string Nome { get; set; } = ""; public string UnidadeMedida { get; set; } = "kg"; public string Categoria { get; set; } = "Outros"; public bool Ativo { get; set; } = true; public string Local { get; set; } = "Despensa"; }
     private sealed class Lote { public bool SaldoEstimado { get; set; } public int Id { get; set; } public int ProdutoId { get; set; } public string ProdutoNome { get; set; } = ""; public string Codigo { get; set; } = ""; public DateTime Validade { get; set; } public DateTime? Fabricacao { get; set; } public decimal Quantidade { get; set; } public string Unidade { get; set; } = ""; public decimal CustoUnitario { get; set; } public string Local { get; set; } = ""; }
     private sealed class Recebimento { public string Codigo { get; set; } = ""; public string Documento { get; set; } = ""; public DateTime Data { get; set; } public decimal Aceitos { get; set; } public decimal Recusados { get; set; } }
-    private sealed class Movimentacao { public DateTime Data { get; set; } public int ProdutoId { get; set; } public string Tipo { get; set; } = ""; public string Produto { get; set; } = ""; public string Lote { get; set; } = ""; public decimal Quantidade { get; set; } public string Unidade { get; set; } = ""; public string Sinal { get; set; } = ""; public string Responsavel { get; set; } = ""; public string Observacao { get; set; } = ""; public string Classe => Sinal == "+" ? "plus" : "minus"; }
+    private sealed class Movimentacao { public decimal? QuantidadeCorrigida { get; set; } public DateTime Data { get; set; } public int ProdutoId { get; set; } public string Tipo { get; set; } = ""; public string Produto { get; set; } = ""; public string Lote { get; set; } = ""; public decimal Quantidade { get; set; } public string Unidade { get; set; } = ""; public string Sinal { get; set; } = ""; public string Responsavel { get; set; } = ""; public string Observacao { get; set; } = ""; public string Classe => Sinal == "+" ? "plus" : "minus"; }
     private sealed class Perda { public DateTime Data { get; set; } public string Produto { get; set; } = ""; public string Lote { get; set; } = ""; public decimal Quantidade { get; set; } public string Unidade { get; set; } = ""; public string Motivo { get; set; } = ""; public string Responsavel { get; set; } = ""; public decimal Custo { get; set; } }
     private sealed class Inventario { public DateTime Data { get; set; } public string Tipo { get; set; } = ""; public int Itens { get; set; } public int Divergencias { get; set; } }
     private sealed class Divergencia { public int ProdutoId { get; set; } public string Produto { get; set; } = ""; public decimal Sistema { get; set; } public decimal Contagem { get; set; } public decimal Diferenca { get; set; } public string Justificativa { get; set; } = ""; }
