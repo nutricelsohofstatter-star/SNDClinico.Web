@@ -7610,7 +7610,7 @@ else
                                     </div>
                                     <div class="stock-expiry-detail">
                                         <small>Quantidade disponível</small>
-                                        <strong>@loteAlerta.Quantidade.ToString("N2", Pt) @loteAlerta.Unidade</strong>
+                                        <strong>@if (loteAlerta.SaldoEstimado) { <span>Conferir fisicamente</span> } else { <span>@loteAlerta.Quantidade.ToString("N2", Pt) @loteAlerta.Unidade</span> }</strong>
                                     </div>
                                     <div class="stock-expiry-days">
                                         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
@@ -7764,15 +7764,12 @@ else
         else if (secao == "inventario")
     {
         <div class="stock-modal-backdrop stock-section-backdrop">
-            <section class="stock-modal stock-section-modal" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+            <section class="stock-modal stock-section-modal stock-saida-modal" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
                 <header class="stock-dialog-brandbar">
-                    <div class="stock-dialog-brand"><span class="stock-dialog-brand-mark">SND</span><span>Produção <b>·</b> Estoque Interno</span></div>
+                    <div class="stock-dialog-brand"><img src="images/clinico/snd-logo.png" alt="SND" /><h2>Produção - Inventário físico</h2></div>
                     <button type="button" class="stock-dialog-close" aria-label="Fechar" @onclick="FecharSecaoEstoque">×</button>
                 </header>
-                <div class="stock-modal-hero">
-                    <img src="images/icons/ico_estoque_inventario.png" alt="" />
-                    <div class="stock-modal-hero-copy"><span>ESTOQUE INTERNO</span><h2>Inventário físico</h2><p>Confira os saldos do sistema, registre contagens e trate divergências.</p></div>
-                </div>
+                
 
                 <div class="stock-section-modal-body">
                     <div class="stock-modal-toolbar">
@@ -7907,15 +7904,12 @@ else if (secao == "configuracoes")
 @if (ModalRecebimento)
 {
     <div class="stock-modal-backdrop">
-        <section class="stock-modal" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+        <section class="stock-modal stock-saida-modal" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
             <header class="stock-dialog-brandbar">
-                <div class="stock-dialog-brand"><span class="stock-dialog-brand-mark">SND</span><span>Produção <b>·</b> Estoque Interno</span></div>
+                <div class="stock-dialog-brand"><img src="images/clinico/snd-logo.png" alt="SND" /><h2>Produção - Novo recebimento</h2></div>
                 <button type="button" class="stock-dialog-close" aria-label="Fechar" @onclick="FecharModalRecebimento">×</button>
             </header>
-            <div class="stock-modal-hero">
-                <img src="images/icons/ico_estoque_recebimentos.png" alt="" />
-                <div class="stock-modal-hero-copy"><span>CONFERÊNCIA DE ENTREGA</span><h2>Novo recebimento</h2><p>Registre o documento, confira os itens e informe as quantidades aceitas e recusadas.</p></div>
-            </div>
+            
             <div class="stock-dialog-body">
                 <div class="stock-form-grid">
                     <label>Documento do almoxarifado *<input required @bind="FormRecebimento.Documento" placeholder="Nº da requisição/documento" /></label>
@@ -7929,14 +7923,18 @@ else if (secao == "configuracoes")
                             }
                         </select>
                     </label>
-                    <label>
-                        Produto *
-                        <select required @bind="FormRecebimento.ProdutoId">
-                            <option value="0">Selecione</option>@foreach(var p in Produtos.Where(x => x.Ativo)){
-                            <option value="@p.Id">@p.Nome (@p.UnidadeMedida)</option>
-                        }
-                    </select>
-                </label>
+                    <div class="stock-saida-picker">
+<label for="busca-Recebimento">Produto *</label>
+<div class="stock-saida-search"><input id="busca-Recebimento" value="@BuscaRecebimentoProduto" @oninput="BuscarRecebimentoProduto" @onfocus="() => MostrarRecebimentoProdutos = true" placeholder="Digite o nome do alimento..." autocomplete="off" />
+@if (FormRecebimento.ProdutoId > 0) { <button type="button" class="stock-saida-clear" @onclick="LimparRecebimentoProduto" aria-label="Limpar produto">×</button> }</div>
+@if (MostrarRecebimentoProdutos)
+{
+<div class="stock-saida-options">
+@foreach (var produto in Produtos.Where(p => p.Ativo && NormalizarNomeAlimento(p.Nome).Contains(NormalizarNomeAlimento(BuscaRecebimentoProduto))).OrderBy(p => p.Nome))
+{ <button type="button" @onclick="() => EscolherRecebimentoProduto(produto.Id)">@produto.Nome (@produto.UnidadeMedida)</button> }
+</div>
+}
+</div>
                 <label>Quantidade entregue (@UnidadeProdutoSelecionado) *<input required type="number" min="0.01" step="0.01" @bind="FormRecebimento.Entregue" /></label>
                 <label>Quantidade aceita (@UnidadeProdutoSelecionado) *<input required type="number" min="0" step="0.01" @bind="FormRecebimento.Aceita" /></label>
                 <label>Quantidade recusada (@UnidadeProdutoSelecionado) *<input required type="number" min="0" step="0.01" @bind="FormRecebimento.Recusada" /></label>
@@ -8077,19 +8075,17 @@ else if (secao == "configuracoes")
                             </div>
                         }
                     </div>
-                    <label>Lote *<select @bind="SaidaLoteId" @bind:after="AlterarLoteSaida" disabled="@GravandoProducao"><option value="0">Selecione o lote</option>
-                        @foreach (var lote in LotesDisponiveisSaida)
-                        { <option value="@lote.Id">@lote.Codigo · Val. @lote.Validade.ToString("dd/MM/yyyy")</option> }
-                    </select></label>
-                    <label>Quantidade (@(LoteSelecionadoSaida?.Unidade ?? "unidade")) *
+                    <label>Lote *<input @bind="SaidaLoteManual" placeholder="Digite o número do lote" disabled="@GravandoProducao" /></label>
+                    <label>Validade *<input type="date" @bind="SaidaValidadeManual" disabled="@GravandoProducao" /></label>
+                    <label>Quantidade (@(Produtos.FirstOrDefault(p => p.Id == SaidaProdutoId)?.UnidadeMedida ?? "unidade")) *
                         <input type="number" min="0.001" step="0.001" max="@SaldoLimiteSaida.ToString(CultureInfo.InvariantCulture)" @bind="SaidaQuantidade" @bind:event="oninput" class="@(SaidaExcedeSaldo ? "stock-saida-invalid" : "")" aria-invalid="@(SaidaExcedeSaldo ? "true" : "false")" disabled="@GravandoProducao" />
-                        @if (LoteSelecionadoSaida != null)
+                        @if (SaidaProdutoId > 0)
                         {
-                            <small class="stock-saida-balance">Saldo disponível: @SaldoLimiteSaida.ToString("N3", Pt) @LoteSelecionadoSaida.Unidade</small>
+                            <small class="stock-saida-balance">Saldo disponível: @SaldoLimiteSaida.ToString("N3", Pt) @(Produtos.FirstOrDefault(p => p.Id == SaidaProdutoId)?.UnidadeMedida)</small>
                         }
                         @if (SaidaExcedeSaldo)
                         {
-                            <small class="stock-saida-warning" role="alert">A quantidade informada é maior que o saldo disponível do lote.</small>
+                            <small class="stock-saida-warning" role="alert">A quantidade informada é maior que o saldo geral disponível do alimento.</small>
                         }
                     </label>
                     <label>Destino *<select @bind="SaidaDestino" disabled="@GravandoProducao"><option value="">Selecione</option><option>Produção</option><option>Clínica</option><option>Transferência</option><option>Doação</option><option>Outros</option></select></label>
@@ -8104,7 +8100,7 @@ else if (secao == "configuracoes")
             </div>
             <footer class="stock-dialog-footer">
                 <span class="stock-dialog-required">A saída será registrada no extrato do item.</span>
-                <div class="stock-dialog-footer-actions"><button type="button" class="stock-secondary" disabled="@GravandoProducao" @onclick="FecharSaida">Cancelar</button><button type="button" class="stock-primary" disabled="@(GravandoProducao || SaidaExcedeSaldo || SaidaQuantidade <= 0 || SaidaLoteId <= 0)" @onclick="SalvarSaida">✓ Registrar saída</button></div>
+                <div class="stock-dialog-footer-actions"><button type="button" class="stock-secondary" disabled="@GravandoProducao" @onclick="FecharSaida">Cancelar</button><button type="button" class="stock-primary" disabled="@(GravandoProducao || SaidaExcedeSaldo || SaidaQuantidade <= 0 || SaidaProdutoId <= 0)" @onclick="SalvarSaida">✓ Registrar saída</button></div>
             </footer>
         </section>
     </div>
@@ -8112,34 +8108,33 @@ else if (secao == "configuracoes")
 @if (ModalPerda)
 {
     <div class="stock-modal-backdrop">
-        <section class="stock-modal" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+        <section class="stock-modal stock-saida-modal" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
             <header class="stock-dialog-brandbar">
-                <div class="stock-dialog-brand"><span class="stock-dialog-brand-mark">SND</span><span>Produção <b>·</b> Estoque Interno</span></div>
+                <div class="stock-dialog-brand"><img src="images/clinico/snd-logo.png" alt="SND" /><h2>Produção - Registrar perda ou descarte</h2></div>
                 <button type="button" class="stock-dialog-close" aria-label="Fechar" @onclick="FecharModalPerda">×</button>
             </header>
-            <div class="stock-modal-hero">
-                <img src="images/icons/ico_estoque_perdas.png" alt="" />
-                <div class="stock-modal-hero-copy"><span>BAIXA DE ESTOQUE</span><h2>Registrar perda ou descarte</h2><p>Identifique o lote, informe a quantidade e registre o motivo da baixa.</p></div>
-            </div>
+            
             <div class="stock-dialog-body">
                 <div class="stock-form-grid">
-                    <label>
-                        Produto *
-                        <select @bind="FormPerda.ProdutoId">
-                            <option value="0">Selecione um alimento do cadastro geral</option>
-                            @foreach (var produto in Produtos.Where(x => x.Ativo).OrderBy(x => x.Nome))
-                            {
-                                <option value="@produto.Id">@produto.Nome (@produto.UnidadeMedida)</option>
-                            }
-                        </select>
-                    </label>
+                    <div class="stock-saida-picker">
+<label for="busca-Perda">Produto *</label>
+<div class="stock-saida-search"><input id="busca-Perda" value="@BuscaPerdaProduto" @oninput="BuscarPerdaProduto" @onfocus="() => MostrarPerdaProdutos = true" placeholder="Digite o nome do alimento..." autocomplete="off" />
+@if (FormPerda.ProdutoId > 0) { <button type="button" class="stock-saida-clear" @onclick="LimparPerdaProduto" aria-label="Limpar produto">×</button> }</div>
+@if (MostrarPerdaProdutos)
+{
+<div class="stock-saida-options">
+@foreach (var produto in Produtos.Where(p => p.Ativo && NormalizarNomeAlimento(p.Nome).Contains(NormalizarNomeAlimento(BuscaPerdaProduto))).OrderBy(p => p.Nome))
+{ <button type="button" @onclick="() => EscolherPerdaProduto(produto.Id)">@produto.Nome (@produto.UnidadeMedida)</button> }
+</div>
+}
+</div>
                     <label>
                         Código do lote *
                         <input @bind="FormPerda.CodigoLote" placeholder="Informe o código do lote" />
                     </label>
                     <label>Quantidade (@UnidadeProdutoPerda) *<input type="number" min="0.01" step="0.01" @bind="FormPerda.Quantidade" /></label>
                     <label>Motivo<select @bind="FormPerda.Motivo"><option>Pré-preparo extraordinário</option><option>Vencimento</option><option>Deterioração</option><option>Avaria</option><option>Contaminação</option><option>Sobra de produção descartada</option><option>Outros</option></select></label>
-                    <label>Responsável *<input @bind="FormPerda.Responsavel" /></label>
+                    <label>Responsável *<select @bind="FormPerda.Responsavel"><option value="">Selecione o responsável</option>@foreach (var responsavel in ResponsaveisRecebimento.OrderBy(x => x)) { <option value="@responsavel">@responsavel</option> }</select></label>
                     <label class="span-2">Observação / justificativa<input @bind="FormPerda.Observacao" /></label>
                 </div>
                 @if (!string.IsNullOrWhiteSpace(Erro))
@@ -13207,7 +13202,7 @@ else
         .ToList();
     private List<Lote> Lotes = new();
     private IEnumerable<Lote> LotesComAlertaValidade =>
-        Lotes.Where(l => l.Quantidade > 0 && l.Validade.Date <= DateTime.Today.AddDays(DiasAlertaValidade))
+        Lotes.Where(l => (l.Quantidade > 0 || (l.SaldoEstimado && SaldoFisico(l.ProdutoId) > 0)) && l.Validade.Date <= DateTime.Today.AddDays(DiasAlertaValidade))
              .OrderBy(l => l.Validade)
              .ThenBy(l => l.ProdutoNome);
     private string UnidadeProdutoPerda => Produtos.FirstOrDefault(p => p.Id == FormPerda.ProdutoId)?.UnidadeMedida ?? "unidade";
@@ -13235,11 +13230,18 @@ else
 
     private string UnidadeProdutoSelecionado => Produtos.FirstOrDefault(p => p.Id == FormRecebimento.ProdutoId)?.UnidadeMedida ?? "unidade";
 
+    private string BuscaRecebimentoProduto = "";
+    private bool MostrarRecebimentoProdutos;
+    private void BuscarRecebimentoProduto(ChangeEventArgs args) { BuscaRecebimentoProduto = args.Value?.ToString() ?? ""; FormRecebimento.ProdutoId = 0; MostrarRecebimentoProdutos = true; Erro = ""; }
+    private void LimparRecebimentoProduto() => BuscarRecebimentoProduto(new ChangeEventArgs { Value = "" });
+    private void EscolherRecebimentoProduto(int id) { var p = Produtos.FirstOrDefault(x => x.Id == id && x.Ativo); if (p == null) return; FormRecebimento.ProdutoId = id; BuscaRecebimentoProduto = p.Nome; MostrarRecebimentoProdutos = false; }
     private void AbrirRecebimento()
     {
         SecaoAnteriorModalEstoque = secao;
         secao = "recebimentos";
         FormRecebimento = new();
+        BuscaRecebimentoProduto = "";
+        MostrarRecebimentoProdutos = false;
         Erro = "";
         ModalRecebimento = true;
     }
@@ -13277,18 +13279,20 @@ else
         if (await GravarEstadoProducaoAsync(true, anterior)) FecharModalRecebimento();
     }
     private bool ModalSaida;
-    private int SaidaProdutoId, SaidaLoteId;
+    private int SaidaProdutoId;
+    private string SaidaLoteManual = "";
+    private DateTime? SaidaValidadeManual;
     private decimal SaidaQuantidade;
     private string SaidaBuscaProduto = "";
     private bool SaidaMostrarProdutos;
     private IEnumerable<Produto> ProdutosFiltradosSaida => Produtos.Where(p => p.Ativo && SaldoLivre(p.Id) > 0 && (string.IsNullOrWhiteSpace(SaidaBuscaProduto) || NormalizarNomeAlimento(p.Nome).Contains(NormalizarNomeAlimento(SaidaBuscaProduto)))).OrderBy(p => p.Nome);
-    private Lote? LoteSelecionadoSaida => LotesDisponiveisSaida.FirstOrDefault(l => l.Id == SaidaLoteId);
-    private decimal SaldoLimiteSaida => Math.Min(LoteSelecionadoSaida?.Quantidade ?? 0m, SaldoLivre(SaidaProdutoId));
-    private bool SaidaExcedeSaldo => SaidaLoteId > 0 && SaidaQuantidade > SaldoLimiteSaida;
+    private decimal SaldoLimiteSaida => SaldoLivre(SaidaProdutoId);
+    private bool SaidaExcedeSaldo => SaidaProdutoId > 0 && SaidaQuantidade > SaldoLimiteSaida;
     private void BuscarProdutoSaida(ChangeEventArgs args)
     {
         SaidaBuscaProduto = args.Value?.ToString() ?? "";
-        SaidaProdutoId = SaidaLoteId = 0;
+        SaidaProdutoId = 0;
+        SaidaLoteManual = ""; SaidaValidadeManual = null;
         SaidaQuantidade = 0;
         ErroSaida = "";
         SaidaMostrarProdutos = true;
@@ -13309,34 +13313,47 @@ else
     private IEnumerable<Lote> LotesDisponiveisSaida => Lotes.Where(l => l.ProdutoId == SaidaProdutoId && l.Quantidade > 0 && l.Validade.Date >= DateTime.Today).OrderBy(l => l.Validade).ThenBy(l => l.Id);
     private void AbrirSaida()
     {
-        SaidaProdutoId = SaidaLoteId = 0;
+        SaidaProdutoId = 0;
+        SaidaLoteManual = ""; SaidaValidadeManual = null;
         SaidaBuscaProduto = "";
         SaidaMostrarProdutos = false;
         SaidaQuantidade = 0;
         SaidaDestino = SaidaResponsavel = SaidaObservacao = ErroSaida = "";
         ModalSaida = true;
     }
-    private void SelecionarProdutoSaida() { SaidaLoteId = LotesDisponiveisSaida.FirstOrDefault()?.Id ?? 0; SaidaQuantidade = 0; }
+    private void SelecionarProdutoSaida() { SaidaLoteManual = ""; SaidaValidadeManual = null; SaidaQuantidade = 0; }
     private void FecharSaida() { if (!GravandoProducao) ModalSaida = false; }
     private async Task SalvarSaida()
     {
         if (!PersistenciaPronta || GravandoProducao) { ErroSaida = "Gravação indisponível. Atualize a página ou aguarde."; return; }
         var produto = Produtos.FirstOrDefault(p => p.Id == SaidaProdutoId && p.Ativo);
-        var lote = LotesDisponiveisSaida.FirstOrDefault(l => l.Id == SaidaLoteId);
-        if (produto == null || lote == null) { ErroSaida = "Selecione um produto ativo e um lote válido com saldo."; return; }
-        if (SaidaQuantidade <= 0 || SaidaQuantidade > lote.Quantidade || SaidaQuantidade > SaldoLivre(produto.Id)) { ErroSaida = "Informe uma quantidade positiva que não ultrapasse o saldo disponível."; return; }
+        if (produto == null || string.IsNullOrWhiteSpace(SaidaLoteManual) || !SaidaValidadeManual.HasValue || SaidaValidadeManual.Value.Date < DateTime.Today) { ErroSaida = "Selecione o alimento e informe manualmente lote e validade não vencida."; return; }
+        if (SaidaQuantidade <= 0 || SaidaQuantidade > SaldoLivre(produto.Id)) { ErroSaida = "Informe uma quantidade positiva que não ultrapasse o saldo disponível."; return; }
         if (string.IsNullOrWhiteSpace(SaidaDestino) || !ResponsaveisRecebimento.Contains(SaidaResponsavel) || ((SaidaDestino == "Outros" || SaidaDestino == "Transferência") && string.IsNullOrWhiteSpace(SaidaObservacao))) { ErroSaida = "Informe destino, responsável e, quando necessário, a observação."; return; }
         var anterior = SnapshotEstoque();
-        lote.Quantidade -= SaidaQuantidade;
-        Movimentacoes.Add(new() { Data = DateTime.Now, ProdutoId = produto.Id, Tipo = "Saída - " + SaidaDestino, Produto = produto.Nome, Lote = lote.Codigo, Quantidade = SaidaQuantidade, Unidade = lote.Unidade, Sinal = "−", Responsavel = SaidaResponsavel.Trim(), Observacao = SaidaObservacao.Trim() });
+        // Baixa contábil do saldo geral; o lote informado é a identificação declarada.
+        var lotes = LotesDisponiveisSaida.OrderByDescending(l => string.Equals(l.Codigo.Trim(), SaidaLoteManual.Trim(), StringComparison.OrdinalIgnoreCase) && l.Validade.Date == SaidaValidadeManual.Value.Date).ThenBy(l => l.Validade).ThenBy(l => l.Id).ToList();
+        var restante = SaidaQuantidade;
+        var saldoIdentificado = lotes.Where(l => string.Equals(l.Codigo.Trim(), SaidaLoteManual.Trim(), StringComparison.OrdinalIgnoreCase) && l.Validade.Date == SaidaValidadeManual.Value.Date).Sum(l => l.Quantidade);
+        if (saldoIdentificado < SaidaQuantidade)
+            foreach (var l in Lotes.Where(l => l.ProdutoId == produto.Id)) l.SaldoEstimado = true;
+        foreach (var l in lotes) { var baixa = Math.Min(restante, l.Quantidade); l.Quantidade -= baixa; restante -= baixa; if (restante <= 0) break; }
+        Movimentacoes.Add(new() { Data = DateTime.Now, ProdutoId = produto.Id, Tipo = "Saída - " + SaidaDestino, Produto = produto.Nome, Lote = SaidaLoteManual.Trim(), Quantidade = SaidaQuantidade, Unidade = produto.UnidadeMedida, Sinal = "−", Responsavel = SaidaResponsavel.Trim(), Observacao = $"Validade informada: {SaidaValidadeManual:dd/MM/yyyy}. " + SaidaObservacao.Trim() });
         if (await GravarEstadoProducaoAsync(true, anterior)) ModalSaida = false;
         else ErroSaida = ErroPersistencia;
     }
+    private string BuscaPerdaProduto = "";
+    private bool MostrarPerdaProdutos;
+    private void BuscarPerdaProduto(ChangeEventArgs args) { BuscaPerdaProduto = args.Value?.ToString() ?? ""; FormPerda.ProdutoId = 0; MostrarPerdaProdutos = true; Erro = ""; }
+    private void LimparPerdaProduto() => BuscarPerdaProduto(new ChangeEventArgs { Value = "" });
+    private void EscolherPerdaProduto(int id) { var p = Produtos.FirstOrDefault(x => x.Id == id && x.Ativo); if (p == null) return; FormPerda.ProdutoId = id; BuscaPerdaProduto = p.Nome; MostrarPerdaProdutos = false; }
     private void AbrirPerda()
     {
         SecaoAnteriorModalEstoque = secao;
         secao = "perdas";
         FormPerda = new();
+        BuscaPerdaProduto = "";
+        MostrarPerdaProdutos = false;
         Erro = "";
         ModalPerda = true;
     }
@@ -13361,7 +13378,7 @@ else
             x.Quantidade > 0);
         if (lote is null) { Erro = "Não foi encontrado saldo disponível para esse produto e código de lote. Confira o lote ou registre o recebimento primeiro."; return; }
         if (FormPerda.Quantidade <= 0 || FormPerda.Quantidade > lote.Quantidade) { Erro = $"A quantidade deve ser maior que zero e não pode superar o saldo do lote ({lote.Quantidade.ToString("N2", Pt)} {lote.Unidade})."; return; }
-        if (string.IsNullOrWhiteSpace(FormPerda.Responsavel) || (FormPerda.Motivo == "Outros" && string.IsNullOrWhiteSpace(FormPerda.Observacao))) { Erro = "Informe o responsável e, quando necessário, descreva o motivo."; return; }
+        if (!ResponsaveisRecebimento.Contains(FormPerda.Responsavel) || (FormPerda.Motivo == "Outros" && string.IsNullOrWhiteSpace(FormPerda.Observacao))) { Erro = "Informe o responsável e, quando necessário, descreva o motivo."; return; }
 
         var custo = FormPerda.Quantidade * lote.CustoUnitario;
         lote.Quantidade -= FormPerda.Quantidade;
@@ -13415,7 +13432,7 @@ else
     }
 
     private sealed class Produto { public int Id { get; set; } public string Nome { get; set; } = ""; public string UnidadeMedida { get; set; } = "kg"; public string Categoria { get; set; } = "Outros"; public bool Ativo { get; set; } = true; public string Local { get; set; } = "Despensa"; }
-    private sealed class Lote { public int Id { get; set; } public int ProdutoId { get; set; } public string ProdutoNome { get; set; } = ""; public string Codigo { get; set; } = ""; public DateTime Validade { get; set; } public DateTime? Fabricacao { get; set; } public decimal Quantidade { get; set; } public string Unidade { get; set; } = ""; public decimal CustoUnitario { get; set; } public string Local { get; set; } = ""; }
+    private sealed class Lote { public bool SaldoEstimado { get; set; } public int Id { get; set; } public int ProdutoId { get; set; } public string ProdutoNome { get; set; } = ""; public string Codigo { get; set; } = ""; public DateTime Validade { get; set; } public DateTime? Fabricacao { get; set; } public decimal Quantidade { get; set; } public string Unidade { get; set; } = ""; public decimal CustoUnitario { get; set; } public string Local { get; set; } = ""; }
     private sealed class Recebimento { public string Codigo { get; set; } = ""; public string Documento { get; set; } = ""; public DateTime Data { get; set; } public decimal Aceitos { get; set; } public decimal Recusados { get; set; } }
     private sealed class Movimentacao { public DateTime Data { get; set; } public int ProdutoId { get; set; } public string Tipo { get; set; } = ""; public string Produto { get; set; } = ""; public string Lote { get; set; } = ""; public decimal Quantidade { get; set; } public string Unidade { get; set; } = ""; public string Sinal { get; set; } = ""; public string Responsavel { get; set; } = ""; public string Observacao { get; set; } = ""; public string Classe => Sinal == "+" ? "plus" : "minus"; }
     private sealed class Perda { public DateTime Data { get; set; } public string Produto { get; set; } = ""; public string Lote { get; set; } = ""; public decimal Quantidade { get; set; } public string Unidade { get; set; } = ""; public string Motivo { get; set; } = ""; public string Responsavel { get; set; } = ""; public decimal Custo { get; set; } }
