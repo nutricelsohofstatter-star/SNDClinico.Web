@@ -6456,7 +6456,10 @@
                             </div>
                         </div>
 
-                        <button type="button" class="food-new-button food-new-clinical" @onclick="AbrirNovoAlimento"><img src="/images/clinico/triagem/btn-nova-triagem.png" alt="" /><span>Novo alimento</span></button>
+                        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                            <button type="button" class="food-new-button food-new-clinical" @onclick="AbrirPrecosLote"><img src="/images/clinico/triagem/btn-nova-triagem.png" alt="" /><span>Atualizar preços</span></button>
+                            <button type="button" class="food-new-button food-new-clinical" @onclick="AbrirNovoAlimento"><img src="/images/clinico/triagem/btn-nova-triagem.png" alt="" /><span>Novo alimento</span></button>
+                        </div>
                     </div>
 
                     <div class="food-toolbar">
@@ -8364,6 +8367,41 @@ else
     </EditForm>
 </section>
 </div>
+}
+@if (ModalPrecosLote)
+{
+    <div class="food-modal-backdrop">
+        <section class="food-modal food-registration-clinical" style="width:min(1100px,96vw);max-height:90vh;display:flex;flex-direction:column" role="dialog" aria-modal="true" aria-labelledby="precos-lote-title">
+            <header class="food-modal-header">
+                <div class="food-modal-brand"><img class="food-registration-logo" src="/images/clinico/snd-logo.png" alt="SND" /><h2 id="precos-lote-title">Produção - Atualização de preços</h2></div>
+                <button type="button" class="food-modal-close" disabled="@SalvandoPrecosLote" @onclick="FecharPrecosLote" aria-label="Fechar">×</button>
+            </header>
+            <div class="food-modal-body" style="overflow:auto;min-height:0">
+                <div style="display:flex;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:14px">
+                    <div class="food-form-field" style="flex:1;min-width:180px"><label>Buscar alimento</label><input class="food-input" @bind="BuscaPrecosLote" @bind:event="oninput" placeholder="Nome do alimento..." /></div>
+                    <div class="food-form-field"><label>Data da atualização</label><input class="food-input" value="@DateTime.Today.ToString("dd/MM/yyyy")" readonly /></div>
+                </div>
+                <div style="display:flex;gap:20px;flex-wrap:wrap;margin-bottom:12px;color:#315675;font-size:12px"><strong>@PrecosLote.Count alimentos cadastrados</strong><strong>@PrecosLote.Count(x => x.NovoPreco.HasValue && x.NovoPreco != x.PrecoAtual) alterações</strong></div>
+                <table class="recipe-editor-table" style="width:100%">
+                    <thead><tr><th>ALIMENTO</th><th>UNIDADE</th><th>PREÇO ATUAL</th><th>NOVO PREÇO (R$)</th><th>VARIAÇÃO</th></tr></thead>
+                    <tbody>
+                        @foreach(var item in PrecosLote.Where(x => string.IsNullOrWhiteSpace(BuscaPrecosLote) || NormalizarNomeAlimento(x.Nome).Contains(NormalizarNomeAlimento(BuscaPrecosLote))))
+                        {
+                            <tr @key="item.Id">
+                                <td><strong>@item.Nome</strong>@if (!item.Ativo) { <small> (inativo)</small> }</td>
+                                <td>@item.Unidade</td><td>@item.PrecoAtual.ToString("N4", Cultura)</td>
+                                <td><InputNumber class="recipe-cell-input" @bind-Value="item.NovoPreco" min="0" step="0.0001" disabled="@SalvandoPrecosLote" /></td>
+                                <td style="color:@(item.NovoPreco > item.PrecoAtual ? "#b42332" : item.NovoPreco < item.PrecoAtual ? "#16805c" : "#526b83")">@(item.PrecoAtual > 0 && item.NovoPreco.HasValue ? ((item.NovoPreco.Value / item.PrecoAtual - 1) * 100).ToString("0.##", Cultura) + "%" : "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (!string.IsNullOrWhiteSpace(ErroPrecosLote)) { <div class="food-form-error" role="alert">@ErroPrecosLote</div> }
+                <small>Somente preços alterados serão gravados. Os custos dos lotes recebidos não serão modificados.</small>
+            </div>
+            <footer class="food-modal-footer"><span class="food-required-note">Histórico de reajustes registrado a partir desta atualização.</span><div><button type="button" class="food-cancel-button" disabled="@SalvandoPrecosLote" @onclick="FecharPrecosLote">Cancelar</button><button type="button" class="food-save-button" disabled="@SalvandoPrecosLote" @onclick="SalvarPrecosLote">Salvar preços</button></div></footer>
+        </section>
+    </div>
 }
 @if (ModalAberto)
 {
@@ -11275,7 +11313,7 @@ else
                         var ingredientesDoados = preparacao.IngredientesDoados.Select(i => i.AlimentoId).ToHashSet();
                         custoUnitario += (ficha.Ingredientes
                             .Where(i => !ingredientesDoados.Contains(i.AlimentoId))
-                            .Sum(CustoIngredienteReferencia) + CustoAdicional(ficha)) / ficha.Porcoes;
+                            .Sum(i => CustoIngredienteNaData(i, refeicao.Data.ToDateTime(TimeOnly.MinValue))) + CustoAdicionalNaData(ficha, refeicao.Data.ToDateTime(TimeOnly.MinValue))) / ficha.Porcoes;
                     }
 
                     if (PreparacaoFiltroRelatorio != "Todas" && nomesPreparacoes.Count == 0) continue;
@@ -11314,6 +11352,92 @@ else
     }
 
     private bool ModalAberto;
+    private bool ModalPrecosLote, SalvandoPrecosLote;
+    private string BuscaPrecosLote = "", ErroPrecosLote = "";
+    private List<PrecoLoteVm> PrecosLote = new();
+    private sealed class PrecoLoteVm
+    {
+        public int Id { get; set; }
+        public string Nome { get; set; } = "";
+        public string Unidade { get; set; } = "";
+        public bool Ativo { get; set; }
+        public decimal PrecoAtual { get; set; }
+        public decimal? NovoPreco { get; set; }
+    }
+    private sealed class RegistroReajustePreco
+    {
+        public int AlimentoId { get; set; }
+        public string Unidade { get; set; } = "";
+        public DateTime Data { get; set; }
+        public decimal Anterior { get; set; }
+        public decimal Novo { get; set; }
+    }
+    private List<RegistroReajustePreco> HistoricoPrecos = new();
+    private async Task CarregarHistoricoPrecosAsync()
+    {
+        var rows = await Db.Database.SqlQueryRaw<string>("SELECT payload AS \"Value\" FROM snd_production_state WHERE chave LIKE 'reajuste-preco:%'").ToListAsync();
+        HistoricoPrecos = rows.Select(p => System.Text.Json.JsonSerializer.Deserialize<RegistroReajustePreco>(p)).Where(x => x != null).Select(x => x!).OrderBy(x => x.Data).ToList();
+    }
+    private async Task AbrirPrecosLote()
+    {
+        if (SalvandoPrecosLote) return;
+        BuscaPrecosLote = ErroPrecosLote = "";
+        try
+        {
+            var atuais = await Db.Alimentos.AsNoTracking().OrderBy(a => a.Nome).ToListAsync();
+            PrecosLote = atuais.Select(a => new PrecoLoteVm { Id = a.Id, Nome = a.Nome, Unidade = a.Unidade, Ativo = a.Ativo, PrecoAtual = a.Preco, NovoPreco = a.Preco }).ToList();
+            ModalPrecosLote = true;
+        }
+        catch { ErroPersistencia = "Não foi possível carregar a lista de preços."; }
+    }
+    private void FecharPrecosLote() { if (!SalvandoPrecosLote) ModalPrecosLote = false; }
+    private async Task SalvarPrecosLote()
+    {
+        if (SalvandoPrecosLote) return;
+        ErroPrecosLote = "";
+        if (PrecosLote.Any(x => !x.NovoPreco.HasValue || x.NovoPreco < 0 || x.NovoPreco > 99999999m)) { ErroPrecosLote = "Informe preços válidos, não negativos, em todos os campos."; return; }
+        var alterados = PrecosLote.Where(x => x.NovoPreco != x.PrecoAtual).ToList();
+        if (alterados.Count == 0) { ModalPrecosLote = false; return; }
+        if (!PersistenciaPronta) { ErroPrecosLote = "Armazenamento indisponível. Atualize a página."; return; }
+        SalvandoPrecosLote = true;
+        var committed = false;
+        try
+        {
+            await using (var transaction = await Db.Database.BeginTransactionAsync())
+            {
+                await Db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(69302411)");
+                var ids = alterados.Select(x => x.Id).ToList();
+                var atuais = await Db.Alimentos.Where(a => ids.Contains(a.Id)).ToListAsync();
+                if (alterados.Any(x => !atuais.Any(a => a.Id == x.Id && a.Preco == x.PrecoAtual && a.Unidade == x.Unidade)))
+                { ErroPrecosLote = "Um alimento foi alterado em outra sessão. Feche e reabra a atualização para conferir os preços."; return; }
+                var ingredientes = await Db.IngredientesFicha.Where(i => ids.Contains(i.AlimentoId)).ToListAsync();
+                var agora = DateTime.UtcNow;
+                foreach (var item in alterados)
+                {
+                    var alimento = atuais.First(a => a.Id == item.Id);
+                    var registro = new RegistroReajustePreco { AlimentoId = item.Id, Unidade = item.Unidade, Data = agora, Anterior = item.PrecoAtual, Novo = item.NovoPreco!.Value };
+                    await GravarComplementoAsync($"reajuste-preco:{item.Id}:{Guid.NewGuid():N}", registro);
+                    alimento.Preco = registro.Novo;
+                    foreach (var ingrediente in ingredientes.Where(i => i.AlimentoId == item.Id)) ingrediente.PrecoSnapshot = registro.Novo;
+                }
+                await Db.SaveChangesAsync();
+                await transaction.CommitAsync();
+                committed = true;
+            }
+            await CarregarAlimentosAsync();
+            await CarregarFichasAsync();
+            await CarregarHistoricoPrecosAsync();
+            ModalPrecosLote = false;
+            ErroPersistencia = "";
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex.GetType().Name);
+            Db.ChangeTracker.Clear();
+            ErroPrecosLote = committed ? "Preços salvos. Recarregue a página para atualizar os cálculos." : "Não foi possível salvar os preços. Nenhuma alteração do lote foi confirmada.";
+        }
+        finally { SalvandoPrecosLote = false; }
+    }
     private bool Editando;
     private string ErroFormulario = "";
 
@@ -11435,7 +11559,7 @@ else
 
         await CarregarFichasAsync();
         await CarregarPersistenciaProducaoAsync();
-        if (PersistenciaPronta) { try { await CarregarComplementosAsync(); } catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name); PersistenciaPronta = false; ErroPersistencia = "Não foi possível carregar os índices de cocção e custos adicionais."; } }
+        if (PersistenciaPronta) { try { await CarregarComplementosAsync(); await CarregarHistoricoPrecosAsync(); } catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name); PersistenciaPronta = false; ErroPersistencia = "Não foi possível carregar os índices de cocção e custos adicionais."; } }
         await GarantirModalidadesCardapioAsync();
         await CarregarCardapiosSemanaAsync();
     }
@@ -12736,16 +12860,24 @@ else
     }
     private decimal BaseNutrienteIngrediente(IngredienteFichaVm i) => i.IC is > 0 ? i.QuantidadeLiquida : i.QuantidadeBruta;
 
-    private decimal CustoIngredienteReferencia(IngredienteFichaVm ingrediente)
+    private decimal CustoIngredienteReferencia(IngredienteFichaVm ingrediente) => CustoIngredienteComPreco(ingrediente, ingrediente.PrecoSnapshot);
+    private decimal CustoIngredienteNaData(IngredienteFichaVm ingrediente, DateTime dia)
+    {
+        var registros = HistoricoPrecos.Where(x => x.AlimentoId == ingrediente.AlimentoId && x.Unidade == ingrediente.UnidadePreco).OrderBy(x => x.Data).ToList();
+        var posterior = registros.FirstOrDefault(x => x.Data.AddHours(-3).Date > dia.Date);
+        return CustoIngredienteComPreco(ingrediente, posterior?.Anterior ?? ingrediente.PrecoSnapshot);
+    }
+    private decimal CustoAdicionalNaData(FichaTecnicaVm ficha, DateTime dia) => ficha.TipoCustoAdicional == "percentual" ? ficha.Ingredientes.Sum(i => CustoIngredienteNaData(i,dia)) * Math.Max(0,ficha.ValorCustoAdicional)/100m : CustoAdicional(ficha);
+    private decimal CustoIngredienteComPreco(IngredienteFichaVm ingrediente, decimal preco)
     {
         var quantidadeBruta = ingrediente.QuantidadeBruta > 0 ? ingrediente.QuantidadeBruta : ingrediente.QuantidadeLiquida * ingrediente.FC;
         return ingrediente.UnidadePreco switch
         {
-            "kg" => quantidadeBruta / 1000m * ingrediente.PrecoSnapshot,
-            "g" => quantidadeBruta * ingrediente.PrecoSnapshot,
-            "l" => quantidadeBruta / 1000m * ingrediente.PrecoSnapshot,
-            "ml" => quantidadeBruta * ingrediente.PrecoSnapshot,
-            "un" => quantidadeBruta * ingrediente.PrecoSnapshot,
+            "kg" => quantidadeBruta / 1000m * preco,
+            "g" => quantidadeBruta * preco,
+            "l" => quantidadeBruta / 1000m * preco,
+            "ml" => quantidadeBruta * preco,
+            "un" => quantidadeBruta * preco,
             _ => 0m
         };
     }
