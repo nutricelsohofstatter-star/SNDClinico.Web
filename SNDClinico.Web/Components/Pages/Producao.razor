@@ -7959,15 +7959,12 @@ else if (secao == "configuracoes")
 @if (ModalExtratoItem)
 {
     <div class="stock-modal-backdrop">
-        <section class="stock-modal" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+        <section class="stock-modal stock-saida-modal stock-extrato-modal" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
             <header class="stock-dialog-brandbar">
-                <div class="stock-dialog-brand"><span class="stock-dialog-brand-mark">SND</span><span>Produção <b>·</b> Estoque Interno</span></div>
+                <div class="stock-dialog-brand"><img src="images/clinico/snd-logo.png" alt="SND" /><h2>Produção - Extrato do item</h2></div>
                 <button type="button" class="stock-dialog-close" aria-label="Fechar" @onclick="() => ModalExtratoItem = false">×</button>
             </header>
-            <div class="stock-modal-hero">
-                <img src="images/icons/ico_estoque_movimentacoes.png" alt="" />
-                <div class="stock-modal-hero-copy"><span>ESTOQUE INTERNO</span><h2>Extrato do item</h2><p>Selecione um alimento para consultar todo o histórico de movimentações do estoque.</p></div>
-            </div>
+            
             <div class="stock-dialog-body">
                 <div class="stock-form-grid">
                     <label class="span-2">
@@ -7985,17 +7982,14 @@ else if (secao == "configuracoes")
                 {
                     var produtoSelecionado = Produtos.FirstOrDefault(x => x.Id == ProdutoExtratoId);
                     var extrato = Movimentacoes.Where(x => x.ProdutoId == ProdutoExtratoId).OrderByDescending(x => x.Data).ToList();
-                    <div class="stock-extrato-summary">
-                        <div class="stock-extrato-summary-label">
-                            <span class="stock-extrato-summary-dot"></span>
-                            <span>ALIMENTO SELECIONADO</span>
+                    <div class="stock-extrato-product-card">
+                        <div class="stock-extrato-product-info">
+                            <div class="stock-extrato-product-icon"><img src="images/icons/ico_estoque_produtos.png" alt="" /></div>
+                            <div><small>ALIMENTO SELECIONADO</small><strong>@produtoSelecionado?.Nome</strong><span>Unidade: @produtoSelecionado?.UnidadeMedida</span></div>
                         </div>
-                        <div class="stock-extrato-summary-content">
-                            <strong>@produtoSelecionado?.Nome</strong>
-                            <div class="stock-extrato-balance">
-                                <small>Saldo físico atual</small>
-                                <b>@SaldoFisico(ProdutoExtratoId).ToString("N2", Pt) @(produtoSelecionado?.UnidadeMedida)</b>
-                            </div>
+                        <div class="stock-extrato-product-balance">
+                            <small>Saldo físico atual</small>
+                            <strong class="@(SaldoFisico(ProdutoExtratoId) > 0 ? "has-stock" : "")">@SaldoFisico(ProdutoExtratoId).ToString("N2", Pt) <span>@produtoSelecionado?.UnidadeMedida</span></strong>
                         </div>
                     </div>
                     @if (extrato.Count > 0)
@@ -11054,6 +11048,21 @@ else
     .stock-saida-modal .stock-saida-invalid { border-color:#d84d5c!important; background:#fff4f4!important; }
     .stock-saida-modal button:disabled { opacity:.55; cursor:not-allowed; }
     @@media(max-width:600px) { .stock-saida-modal .stock-dialog-brand img { width:78px; flex-basis:78px; } .stock-saida-modal .stock-dialog-brand h2 {font-size:15px;} .stock-saida-modal .stock-dialog-brand {gap:8px;} }
+
+    .stock-extrato-modal .stock-extrato-product-card { display:flex; align-items:center; justify-content:space-between; gap:18px; padding:16px 18px; margin:16px 0 20px; background:#fff; border:1px solid #dbe7f1; border-radius:12px; box-shadow:0 3px 12px #173d5b08; }
+    .stock-extrato-product-info { display:flex; align-items:center; gap:14px; min-width:0; }
+    .stock-extrato-product-icon { display:grid; place-items:center; width:58px; height:58px; flex:0 0 58px; border-radius:12px; background:#edf5fc; }
+    .stock-extrato-product-icon img { width:46px; height:46px; object-fit:contain; }
+    .stock-extrato-product-info > div:last-child { display:flex; flex-direction:column; gap:4px; min-width:0; }
+    .stock-extrato-product-info small { color:#71869a; font:700 10px Inter,sans-serif; letter-spacing:.5px; }
+    .stock-extrato-product-info strong { color:#173d5b; font:750 17px Inter,sans-serif; overflow-wrap:anywhere; }
+    .stock-extrato-product-info span { color:#71869a; font:500 11px Inter,sans-serif; }
+    .stock-extrato-product-balance { flex:0 0 auto; min-width:140px; padding:11px 18px; border:1px solid #dce8f2; border-radius:10px; background:#f2f7fc; display:flex; flex-direction:column; gap:5px; text-align:right; }
+    .stock-extrato-product-balance small { color:#526b81; font:600 11px Inter,sans-serif; }
+    .stock-extrato-product-balance strong { color:#365773; font:750 25px Inter,sans-serif; }
+    .stock-extrato-product-balance strong.has-stock { color:#16805c; }
+    .stock-extrato-product-balance strong span { font-size:13px; }
+    @@media(max-width:540px) { .stock-extrato-modal .stock-extrato-product-card { flex-wrap:wrap; padding:12px; } .stock-extrato-product-balance { flex:1 1 100%; text-align:left; } }
 </style>
 
 @code {
