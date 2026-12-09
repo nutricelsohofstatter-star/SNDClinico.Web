@@ -8371,35 +8371,34 @@ else
 @if (ModalPrecosLote)
 {
     <div class="food-modal-backdrop">
-        <section class="food-modal food-registration-clinical" style="width:min(1100px,96vw);max-height:90vh;display:flex;flex-direction:column" role="dialog" aria-modal="true" aria-labelledby="precos-lote-title">
+        <section class="food-modal food-registration-clinical price-batch-modal" role="dialog" aria-modal="true" aria-labelledby="precos-lote-title">
             <header class="food-modal-header">
                 <div class="food-modal-brand"><img class="food-registration-logo" src="/images/clinico/snd-logo.png" alt="SND" /><h2 id="precos-lote-title">Produção - Atualização de preços</h2></div>
                 <button type="button" class="food-modal-close" disabled="@SalvandoPrecosLote" @onclick="FecharPrecosLote" aria-label="Fechar">×</button>
             </header>
             <div class="food-modal-body" style="overflow:auto;min-height:0">
-                <div style="display:flex;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:14px">
+                <div class="price-batch-toolbar">
                     <div class="food-form-field" style="flex:1;min-width:180px"><label>Buscar alimento</label><input class="food-input" @bind="BuscaPrecosLote" @bind:event="oninput" placeholder="Nome do alimento..." /></div>
                     <div class="food-form-field"><label>Data da atualização</label><input class="food-input" value="@DateTime.Today.ToString("dd/MM/yyyy")" readonly /></div>
                 </div>
-                <div style="display:flex;gap:20px;flex-wrap:wrap;margin-bottom:12px;color:#315675;font-size:12px"><strong>@PrecosLote.Count alimentos cadastrados</strong><strong>@PrecosLote.Count(x => x.NovoPreco.HasValue && x.NovoPreco != x.PrecoAtual) alterações</strong></div>
-                <table class="recipe-editor-table" style="width:100%">
+                <div class="price-batch-summary"><span><b>@PrecosLote.Count</b> alimentos cadastrados</span><span><b>@PrecosLote.Count(x => x.NovoPreco.HasValue && x.NovoPreco != x.PrecoAtual)</b> preços alterados</span></div>
+                <div class="price-batch-table-wrap"><table class="recipe-editor-table price-batch-table">
                     <thead><tr><th>ALIMENTO</th><th>UNIDADE</th><th>PREÇO ATUAL</th><th>NOVO PREÇO (R$)</th><th>VARIAÇÃO</th></tr></thead>
                     <tbody>
                         @foreach(var item in PrecosLote.Where(x => string.IsNullOrWhiteSpace(BuscaPrecosLote) || NormalizarNomeAlimento(x.Nome).Contains(NormalizarNomeAlimento(BuscaPrecosLote))))
                         {
-                            <tr @key="item.Id">
+                            <tr @key="item.Id" class="@(item.NovoPreco.HasValue && item.NovoPreco != item.PrecoAtual ? "price-batch-changed" : "")">
                                 <td><strong>@item.Nome</strong>@if (!item.Ativo) { <small> (inativo)</small> }</td>
                                 <td>@item.Unidade</td><td>@item.PrecoAtual.ToString("N4", Cultura)</td>
-                                <td><InputNumber class="recipe-cell-input" @bind-Value="item.NovoPreco" min="0" step="0.0001" disabled="@SalvandoPrecosLote" /></td>
+                                <td><InputNumber class="food-input price-batch-input" aria-label="@($"Novo preço de {item.Nome}")" @bind-Value="item.NovoPreco" min="0" step="0.0001" disabled="@SalvandoPrecosLote" /></td>
                                 <td style="color:@(item.NovoPreco > item.PrecoAtual ? "#b42332" : item.NovoPreco < item.PrecoAtual ? "#16805c" : "#526b83")">@(item.PrecoAtual > 0 && item.NovoPreco.HasValue ? ((item.NovoPreco.Value / item.PrecoAtual - 1) * 100).ToString("0.##", Cultura) + "%" : "—")</td>
                             </tr>
                         }
                     </tbody>
-                </table>
+                </table></div>
                 @if (!string.IsNullOrWhiteSpace(ErroPrecosLote)) { <div class="food-form-error" role="alert">@ErroPrecosLote</div> }
-                <small>Somente preços alterados serão gravados. Os custos dos lotes recebidos não serão modificados.</small>
             </div>
-            <footer class="food-modal-footer"><span class="food-required-note">Histórico de reajustes registrado a partir desta atualização.</span><div><button type="button" class="food-cancel-button" disabled="@SalvandoPrecosLote" @onclick="FecharPrecosLote">Cancelar</button><button type="button" class="food-save-button" disabled="@SalvandoPrecosLote" @onclick="SalvarPrecosLote">Salvar preços</button></div></footer>
+            <footer class="food-modal-footer"><span class="food-required-note">@PrecosLote.Count(x => x.NovoPreco.HasValue && x.NovoPreco != x.PrecoAtual) preços alterados</span><div><button type="button" class="food-cancel-button" disabled="@SalvandoPrecosLote" @onclick="FecharPrecosLote">Cancelar</button><button type="button" class="food-save-button" disabled="@SalvandoPrecosLote" @onclick="SalvarPrecosLote">Salvar preços</button></div></footer>
         </section>
     </div>
 }
@@ -10968,6 +10967,28 @@ else
             flex-direction: column;
         }
     }
+ 
+    .food-modal.food-registration-clinical.price-batch-modal { width:min(1060px,calc(100vw - 32px)) !important; }
+    .price-batch-modal .food-modal-body { display:flex; flex-direction:column; overflow:hidden !important; gap:12px; }
+    .price-batch-toolbar { display:flex; align-items:end; gap:14px; flex-wrap:wrap; flex-shrink:0; }
+    .price-batch-summary { display:flex; gap:10px; flex-wrap:wrap; flex-shrink:0; font:500 11px Inter,sans-serif; color:#526b83; }
+    .price-batch-summary span { padding:7px 12px; border:1px solid #e1eaf2; border-radius:8px; background:#f4f8fc; }
+    .price-batch-summary b { color:#17466b; font-weight:750; margin-right:3px; }
+    .price-batch-table-wrap { flex:1 1 auto; min-height:0; overflow:auto; border:1px solid #dce7f1; border-radius:10px; }
+    .price-batch-modal .price-batch-table { width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; font-family:Inter,sans-serif; }
+    .price-batch-modal .price-batch-table th { position:sticky; top:0; z-index:1; background:#edf3f9; color:#55718d; font-size:10px; font-weight:800; padding:11px 12px; text-align:left; }
+    .price-batch-modal .price-batch-table td { font-size:11px; padding:7px 12px; color:#526b83; border-bottom:1px solid #e5edf4; vertical-align:middle; overflow-wrap:anywhere; }
+    .price-batch-modal .price-batch-table th:nth-child(1) { width:34%; }
+    .price-batch-modal .price-batch-table th:nth-child(2) { width:10%; }
+    .price-batch-modal .price-batch-table th:nth-child(3) { width:18%; }
+    .price-batch-modal .price-batch-table th:nth-child(4) { width:24%; }
+    .price-batch-modal .price-batch-table th:nth-child(5) { width:14%; }
+    .price-batch-modal .price-batch-table td strong { color:#173f65; font-weight:700; }
+    .price-batch-modal .price-batch-input { box-sizing:border-box; width:100% !important; min-width:0; height:34px !important; padding:6px 10px !important; border:1px solid #d4e0eb !important; border-radius:8px !important; background:#f5f8fb !important; color:#294b69; font:600 12px Inter,sans-serif; }
+    .price-batch-modal .price-batch-input:focus { outline:0; border-color:#75a9d2 !important; background:#fff !important; box-shadow:0 0 0 2px #dcebf8; }
+    .price-batch-modal .price-batch-changed td { background:#f1f8fd; }
+    .price-batch-modal .price-batch-changed .price-batch-input { background:#fff !important; border-color:#82b4da !important; }
+    @@media(max-width:650px) { .price-batch-modal .price-batch-table { min-width:570px; } .price-batch-modal .food-modal-body { padding:12px !important; } }
 </style>
 
 @code {
