@@ -6642,27 +6642,28 @@
 
                                 <section class="recipe-panel">
                                     <div class="recipe-panel-heading"><span class="recipe-panel-dot"></span><strong>Ingredientes</strong></div>
+                                    <small style="color:#526b83;font-size:11px">Com IC, a quantidade informada é cozida; o sistema calcula o peso cru e usa a composição cadastrada do alimento cru. Sem IC, mantém o cálculo anterior.</small>
                                     <div class="recipe-editor-table-scroll">
                                         <table class="recipe-editor-table">
-                                            <thead><tr><th>INGREDIENTE</th><th>PESO BRUTO</th><th>PESO LÍQUIDO</th><th>FC</th><th>CUSTO DO INGREDIENTE</th><th>ENERGIA (KCAL)</th><th></th></tr></thead>
+                                            <thead><tr><th>INGREDIENTE</th><th>PESO BRUTO</th><th>PESO LÍQUIDO / COZIDO</th><th>FC</th><th>IC</th><th>CUSTO DO INGREDIENTE</th><th>ENERGIA (KCAL)</th><th></th></tr></thead>
                                             <tbody>
                                                 @foreach (var ingrediente in FichaEmEdicao.Ingredientes)
                                                 {
                                                     <tr @key="ingrediente">
                                                         <td><strong>@ingrediente.NomeAlimento</strong></td>
-                                                        <td><InputNumber class="recipe-cell-input" @bind-Value="ingrediente.QuantidadeBruta" min="0" /></td>
-                                                        <td><InputNumber class="recipe-cell-input" @bind-Value="ingrediente.QuantidadeLiquida" min="0" /></td>
-                                                        <td>@Numero(ingrediente.FC)</td>
+                                                        <td><InputNumber class="recipe-cell-input" @bind-Value="ingrediente.QuantidadeBruta" @bind-Value:after="() => AlterarPesoBruto(ingrediente)" min="0" /></td>
+                                                        <td><InputNumber class="recipe-cell-input" @bind-Value:get="PesoLiquidoExibido(ingrediente)" @bind-Value:set="(decimal valor) => AlterarPesoLiquido(ingrediente, valor)" min="0" /></td>
+                                                        <td>@Numero(ingrediente.FC)</td><td>@(ingrediente.IC?.ToString("0.####", Cultura) ?? "—")</td>
                                                         <td>@CustoIngredienteReferencia(ingrediente).ToString("C2", Cultura)</td>
                                                         <td>@Numero(KcalIngrediente(ingrediente))</td>
                                                         <td><button class="recipe-remove-ingredient" title="Remover" @onclick="() => RemoverIngredienteEditor(ingrediente)">×</button></td>
                                                     </tr>
                                                 }
                                             </tbody>
-                                            <tfoot><tr><td>Total</td><td>@Numero(FichaEmEdicao.Ingredientes.Sum(i => i.QuantidadeBruta)) g</td><td>@Numero(FichaEmEdicao.Ingredientes.Sum(i => i.QuantidadeLiquida)) g</td><td></td><td>@CustoTotalReferencia(FichaEmEdicao).ToString("C2", Cultura)</td><td>@Numero(TotalNutriente(FichaEmEdicao, "kcal"))</td><td></td></tr></tfoot>
+                                            <tfoot><tr><td>Total</td><td>@Numero(FichaEmEdicao.Ingredientes.Sum(i => i.QuantidadeBruta)) g</td><td>@Numero(FichaEmEdicao.Ingredientes.Sum(PesoLiquidoExibido)) g</td><td></td><td></td><td>@CustoTotalReferencia(FichaEmEdicao).ToString("C2", Cultura)</td><td>@Numero(TotalNutriente(FichaEmEdicao, "kcal"))</td><td></td></tr></tfoot>
                                         </table>
                                     </div>
-                                    <div class="recipe-add-row">
+                                    <div class="recipe-add-row" style="grid-template-columns:minmax(150px,1.8fr) repeat(2,minmax(85px,1fr)) repeat(2,minmax(55px,.55fr)) auto">
                                         <div class="food-form-field">
                                             <label>Adicionar ingrediente à preparação</label>
                                             <InputSelect class="food-input food-select"
@@ -6680,12 +6681,16 @@
                                             <InputNumber class="food-input" @bind-Value="QuantidadeBrutaNova" @bind-Value:after="AtualizarLiquidoPeloBruto" min="0.01" />
                                         </div>
                                         <div class="food-form-field">
-                                            <label>Quantidade líquida (g ou ml)</label>
+                                            <label>@(IndiceCoccaoSelecionado.HasValue ? "Quantidade cozida (g ou ml)" : "Quantidade líquida (g ou ml)")</label>
                                             <InputNumber class="food-input" @bind-Value="QuantidadeIngrediente" @bind-Value:after="AtualizarBrutoPeloLiquido" min="0.01" />
                                         </div>
                                         <div class="food-form-field recipe-fc-field">
                                             <label>FC cadastrado</label>
                                             <input class="food-input" value="@Numero(FatorCorrecao)" readonly />
+                                        </div>
+                                        <div class="food-form-field recipe-fc-field">
+                                            <label>IC cadastrado</label>
+                                            <input class="food-input" value="@(IndiceCoccaoSelecionado?.ToString("0.####", Cultura) ?? "—")" readonly />
                                         </div>
                                         <button class="recipe-add-button" @onclick="AdicionarIngredienteEditor">+ Adicionar</button>
                                     </div>
@@ -6700,7 +6705,17 @@
                                 <section class="recipe-panel recipe-side-panel">
                                     <div class="recipe-panel-heading"><span class="recipe-panel-dot"></span><strong>Custos</strong></div>
                                     <div class="recipe-cost-line"><span>Custo total de referência</span><strong>@CustoTotalReferencia(FichaEmEdicao).ToString("C2", Cultura)</strong></div>
-                                    <div class="recipe-cost-line"><span>Custo total da preparação</span><strong>@CustoTotalReferencia(FichaEmEdicao).ToString("C2", Cultura)</strong></div>
+                                    <div class="recipe-scale-box" style="margin:10px 0">
+                                        <label>Custo adicional</label>
+                                        <InputSelect class="food-input" @bind-Value="FichaEmEdicao.TipoCustoAdicional"><option value="nenhum">Sem custo adicional</option><option value="fixo">Valor fixo (R$)</option><option value="percentual">Percentual (%)</option></InputSelect>
+                                        @if (FichaEmEdicao.TipoCustoAdicional != "nenhum")
+                                        {
+                                            <label>@(FichaEmEdicao.TipoCustoAdicional == "fixo" ? "Valor por receita de referência (R$)" : "Percentual dos ingredientes (%)")</label>
+                                            <InputNumber class="food-input" @bind-Value="FichaEmEdicao.ValorCustoAdicional" min="0" step="0.01" />
+                                            <small>Valor adicional: @CustoAdicional(FichaEmEdicao).ToString("C2", Cultura)</small>
+                                        }
+                                    </div>
+                                    <div class="recipe-cost-line"><span>Custo total da preparação</span><strong>@CustoTotalComAdicional(FichaEmEdicao).ToString("C2", Cultura)</strong></div>
                                     <div class="recipe-cost-line"><span>Custo por porção</span><strong class="highlight">@CustoPorPorcao(FichaEmEdicao).ToString("C2", Cultura)</strong></div>
                                     <div class="recipe-scale-box">
                                         <label>Quantidade de porções a produzir</label>
@@ -8423,6 +8438,10 @@ else
                                              step="0.01" />
                             </div>
 
+                            <div class="food-form-field">
+                                <label for="food-cooking-index">Índice de cocção (IC)</label>
+                                <InputNumber id="food-cooking-index" class="food-input" @bind-Value="IndiceCoccaoFormulario" min="0.0001" step="0.0001" placeholder="Opcional" />
+                            </div>
                             <div class="food-form-field">
                                 <label for="food-category">Categoria</label>
                                 <InputSelect id="food-category"
@@ -11253,9 +11272,9 @@ else
                         var ficha = Fichas.FirstOrDefault(f => f.Id == preparacao.FichaTecnicaId);
                         if (ficha is null || ficha.Porcoes <= 0) continue;
                         var ingredientesDoados = preparacao.IngredientesDoados.Select(i => i.AlimentoId).ToHashSet();
-                        custoUnitario += ficha.Ingredientes
+                        custoUnitario += (ficha.Ingredientes
                             .Where(i => !ingredientesDoados.Contains(i.AlimentoId))
-                            .Sum(CustoIngredienteReferencia) / ficha.Porcoes;
+                            .Sum(CustoIngredienteReferencia) + CustoAdicional(ficha)) / ficha.Porcoes;
                     }
 
                     if (PreparacaoFiltroRelatorio != "Todas" && nomesPreparacoes.Count == 0) continue;
@@ -11309,6 +11328,46 @@ else
     private int AlimentoSelecionadoId;
     private decimal QuantidadeIngrediente = 100m;
     private decimal FatorCorrecao = 1m;
+    private decimal? IndiceCoccaoFormulario;
+    private decimal? IndiceCoccaoSelecionado;
+    private Dictionary<int, decimal> IndicesCoccao = new();
+    private Dictionary<int, ReceitaComplemento> ComplementosReceita = new();
+    private sealed class ReceitaComplemento
+    {
+        public int Id { get; set; }
+        public string Tipo { get; set; } = "nenhum";
+        public decimal Valor { get; set; }
+        public List<decimal?> Indices { get; set; } = new();
+    }
+    private sealed class AlimentoComplemento
+    {
+        public int Id { get; set; }
+        public decimal? IC { get; set; }
+    }
+    private async Task GravarComplementoAsync<T>(string chave, T dados)
+    {
+        var payload = System.Text.Json.JsonSerializer.Serialize(dados);
+        await Db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO snd_production_state (chave,payload) VALUES ({chave},{payload}) ON CONFLICT (chave) DO UPDATE SET payload = EXCLUDED.payload");
+    }
+    private async Task CarregarComplementosAsync()
+    {
+        var alimentos = await Db.Database.SqlQueryRaw<string>("SELECT payload AS \"Value\" FROM snd_production_state WHERE chave LIKE 'ic-alimento:%'").ToListAsync();
+        var fichas = await Db.Database.SqlQueryRaw<string>("SELECT payload AS \"Value\" FROM snd_production_state WHERE chave LIKE 'extra-ficha:%'").ToListAsync();
+        IndicesCoccao = alimentos.Select(p => System.Text.Json.JsonSerializer.Deserialize<AlimentoComplemento>(p))
+            .Where(p => p != null && p.IC is > 0).ToDictionary(p => p!.Id, p => p!.IC!.Value);
+        ComplementosReceita = fichas.Select(p => System.Text.Json.JsonSerializer.Deserialize<ReceitaComplemento>(p))
+            .Where(p => p != null).ToDictionary(p => p!.Id, p => p!);
+        foreach (var ficha in Fichas) AplicarComplemento(ficha);
+    }
+    private void AplicarComplemento(FichaTecnicaVm ficha)
+    {
+        if (!ComplementosReceita.TryGetValue(ficha.Id, out var extra)) return;
+        ficha.TipoCustoAdicional = extra.Tipo;
+        ficha.ValorCustoAdicional = extra.Valor;
+        if (extra.Indices.Count == ficha.Ingredientes.Count)
+            for (var i = 0; i < ficha.Ingredientes.Count; i++)
+                ficha.Ingredientes[i].IC = extra.Indices[i];
+    }
     private string UnidadeIngrediente = "g";
     private FichaTecnicaVm FichaFormulario = new();
     private FichaTecnicaVm? FichaEmEdicao;
@@ -11375,6 +11434,7 @@ else
 
         await CarregarFichasAsync();
         await CarregarPersistenciaProducaoAsync();
+        if (PersistenciaPronta) { try { await CarregarComplementosAsync(); } catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name); PersistenciaPronta = false; ErroPersistencia = "Não foi possível carregar os índices de cocção e custos adicionais."; } }
         await GarantirModalidadesCardapioAsync();
         await CarregarCardapiosSemanaAsync();
     }
@@ -11505,7 +11565,7 @@ else
         var ficha = ObterFicha(prep);
         if (ficha is null || ficha.Porcoes <= 0) return 0m;
         var custo = ficha.Ingredientes.Where(i => !prep.IngredientesDoados.Contains(i.AlimentoId)).Sum(CustoIngredienteReferencia);
-        return custo / ficha.Porcoes;
+        return (custo + CustoAdicional(ficha)) / ficha.Porcoes;
     }
 
     private decimal CustoUnitarioRefeicao() => PreparacoesEdicao.Sum(CustoUnitarioPreparacao);
@@ -12035,6 +12095,7 @@ else
     private void AbrirNovoAlimento()
     {
         Formulario = new Alimento { Unidade = "kg" };
+        IndiceCoccaoFormulario = null;
         Editando = false;
         ErroFormulario = "";
         ModalAberto = true;
@@ -12042,6 +12103,7 @@ else
 
     private void EditarAlimento(Alimento alimento)
     {
+        IndiceCoccaoFormulario = IndicesCoccao.TryGetValue(alimento.Id, out var ic) ? ic : null;
         Formulario = new Alimento
         {
             Id = alimento.Id,
@@ -12095,7 +12157,7 @@ else
             Formulario.Lipidios < 0 ||
             Formulario.Fibras < 0 ||
             Formulario.Sodio < 0 ||
-            Formulario.FatorCorrecao <= 0)
+            Formulario.FatorCorrecao <= 0 || IndiceCoccaoFormulario is <= 0)
         {
             ErroFormulario = "Informe valores válidos e um fator de correção maior que zero.";
             return;
@@ -12103,6 +12165,9 @@ else
 
         try
         {
+            if (!PersistenciaPronta) { ErroFormulario = "Armazenamento complementar indisponível. Atualize a página."; return; }
+            await using var transaction = await Db.Database.BeginTransactionAsync();
+            int alimentoId;
             if (Editando)
             {
                 var existente = await Db.Alimentos
@@ -12151,8 +12216,7 @@ else
 
                 // Atualiza os dados em memória usados pelas telas de fichas,
                 // planejamento de cardápios e relatórios desta sessão.
-                await CarregarFichasAsync();
-
+                alimentoId = existente.Id;
                 var indice = Alimentos.FindIndex(a => a.Id == existente.Id);
                 if (indice >= 0)
                     Alimentos[indice] = existente;
@@ -12177,9 +12241,15 @@ else
 
                 Db.Alimentos.Add(novoAlimento);
                 await Db.SaveChangesAsync();
+                alimentoId = novoAlimento.Id;
                 Alimentos.Add(novoAlimento);
             }
-
+            if (IndiceCoccaoFormulario.HasValue || IndicesCoccao.ContainsKey(alimentoId))
+                await GravarComplementoAsync($"ic-alimento:{alimentoId}", new AlimentoComplemento { Id = alimentoId, IC = IndiceCoccaoFormulario });
+            await transaction.CommitAsync();
+            if (IndiceCoccaoFormulario.HasValue) IndicesCoccao[alimentoId] = IndiceCoccaoFormulario.Value;
+            else IndicesCoccao.Remove(alimentoId);
+            await CarregarFichasAsync();
             Alimentos = Alimentos.OrderBy(a => a.Nome).ToList();
             ModalAberto = false;
             ErroFormulario = "";
@@ -12272,6 +12342,8 @@ else
         EditandoFicha = ficha.Id > 0;
         QuantidadeProduzir = ficha.Porcoes;
         AlimentoSelecionadoId = 0;
+        IndiceCoccaoSelecionado = null;
+        FatorCorrecao = 1m;
         ErroFicha = "";
         SucessoFicha = "";
     }
@@ -12293,21 +12365,21 @@ else
     private void AtualizarFatorCorrecaoSelecionado()
     {
         var alimento = Alimentos.FirstOrDefault(a => a.Id == AlimentoSelecionadoId);
-        if (alimento is null) return;
-        FatorCorrecao = alimento.FatorCorrecao > 0 ? alimento.FatorCorrecao : 1m;
+        IndiceCoccaoSelecionado = alimento != null && alimento.Unidade != "un" && IndicesCoccao.TryGetValue(alimento.Id, out var ic) ? ic : null;
+        FatorCorrecao = alimento?.FatorCorrecao > 0 ? alimento.FatorCorrecao : 1m;
         AtualizarBrutoPeloLiquido();
     }
 
     private void AtualizarBrutoPeloLiquido()
     {
         var fc = FatorCorrecao > 0 ? FatorCorrecao : 1m;
-        if (QuantidadeIngrediente > 0) QuantidadeBrutaNova = Math.Round(QuantidadeIngrediente * fc, 2);
+        if (QuantidadeIngrediente > 0) QuantidadeBrutaNova = Math.Round(QuantidadeIngrediente / (IndiceCoccaoSelecionado ?? 1m) * fc, 3);
     }
 
     private void AtualizarLiquidoPeloBruto()
     {
         var fc = FatorCorrecao > 0 ? FatorCorrecao : 1m;
-        if (QuantidadeBrutaNova > 0) QuantidadeIngrediente = Math.Round(QuantidadeBrutaNova / fc, 2);
+        if (QuantidadeBrutaNova > 0) QuantidadeIngrediente = Math.Round(QuantidadeBrutaNova / fc * (IndiceCoccaoSelecionado ?? 1m), 3);
     }
 
     private IngredienteFichaVm CriarIngredienteVm(Alimento alimento, decimal quantidadeLiquida, decimal quantidadeBruta, decimal fc, string unidade)
@@ -12340,12 +12412,14 @@ else
         if (alimento is null) { ErroFicha = "Selecione um alimento cadastrado."; return; }
         if (QuantidadeIngrediente <= 0 || QuantidadeBrutaNova <= 0) { ErroFicha = "Informe os pesos bruto e líquido."; return; }
         var unidade = alimento.Unidade is "l" or "ml" ? "ml" : alimento.Unidade == "un" ? "un" : "g";
-        FichaEmEdicao.Ingredientes.Add(CriarIngredienteVm(alimento, QuantidadeIngrediente, QuantidadeBrutaNova, FatorCorrecao, unidade));
-        AlimentoSelecionadoId = 0; QuantidadeIngrediente = 100m; QuantidadeBrutaNova = 100m; FatorCorrecao = 1m; ErroFicha = "";
+        var ingrediente = CriarIngredienteVm(alimento, IndiceCoccaoSelecionado.HasValue ? Math.Round(QuantidadeIngrediente / IndiceCoccaoSelecionado.Value, 3) : QuantidadeIngrediente, QuantidadeBrutaNova, FatorCorrecao, unidade);
+        ingrediente.IC = IndiceCoccaoSelecionado;
+        FichaEmEdicao.Ingredientes.Add(ingrediente);
+        AlimentoSelecionadoId = 0; QuantidadeIngrediente = 100m; QuantidadeBrutaNova = 100m; FatorCorrecao = 1m; IndiceCoccaoSelecionado = null; ErroFicha = "";
     }
 
     private void RemoverIngredienteEditor(IngredienteFichaVm ingrediente) => FichaEmEdicao?.Ingredientes.Remove(ingrediente);
-    private decimal KcalIngrediente(IngredienteFichaVm ingrediente) => ingrediente.Calorias * (ingrediente.UnidadeNutricional == "un" ? ingrediente.QuantidadeBruta : ingrediente.QuantidadeBruta / 100m);
+    private decimal KcalIngrediente(IngredienteFichaVm ingrediente) => ingrediente.Calorias * (ingrediente.UnidadeNutricional == "un" ? BaseNutrienteIngrediente(ingrediente) : BaseNutrienteIngrediente(ingrediente) / 100m);
     private void ImprimirFicha() => JSRuntime.InvokeVoidAsync("print");
 
     private async Task SolicitarExclusaoFicha()
@@ -12390,6 +12464,8 @@ else
             RendimentoFinalGramas = ficha.RendimentoFinalGramas,
             Porcoes = ficha.Porcoes,
             Ativa = ficha.Ativa,
+            TipoCustoAdicional = ficha.TipoCustoAdicional,
+            ValorCustoAdicional = ficha.ValorCustoAdicional,
             Ingredientes = ficha.Ingredientes.Select(i => new IngredienteFichaVm
             {
                 AlimentoId = i.AlimentoId,
@@ -12398,6 +12474,7 @@ else
                 QuantidadeLiquida = i.QuantidadeLiquida,
                 QuantidadeBruta = i.QuantidadeBruta,
                 FC = i.FC,
+                IC = i.IC,
                 PrecoSnapshot = i.PrecoSnapshot,
                 UnidadePreco = i.UnidadePreco,
                 Calorias = i.Calorias,
@@ -12438,9 +12515,12 @@ else
         if (string.IsNullOrWhiteSpace(FichaFormulario.Categoria)) { ErroFicha = "Selecione a categoria da preparação."; return; }
         if (!FichaFormulario.Ingredientes.Any()) { ErroFicha = "Adicione pelo menos um ingrediente."; return; }
         if (FichaFormulario.Porcoes <= 0 || FichaFormulario.RendimentoFinalGramas <= 0) { ErroFicha = "Informe porções e rendimento final maiores que zero."; return; }
+        if (FichaFormulario.ValorCustoAdicional < 0) { ErroFicha = "O custo adicional não pode ser negativo."; return; }
+        if (!PersistenciaPronta) { ErroFicha = "Armazenamento complementar indisponível."; return; }
 
         try
         {
+            await using var transaction = await Db.Database.BeginTransactionAsync();
             SNDClinico.Web.Data.FichaTecnica entidade;
             if (EditandoFicha && FichaFormulario.Id > 0)
             {
@@ -12501,11 +12581,17 @@ else
             }
 
             await Db.SaveChangesAsync();
+            var extra = new ReceitaComplemento { Id = entidade.Id, Tipo = FichaFormulario.TipoCustoAdicional, Valor = FichaFormulario.ValorCustoAdicional, Indices = FichaFormulario.Ingredientes.Select(i => i.IC).ToList() };
+            if (extra.Tipo != "nenhum" || extra.Indices.Any(i => i.HasValue) || ComplementosReceita.ContainsKey(entidade.Id))
+                await GravarComplementoAsync($"extra-ficha:{entidade.Id}", extra);
+            await transaction.CommitAsync();
+            ComplementosReceita[entidade.Id] = extra;
             var salva = MapearFichaVm(entidade);
+            AplicarComplemento(salva);
             var indice = Fichas.FindIndex(f => f.Id == salva.Id);
             if (indice >= 0) Fichas[indice] = salva; else Fichas.Add(salva);
             FichaEmEdicao = null;
-            FichaFormulario = MapearFichaVm(entidade);
+            FichaFormulario = salva;
             FichaModalAberto = false;
             ErroFicha = "";
             SucessoFicha = $"A preparação '{salva.Nome}' foi gravada no banco de dados com sucesso.";
@@ -12546,6 +12632,7 @@ else
             .OrderBy(f => f.Nome)
             .ToListAsync();
         Fichas = entidades.Select(MapearFichaVm).ToList();
+        foreach (var ficha in Fichas) AplicarComplemento(ficha);
 
         // Reconsulta o cadastro mestre inclusive para fichas criadas antes da sincronização.
         // Mantém pesos, rendimento e fator de correção específico da preparação.
@@ -12598,8 +12685,27 @@ else
     };
 
     private decimal CustoTotalReferencia(FichaTecnicaVm ficha) => ficha.Ingredientes.Sum(CustoIngredienteReferencia);
+    private decimal CustoAdicional(FichaTecnicaVm ficha) => ficha.TipoCustoAdicional switch
+    {
+        "fixo" => Math.Max(0, ficha.ValorCustoAdicional),
+        "percentual" => CustoTotalReferencia(ficha) * Math.Max(0, ficha.ValorCustoAdicional) / 100m,
+        _ => 0m
+    };
+    private decimal CustoTotalComAdicional(FichaTecnicaVm ficha) => CustoTotalReferencia(ficha) + CustoAdicional(ficha);
     private decimal CustoPorPorcao(FichaTecnicaVm ficha) =>
-        ficha.Porcoes > 0 ? CustoTotalReferencia(ficha) / ficha.Porcoes : 0m;
+        ficha.Porcoes > 0 ? CustoTotalComAdicional(ficha) / ficha.Porcoes : 0m;
+    private decimal PesoLiquidoExibido(IngredienteFichaVm i) => i.IC is > 0 ? Math.Round(i.QuantidadeLiquida * i.IC.Value, 3) : i.QuantidadeLiquida;
+    private void AlterarPesoLiquido(IngredienteFichaVm i, decimal valor)
+    {
+        if (valor < 0) return;
+        i.QuantidadeLiquida = i.IC is > 0 ? Math.Round(valor / i.IC.Value, 3) : valor;
+        if (i.IC is > 0) i.QuantidadeBruta = Math.Round(i.QuantidadeLiquida * i.FC, 3);
+    }
+    private void AlterarPesoBruto(IngredienteFichaVm i)
+    {
+        if (i.IC is > 0 && i.FC > 0) i.QuantidadeLiquida = Math.Round(i.QuantidadeBruta / i.FC, 3);
+    }
+    private decimal BaseNutrienteIngrediente(IngredienteFichaVm i) => i.IC is > 0 ? i.QuantidadeLiquida : i.QuantidadeBruta;
 
     private decimal CustoIngredienteReferencia(IngredienteFichaVm ingrediente)
     {
@@ -12631,7 +12737,7 @@ else
                 "sodio" => i.Sodio,
                 _ => 0m
             };
-            var fator = i.UnidadeNutricional == "un" ? i.QuantidadeBruta : i.QuantidadeBruta / 100m;
+            var fator = i.UnidadeNutricional == "un" ? BaseNutrienteIngrediente(i) : BaseNutrienteIngrediente(i) / 100m;
             return valor * fator;
         });
 
@@ -12664,6 +12770,8 @@ else
 
     private class FichaTecnicaVm
     {
+        public string TipoCustoAdicional { get; set; } = "nenhum";
+        public decimal ValorCustoAdicional { get; set; }
         public int Id { get; set; }
         public string Nome { get; set; } = "";
         public string Categoria { get; set; } = "";
@@ -12677,6 +12785,7 @@ else
 
     private class IngredienteFichaVm
     {
+        public decimal? IC { get; set; }
         public int AlimentoId { get; set; }
         public string NomeAlimento { get; set; } = "";
         public string Unidade { get; set; } = "g";
