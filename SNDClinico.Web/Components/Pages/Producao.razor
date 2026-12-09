@@ -8396,10 +8396,11 @@ else
 
                         <div class="food-form-field full">
                             <label for="food-name">Nome do alimento <span>*</span></label>
-                            <InputText id="food-name"
-                                       class="food-input"
-                                       @bind-Value="Formulario.Nome"
-                                       placeholder="Ex.: Arroz branco (cru)" />
+                            <input id="food-name" class="food-input" @bind="Formulario.Nome" @bind:event="oninput" placeholder="Ex.: Arroz branco (cru)" aria-invalid="@(AlimentoDuplicado != null ? "true" : "false")" />
+                            @if (AlimentoDuplicado is { } duplicado)
+                            {
+                                <small role="alert" style="color:#b42332;font-size:11px;font-weight:600;margin-top:4px">Já existe um alimento cadastrado com este nome: @duplicado.Nome @(duplicado.Ativo ? "" : "(inativo)"). Utilize o cadastro existente.</small>
+                            }
                         </div>
 
                         <div class="food-form-grid three food-identification-grid">
@@ -12132,11 +12133,27 @@ else
         ErroFormulario = "";
     }
 
+    private static string NormalizarNomeAlimento(string? nome)
+    {
+        var texto = (nome ?? "").Normalize(System.Text.NormalizationForm.FormD);
+        var semAcentos = new string(texto.Where(ch => CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark).ToArray());
+        return System.Text.RegularExpressions.Regex.Replace(semAcentos.Trim(), @"\s+", " ").ToUpperInvariant();
+    }
+    private Alimento? AlimentoDuplicado => string.IsNullOrWhiteSpace(Formulario.Nome) ? null :
+        Alimentos.FirstOrDefault(a => (!Editando || a.Id != Formulario.Id) && NormalizarNomeAlimento(a.Nome) == NormalizarNomeAlimento(Formulario.Nome));
+    private bool SalvandoAlimento;
     private async Task SalvarAlimento()
     {
+        if (SalvandoAlimento) return;
         if (string.IsNullOrWhiteSpace(Formulario.Nome))
         {
             ErroFormulario = "Informe o nome do alimento.";
+            return;
+        }
+
+        if (AlimentoDuplicado is { } duplicado)
+        {
+            ErroFormulario = $"Já existe um alimento cadastrado com este nome: {duplicado.Nome}.";
             return;
         }
 
@@ -12163,10 +12180,21 @@ else
             return;
         }
 
+        SalvandoAlimento = true;
         try
         {
             if (!PersistenciaPronta) { ErroFormulario = "Armazenamento complementar indisponível. Atualize a página."; return; }
             await using var transaction = await Db.Database.BeginTransactionAsync();
+            // Serializa os salvamentos de alimentos, inclusive entre sessões, sem alterar o esquema.
+            await Db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(69302411)");
+            var nomesAtuais = await Db.Alimentos.AsNoTracking().Select(a => new { a.Id, a.Nome }).ToListAsync();
+            var nomeNormalizado = NormalizarNomeAlimento(Formulario.Nome);
+            var duplicadoBanco = nomesAtuais.FirstOrDefault(a => (!Editando || a.Id != Formulario.Id) && NormalizarNomeAlimento(a.Nome) == nomeNormalizado);
+            if (duplicadoBanco != null)
+            {
+                ErroFormulario = $"Já existe um alimento cadastrado com este nome: {duplicadoBanco.Nome}.";
+                return;
+            }
             int alimentoId;
             if (Editando)
             {
@@ -12262,6 +12290,7 @@ else
         {
             ErroFormulario = "Ocorreu um erro ao acessar o banco de dados. Tente novamente.";
         }
+        finally { SalvandoAlimento = false; }
     }
 
     private void SolicitarExclusao(Alimento alimento) =>
