@@ -1485,8 +1485,8 @@
     <div class="adult-modal-backdrop" @onclick="CloseDeleteAdultPatient">
         <section class="adult-modal adult-delete-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="adult-delete-title" @onclick:stopPropagation="true">
             <header class="adult-modal-header">
-                <div class="adult-modal-brand adult-delete-brand">!</div>
-                <div class="adult-modal-title"><h2 id="adult-delete-title">Excluir registro do mapa adulto</h2></div>
+                <div class="adult-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div>
+                <div class="adult-modal-title"><h2 id="adult-delete-title">Clínico - Excluir registro do mapa adulto</h2></div>
                 <button type="button" class="adult-modal-close" @onclick="CloseDeleteAdultPatient">×</button>
             </header>
             <div class="adult-modal-body">
@@ -1805,7 +1805,17 @@
                         <label>Nome completo<input value="@NpoFormPatientName" readonly placeholder="Nome completo do paciente" /></label>
                         <label>Leito<input value="@NpoFormBed" readonly placeholder="—" /></label>
                         <label>Idade<input value="@NpoFormAge" readonly placeholder="—" /></label>
-                        <label>Unidade<input @bind="NpoFormUnit" placeholder="Ex.: UTI adulto" /></label>
+                        <label>Unidade<select class="npo-unit-select" @bind="NpoFormUnit">
+                            <option value="">Selecione a unidade</option>
+                            @foreach (var unit in NpoUnitOptions)
+                            {
+                                <option value="@unit">@unit</option>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(NpoFormUnit) && !NpoUnitOptions.Contains(NpoFormUnit))
+                            {
+                                <option value="@NpoFormUnit">@NpoFormUnit</option>
+                            }
+                        </select></label>
                     </div>
                 </section>
                 <section class="npo-form-section">
@@ -2133,8 +2143,8 @@
     <div class="triage-action-modal-backdrop" @onclick="CloseExcludeTriageModal">
         <section class="triage-action-modal" role="dialog" aria-modal="true" aria-labelledby="exclude-triage-title" @onclick:stopPropagation="true">
             <header class="action-modal-header">
-                <div class="triage-modal-brand triage-modal-brand-delete">!</div>
-                <div class="action-modal-heading"><h2 id="exclude-triage-title">Excluir registro da triagem</h2></div>
+                <div class="triage-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div>
+                <div class="action-modal-heading"><h2 id="exclude-triage-title">Clínico - Excluir registro da triagem</h2></div>
                 <button type="button" class="triage-modal-close" @onclick="CloseExcludeTriageModal">×</button>
             </header>
             <div class="action-modal-body">
@@ -2378,6 +2388,7 @@
     private string NpoFormPatientName { get; set; } = "";
     private string NpoFormAge { get; set; } = "";
     private string NpoFormBed { get; set; } = "";
+    private static readonly string[] NpoUnitOptions = { "UTI Adulta", "UTI Pediátrica", "Unidade Azul", "Unidade Cirúrgica", "Unidade Clínica Médica", "Maternidade", "Pronto Atendimento" };
     private string NpoFormUnit { get; set; } = "";
     private DateTime? NpoFormEntryDate { get; set; } = DateTime.Today;
     private TimeOnly? NpoFormEntryTime { get; set; } = new TimeOnly(0, 0);
@@ -13622,4 +13633,11 @@
     .adult-map-table.pediatric-map-table .adult-value-stack span { gap:1px; line-height:1.2; }
     .adult-map-table.adult-diet-map-table .adult-value-stack small,
     .adult-map-table.pediatric-map-table .adult-value-stack small { line-height:1.15; }
+
+    .adult-delete-confirm-modal { max-width:560px; }
+    .adult-delete-confirm-modal .adult-delete-footer .adult-cancel { display:inline-flex !important; align-items:center; justify-content:center; min-height:38px; padding:0 16px !important; border:1px solid #d5e1eb !important; border-radius:9px !important; background:#fff !important; color:#365773 !important; font:600 11px Inter,sans-serif !important; cursor:pointer; }
+    .adult-delete-confirm-modal .adult-delete-footer .adult-cancel:hover { background:#edf5fb !important; border-color:#a9c6df !important; }
+    .adult-delete-confirm-modal .adult-delete-footer .adult-confirm-delete { min-height:38px; }
+    .npo-modal .npo-unit-select { box-sizing:border-box; width:100%; min-width:0; height:38px; padding:0 10px; border:1px solid #d5e1eb; border-radius:8px; background:#fff; color:#365773; font:500 11px Inter,sans-serif; }
+    .npo-modal .npo-unit-select:focus { outline:2px solid #b6d7ef; outline-offset:1px; }
 </style>
