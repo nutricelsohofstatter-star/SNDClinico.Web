@@ -13941,4 +13941,28 @@
     .npo-modal .npo-unit-select:focus { outline:2px solid #b6d7ef; outline-offset:1px; }
 
 .new-indicator-table {width:100%;border-collapse:collapse;font:500 12px Inter,sans-serif;color:#27465f} .new-indicator-table th {background:#eaf1f8;text-align:left;font-size:11px;color:#526b81;padding:12px 10px} .new-indicator-table td {padding:12px 10px;border-bottom:1px solid #e4ebf1} .new-indicator-table td:first-child {font-weight:700}
+
+    /* NPO: tipografia ampliada sem alterar os demais módulos. */
+    .npo-table thead th { font-size:12px !important; line-height:1.35; white-space:normal; padding:12px 9px; }
+    .npo-table tbody td { font-size:13px !important; line-height:1.45; padding:13px 9px; }
+    .npo-table .npo-patient-name { font-size:13px !important; white-space:normal; }
+    .npo-table .npo-duration { font-size:12px !important; }
+    .npo-table .npo-action,.npo-table td:last-child button { font-size:12px !important; }
+    .npo-modal { width:min(780px,100%); }
+    .npo-modal .npo-modal-title h2 { font-size:19px !important; line-height:1.35; }
+    .npo-modal .npo-form-section h3 { font-size:14px !important; }
+    .npo-modal .npo-form-grid label,.npo-modal .adult-entry-source label,
+    .npo-modal .adult-entry-date,.npo-modal .adult-search-picker label { font-size:12px !important; line-height:1.4; }
+    .npo-modal .npo-form-grid input,.npo-modal .npo-unit-select,
+    .npo-modal .adult-entry-date input,.npo-modal .adult-search-input-wrap input { font-size:14px !important; min-height:40px; box-sizing:border-box; }
+    .npo-modal .adult-entry-switch > button { font-size:13px !important; }
+    .npo-modal .adult-search-option,.npo-modal .adult-search-empty { font-size:13px !important; }
+    .npo-modal .npo-duration-card small { font-size:11px !important; }
+    .npo-modal .npo-duration-card strong { font-size:24px !important; }
+    .npo-modal .npo-duration-card span { font-size:12px !important; line-height:1.45; }
+    .npo-modal .npo-modal-footer button { font-size:13px !important; min-height:38px; }
+    @@media(max-width:600px) {
+        .npo-modal .adult-entry-switch > button { white-space:normal; height:auto !important; min-height:36px !important; }
+        .npo-modal .npo-modal-title h2 { font-size:16px !important; }
+    }
 </style>
