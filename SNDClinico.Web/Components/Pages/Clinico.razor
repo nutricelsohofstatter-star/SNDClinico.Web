@@ -1876,8 +1876,17 @@
                 <button type="button" class="adult-modal-close" @onclick="CloseNpoModal" aria-label="Fechar">×</button>
             </header>
             <div class="npo-modal-body">
-                <section class="npo-form-section npo-patient-picker-section">
-                    <div class="adult-patient-picker adult-patient-picker-full adult-search-picker">
+                <section class="npo-form-section npo-patient-picker-section adult-entry-summary">
+                    <div class="adult-entry-top">
+                        <div class="adult-entry-source"><label>Origem do paciente</label><div class="adult-entry-switch" role="group" aria-label="Origem do paciente">
+                            <button type="button" class="@(!NpoManual ? "is-active" : "")" aria-pressed="@(!NpoManual)" disabled="@(EditingNpoId != 0)" @onclick="() => SetNpoManual(false)">Paciente da triagem</button>
+                            <button type="button" class="@(NpoManual ? "is-active" : "")" aria-pressed="@NpoManual" disabled="@(EditingNpoId != 0)" @onclick="() => SetNpoManual(true)">Cadastro manual</button>
+                        </div></div>
+                        <label class="adult-entry-date">Data de entrada<input type="date" @bind="NpoFormEntryDate" /></label>
+                    </div>
+                    @if (!NpoManual)
+                    {
+                    <div class="adult-patient-picker adult-patient-picker-full adult-search-picker adult-entry-search">
                         <label for="npo-triage-patient-search">Paciente da triagem</label>
                         <div class="adult-search-input-wrap">
                             <span class="adult-search-glass" aria-hidden="true">⌕</span>
@@ -1887,8 +1896,8 @@
                                    @oninput="OnNpoPatientSearchChanged"
                                    @onfocus="() => ShowNpoPatientOptions = true"
                                    placeholder="Digite para buscar pelo nome do paciente..."
-                                   autocomplete="off" />
-                            @if (NpoFormTriageId != 0)
+                                   autocomplete="off" disabled="@(EditingNpoId != 0)" />
+                            @if (NpoFormTriageId != 0 && EditingNpoId == 0)
                             {
                                 <button type="button" class="adult-search-clear" @onclick="ClearNpoPatientSelection" aria-label="Limpar paciente">×</button>
                             }
@@ -1909,13 +1918,14 @@
                             </div>
                         }
                     </div>
+                    }
                 </section>
                 <section class="npo-form-section npo-patient-identification">
                     <h3>01 · Identificação do paciente</h3>
                     <div class="npo-form-grid">
-                        <label>Nome completo<input value="@NpoFormPatientName" readonly placeholder="Nome completo do paciente" /></label>
-                        <label>Leito<input value="@NpoFormBed" readonly placeholder="—" /></label>
-                        <label>Idade<input value="@NpoFormAge" readonly placeholder="—" /></label>
+                        <label>Nome completo<input @bind="NpoFormPatientName" readonly="@(!NpoManual)" placeholder="Nome completo do paciente" /></label>
+                        <label>Leito<input @bind="NpoFormBed" readonly="@(!NpoManual)" placeholder="—" /></label>
+                        <label>Idade<input @bind="NpoFormAge" readonly="@(!NpoManual)" placeholder="—" /></label>
                         <label>Unidade<select class="npo-unit-select" @bind="NpoFormUnit">
                             <option value="">Selecione a unidade</option>
                             @foreach (var unit in NpoUnitOptions)
@@ -1932,7 +1942,6 @@
                 <section class="npo-form-section">
                     <h3>02 · Entrada no NPO</h3>
                     <div class="npo-form-grid npo-date-grid">
-                        <label>Data de entrada<input type="date" @bind="NpoFormEntryDate" /></label>
                         <label>Hora de entrada<input type="time" @bind="NpoFormEntryTime" /></label>
                     </div>
                 </section>
@@ -2468,6 +2477,7 @@
     // Controle de NPO — registros demonstrativos, sem persistência em banco nesta etapa.
     private sealed class NpoRecord
     {
+        public bool ManualEntry { get; set; }
         public int Id { get; set; }
         public int TriageId { get; set; }
         public string PatientName { get; set; } = "";
@@ -2487,6 +2497,14 @@
     private int NpoSelectedMonth { get; set; } = DateTime.Today.Month;
     private int NpoSelectedYear { get; set; } = DateTime.Today.Year;
     private IEnumerable<int> NpoYears => Enumerable.Range(Math.Min(DateTime.Today.Year - 4, NpoSelectedYear - 1), 7);
+    private bool NpoManual { get; set; }
+    private void SetNpoManual(bool manual)
+    {
+        if (EditingNpoId != 0 || NpoManual == manual) return;
+        ClearNpoPatientSelection();
+        NpoManual = manual;
+        ShowNpoPatientOptions = false;
+    }
     private bool ShowNpoModal { get; set; }
     private int EditingNpoId { get; set; }
     private int NpoFormTriageId { get; set; }
@@ -2546,6 +2564,7 @@
     private void ResetNpoForm()
     {
         EditingNpoId = 0;
+        NpoManual = false;
         NpoFormTriageId = 0;
         NpoPatientSearch = "";
         ShowNpoPatientOptions = false;
@@ -2565,6 +2584,7 @@
     private void EditNpo(NpoRecord record)
     {
         EditingNpoId = record.Id;
+        NpoManual = record.ManualEntry;
         NpoFormTriageId = record.TriageId;
         NpoPatientSearch = record.PatientName;
         ShowNpoPatientOptions = false;
@@ -2614,9 +2634,9 @@
         var admissionId = EditingNpoId != 0
             ? NpoRecords.FirstOrDefault(x => x.Id == EditingNpoId)?.TriageId ?? NpoFormTriageId
             : NpoFormTriageId;
-        if (admissionId <= 0)
+        if (admissionId <= 0 && !(NpoManual && EditingNpoId == 0))
         {
-            ToastMessage = "O paciente precisa estar cadastrado nas internações importadas do Salux.";
+            ToastMessage = "Selecione um paciente da triagem ou utilize o cadastro manual.";
             return;
         }
         if (string.IsNullOrWhiteSpace(NpoFormPatientName) || string.IsNullOrWhiteSpace(NpoFormBed) ||
@@ -2633,6 +2653,7 @@
 
         var updated = new NpoRecord
         {
+            ManualEntry = NpoManual,
             Id = EditingNpoId,
             TriageId = admissionId,
             PatientName = NpoFormPatientName.Trim(),
@@ -2650,7 +2671,35 @@
             return;
         }
 
-        await SaveClinicalRecordAsync(admissionId, "NPO", updated.EntryDate!.Value, updated, EditingNpoId, allowMultiplePerDay: true);
+        if (NpoManual && EditingNpoId == 0)
+        {
+            await using var transaction = await Db.Database.BeginTransactionAsync();
+            var patient = new PacienteClinico
+            {
+                NumeroFia = "M" + Guid.NewGuid().ToString("N").Substring(0, 15),
+                NomeCompleto = updated.PatientName
+            };
+            Db.PacientesClinicos.Add(patient);
+            await Db.SaveChangesAsync();
+            var admission = new InternacaoClinica
+            {
+                PacienteClinicoId = patient.Id,
+                DataInternacao = DateOnly.FromDateTime(updated.EntryDate!.Value),
+                Unidade = AdultManualUnit,
+                Ativa = false,
+                ImportadaEm = DateTime.UtcNow,
+                AtualizadaEm = DateTime.UtcNow
+            };
+            Db.InternacoesClinicas.Add(admission);
+            await Db.SaveChangesAsync();
+            updated.TriageId = admission.Id;
+            await SaveClinicalRecordAsync(admission.Id, "NPO", updated.EntryDate.Value, updated, allowMultiplePerDay: true);
+            await transaction.CommitAsync();
+        }
+        else
+        {
+            await SaveClinicalRecordAsync(admissionId, "NPO", updated.EntryDate!.Value, updated, EditingNpoId, allowMultiplePerDay: true);
+        }
         await LoadNpoRecordsAsync();
         NpoSelectedMonth = updated.EntryDate.Value.Month;
         NpoSelectedYear = updated.EntryDate.Value.Year;
@@ -10051,7 +10100,22 @@
     .npo-modal-header-branded .adult-modal-brand { flex: 0 0 40px; }
     .npo-modal-header-branded .adult-modal-title h2 { margin: 0; }
     .npo-patient-picker-section { position: relative; z-index: 4; overflow: visible; }
-    .npo-patient-picker-section .adult-search-picker { width: min(420px,100%); }
+    .npo-patient-picker-section .adult-search-picker { width:100%; max-width:none; }
+    .npo-modal .adult-entry-summary { display:flex; flex-direction:column; gap:10px; }
+    .npo-modal .adult-entry-summary { display:flex !important; flex-direction:column !important; align-items:stretch !important; justify-content:flex-start !important; gap:9px !important; padding:12px 14px !important; margin-bottom:11px; min-height:0 !important; height:auto !important; }
+    .npo-modal .adult-entry-summary > .adult-entry-top { display:flex !important; flex-direction:row !important; flex-wrap:nowrap !important; align-items:flex-end !important; justify-content:flex-start !important; width:100% !important; gap:12px !important; min-height:0 !important; height:auto !important; }
+    .npo-modal .adult-entry-source { display:flex !important; flex-direction:column !important; flex:0 1 350px !important; width:350px !important; min-width:0 !important; gap:5px !important; }
+    .npo-modal .adult-entry-date { display:flex !important; flex-direction:column !important; flex:0 0 160px !important; width:160px !important; min-width:0 !important; gap:5px !important; }
+    .npo-modal .adult-entry-source,.npo-modal .adult-entry-date { color:#365773; font:750 10px Inter,sans-serif; }
+    .npo-modal .adult-entry-switch { display:flex !important; flex-direction:row !important; flex-wrap:nowrap !important; align-items:center !important; width:100% !important; gap:4px !important; padding:3px !important; box-sizing:border-box; border:1px solid #d6e3ef; border-radius:10px; background:#eff5fa; }
+    .npo-modal .adult-entry-switch > button { flex:1 1 0 !important; width:auto !important; min-width:0 !important; height:32px !important; min-height:32px !important; padding:5px 8px !important; border:1px solid transparent; border-radius:7px; background:transparent; color:#42627c; font:600 11px Inter,sans-serif; cursor:pointer; white-space:nowrap; line-height:1.3; box-shadow:none; }
+    .npo-modal .adult-entry-switch > button.is-active { background:#fff; border-color:#b9d5eb; color:#17669e; box-shadow:0 2px 5px rgba(30,65,95,.08); }
+    .npo-modal .adult-entry-switch > button:disabled { cursor:default; opacity:.8; }
+    .npo-modal .adult-entry-switch > button:focus-visible { outline:2px solid #69a9d8; outline-offset:2px; }
+    .npo-modal .adult-entry-date input { box-sizing:border-box; width:100% !important; min-width:0; height:40px !important; padding:0 10px; border:1px solid #d5e1ec; border-radius:9px; background:#fff; color:#294b68; font:500 12px Inter,sans-serif; }
+    .npo-modal .adult-entry-summary > .adult-entry-search { margin:0 !important; width:100% !important; max-width:none !important; flex:none !important; }
+    .npo-modal .adult-entry-search .adult-search-input-wrap { width:100%; }
+    @@media(max-width:600px) { .npo-modal .adult-entry-summary > .adult-entry-top { flex-wrap:wrap !important; gap:8px !important; } .npo-modal .adult-entry-source { flex:1 1 100% !important; width:100% !important; } }
     .npo-patient-picker-section .adult-search-input-wrap input { width: 100%; }
     .npo-patient-identification .npo-form-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
     .npo-patient-identification .npo-form-grid label:first-child { grid-column: 1 / -1; }
