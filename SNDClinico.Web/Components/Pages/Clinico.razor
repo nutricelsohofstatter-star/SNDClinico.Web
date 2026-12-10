@@ -152,19 +152,27 @@
                             <span class="indicator-card-link">Ver indicadores gerais <span>→</span></span>
                         </div>
                     </article>
+                    <article class="clinical-card @(SelectedIndicator == "evolucao-nutricional" ? "selected" : "")" role="button" tabindex="0" @onclick='() => SelectIndicator("evolucao-nutricional")' @onkeydown='(e) => HandleIndicatorKey(e, "evolucao-nutricional")'>
+                        <div class="clinical-card-top"><div class="clinical-symbol"><img src="images/clinico/adequacao-proteica.png" alt="" /></div><div class="clinical-card-copy"><h2>Evolução do estado nutricional</h2><p>Mudanças de classificação nutricional durante a internação.</p></div></div>
+                        <div class="clinical-card-action"><span class="indicator-card-link">Ver indicadores gerais <span>→</span></span></div>
+                    </article>
+                    <article class="clinical-card @(SelectedIndicator == "lesoes-proline" ? "selected" : "")" role="button" tabindex="0" @onclick='() => SelectIndicator("lesoes-proline")' @onkeydown='(e) => HandleIndicatorKey(e, "lesoes-proline")'>
+                        <div class="clinical-card-top"><div class="clinical-symbol"><img src="images/clinico/pacientes-acompanhados.png" alt="" /></div><div class="clinical-card-copy"><h2>Lesões por pressão e cicatrização</h2><p>Acompanhamento dos pacientes com prescrição de Proline.</p></div></div>
+                        <div class="clinical-card-action"><span class="indicator-card-link">Ver indicadores gerais <span>→</span></span></div>
+                    </article>
                 </section>
 
                 @if (SelectedIndicator is not null)
                 {
                     var selectedSummary = IndicatorSummaries.First(x => x.Key == SelectedIndicator);
                     <div class="indicator-modal-backdrop" @onclick="CloseIndicatorModal">
-                        <section class="indicator-modal @((SelectedIndicator == "triagem" || SelectedIndicator == "npo" || SelectedIndicator == "jejum" || SelectedIndicator == "mapa-adulto" || SelectedIndicator == "mapa-pediatrico" || SelectedIndicator == "aceitacao") ? "triage-indicator-premium" : "")" role="dialog" aria-modal="true" aria-labelledby="indicator-modal-title" @onclick:stopPropagation="true">
+                        <section class="indicator-modal @((SelectedIndicator == "triagem" || SelectedIndicator == "npo" || SelectedIndicator == "jejum" || SelectedIndicator == "mapa-adulto" || SelectedIndicator == "mapa-pediatrico" || SelectedIndicator == "aceitacao" || SelectedIndicator == "evolucao-nutricional" || SelectedIndicator == "lesoes-proline") ? "triage-indicator-premium" : "")" role="dialog" aria-modal="true" aria-labelledby="indicator-modal-title" @onclick:stopPropagation="true">
                             <div class="indicator-modal-header">
-                                @if (SelectedIndicator == "triagem" || SelectedIndicator == "npo" || SelectedIndicator == "jejum" || SelectedIndicator == "mapa-adulto" || SelectedIndicator == "mapa-pediatrico" || SelectedIndicator == "aceitacao")
+                                @if (SelectedIndicator == "triagem" || SelectedIndicator == "npo" || SelectedIndicator == "jejum" || SelectedIndicator == "mapa-adulto" || SelectedIndicator == "mapa-pediatrico" || SelectedIndicator == "aceitacao" || SelectedIndicator == "evolucao-nutricional" || SelectedIndicator == "lesoes-proline")
                                 {
                                     <div class="triage-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div>
                                     <div class="triage-modal-heading-copy compact-modal-heading">
-                                        <h2 id="indicator-modal-title">Clínico - Indicadores de @(SelectedIndicator == "aceitacao" ? "Aceitação Alimentar" : SelectedIndicator == "mapa-adulto" ? "Mapa de Dietas Adulto" : SelectedIndicator == "mapa-pediatrico" ? "Mapa de Dietas Pediatria" : SelectedIndicator == "npo" ? "NPO" : SelectedIndicator == "jejum" ? "Abreviação de Jejum" : "Triagem Nutricional")</h2>
+                                        <h2 id="indicator-modal-title">Clínico - Indicadores de @(SelectedIndicator == "aceitacao" ? "Aceitação Alimentar" : SelectedIndicator == "mapa-adulto" ? "Mapa de Dietas Adulto" : SelectedIndicator == "mapa-pediatrico" ? "Mapa de Dietas Pediatria" : SelectedIndicator == "npo" ? "NPO" : SelectedIndicator == "jejum" ? "Abreviação de Jejum" : SelectedIndicator == "evolucao-nutricional" ? "Evolução do Estado Nutricional" : SelectedIndicator == "lesoes-proline" ? "Lesões por Pressão e Cicatrização" : "Triagem Nutricional")</h2>
                                     </div>
                                     <button type="button" class="triage-modal-close" aria-label="Fechar" @onclick="CloseIndicatorModal">×</button>
                                 }
@@ -310,6 +318,60 @@
                                     </div>
                                     
                                 </div>
+                            }
+                            else if (SelectedIndicator == "evolucao-nutricional")
+                            {
+                                var records = AdultMonthlyUniqueDays();
+                                var groups = records.GroupBy(x => x.TriageId).Select(g => g.Where(x => ValidNutritionState(x.NutritionalState)).OrderBy(x => ParseDate(x.MapDate)).ThenBy(x => x.Id).ToList()).ToList();
+                                var pairs = groups.Where(g => g.Count >= 2).Select(g => (First: g.First(), Last: g.Last())).ToList();
+                                var maintained = pairs.Count(x => NutritionStateKey(x.First.NutritionalState) == NutritionStateKey(x.Last.NutritionalState));
+                                var deteriorated = pairs.Count(x => !IsMalnutrition(x.First.NutritionalState) && IsMalnutrition(x.Last.NutritionalState));
+                                var recovered = pairs.Count(x => IsMalnutrition(x.First.NutritionalState) && NutritionStateKey(x.Last.NutritionalState) == "eutrofia");
+                                var other = pairs.Count - maintained - deteriorated - recovered;
+                                var atRisk = pairs.Count(x => !IsMalnutrition(x.First.NutritionalState));
+                                <div class="ti-period"><div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div></div>
+                                <div class="adult-map-indicator-grid">
+                                    @foreach (var metric in new[] { ("Internações comparáveis",pairs.Count.ToString(),"Duas ou mais datas válidas"),("Estado mantido",maintained.ToString(),"Classificação inicial e final iguais"),("Evolução para desnutrição",deteriorated.ToString(),atRisk == 0 ? "Sem pacientes elegíveis" : IndicatorPercent(deteriorated,atRisk) + " dos inicialmente não desnutridos"),("Desnutrição para eutrofia",recovered.ToString(),"Mudança registrada"),("Outras mudanças",other.ToString(),"Sem atribuir melhora ou piora"),("Sem comparação",groups.Count(g => g.Count < 2).ToString(),"Menos de duas datas válidas") })
+                                    {
+                                        <div class="overview-metric ti-kpi adult-map-indicator-card"><span>@metric.Item1</span><strong>@metric.Item2</strong><small>@metric.Item3</small></div>
+                                    }
+                                </div>
+                                <div class="ti-panel"><h3>Mudanças no estado nutricional</h3><small>Primeira e última classificação válida no mês, por internação.</small>
+                                    @foreach (var g in pairs.GroupBy(x => NutritionStateKey(x.First.NutritionalState) + " → " + NutritionStateKey(x.Last.NutritionalState)).OrderByDescending(g => g.Count()))
+                                    {
+                                        <div class="ti-stat"><span>@g.Key</span><b>@g.Count()</b></div><div style="height:8px;background:#e8edf1;border-radius:6px;margin:5px 0 12px"><div style="@AdultIndicatorBar(IndicatorPercent(g.Count(),pairs.Count),"#1689c9")"></div></div>
+                                    }
+                                    @if (pairs.Count == 0) { <p>Sem avaliações comparáveis no período.</p> }
+                                </div>
+                                <div class="ti-panel"><h3>Pacientes com mudança registrada</h3><div style="overflow:auto"><table class="new-indicator-table"><thead><tr><th>Paciente</th><th>Leito</th><th>Data inicial</th><th>Estado inicial</th><th>Data final</th><th>Estado final</th></tr></thead><tbody>
+                                    @foreach (var pair in pairs.Where(x => NutritionStateKey(x.First.NutritionalState) != NutritionStateKey(x.Last.NutritionalState)).OrderBy(x => x.Last.Name))
+                                    { <tr><td>@pair.Last.Name</td><td>@pair.Last.Bed</td><td>@pair.First.MapDate</td><td>@pair.First.NutritionalState</td><td>@pair.Last.MapDate</td><td style="color:@(IsMalnutrition(pair.Last.NutritionalState) ? "#b42332" : "#173d5b")">@pair.Last.NutritionalState</td></tr> }
+                                </tbody></table></div></div>
+                                <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
+                            }
+                            else if (SelectedIndicator == "lesoes-proline")
+                            {
+                                var records = AdultMonthlyUniqueDays().Where(x => ProlineDoses(x) > 0).ToList();
+                                var unique = records.GroupBy(x => x.TriageId).Select(g => g.OrderByDescending(x => ParseDate(x.MapDate)).ThenByDescending(x => x.Id).First()).ToList();
+                                var total = records.Sum(ProlineDoses);
+                                <div class="ti-period"><div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div></div>
+                                <div class="adult-map-indicator-grid">
+                                    @foreach (var metric in new[] { ("Pacientes em uso de Proline",unique.Count.ToString(),"Internações únicas no mês"),("Via oral",unique.Count(x => AdultSupplementIndicatorVia(x.Diet) == "Oral").ToString(),"Último registro com Proline"),("Via enteral",unique.Count(x => AdultSupplementIndicatorVia(x.Diet) == "Enteral").ToString(),"Último registro com Proline"),("Porções prescritas",total.ToString("0.##",CultureInfo.GetCultureInfo("pt-BR")),"Soma dos registros diários"),("Média por paciente/dia",records.Count == 0 ? "—" : (total / records.Count).ToString("0.0",CultureInfo.GetCultureInfo("pt-BR")),"Por dia registrado com Proline"),("Desnutrição",unique.Count(x => IsMalnutrition(x.NutritionalState)).ToString(),"Último registro com Proline") })
+                                    {
+                                        <div class="overview-metric ti-kpi adult-map-indicator-card"><span>@metric.Item1</span><strong>@metric.Item2</strong><small>@metric.Item3</small></div>
+                                    }
+                                </div>
+                                <div class="ti-panel"><h3>Estado nutricional</h3>
+                                    @foreach (var g in unique.GroupBy(x => x.NutritionalState).OrderByDescending(g => g.Count()))
+                                    { <div class="ti-stat"><span>@g.Key</span><b>@g.Count()</b></div><div style="height:8px;background:#e8edf1;border-radius:6px;margin:5px 0 12px"><div style="@AdultIndicatorBar(IndicatorPercent(g.Count(),unique.Count),IndicatorStateColor(g.Key))"></div></div> }
+                                    <small>Via não identificada: @unique.Count(x => AdultSupplementIndicatorVia(x.Diet) == "Sem via")</small>
+                                </div>
+                                <div class="ti-panel"><h3>Pacientes acompanhados</h3><div style="overflow:auto"><table class="new-indicator-table"><thead><tr><th>Paciente</th><th>Leito</th><th>Último registro</th><th>Estado nutricional</th><th>Via inferida da dieta</th><th>Proline/dia</th></tr></thead><tbody>
+                                    @foreach (var p in unique.OrderBy(x => x.Name))
+                                    { <tr><td>@p.Name</td><td>@p.Bed</td><td>@p.MapDate</td><td>@p.NutritionalState</td><td>@AdultSupplementIndicatorVia(p.Diet)</td><td>@ProlineDoses(p).ToString("0.##",CultureInfo.GetCultureInfo("pt-BR"))</td></tr> }
+                                </tbody></table></div>@if (unique.Count == 0) { <p>Sem prescrição de Proline no período.</p> }</div>
+                                <div class="ti-panel"><small>Proline é um critério operacional de acompanhamento nutricional; não confirma diagnóstico de lesão por pressão. Porções prescritas não equivalem a porções administradas.</small></div>
+                                <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
                             }
                             else if (SelectedIndicator == "mapa-pediatrico")
                             {
@@ -5076,6 +5138,16 @@
         if (key.Contains("pronto") || key == "pa") return "Pronto Atendimento";
         return string.IsNullOrWhiteSpace(unit) ? "Não informada" : unit.Trim();
     }
+    private List<AdultMapPatient> AdultMonthlyUniqueDays() => AdultMapPatients
+        .Where(x => x.Id > 0 && x.TriageId > 0 && ParseDate(x.MapDate) is DateTime d && d.Month == IndicatorMonth.Month && d.Year == IndicatorMonth.Year)
+        .GroupBy(x => (x.TriageId, Day: ParseDate(x.MapDate)!.Value.Date))
+        .Select(g => g.OrderByDescending(x => x.Id).First()).ToList();
+    private static string NutritionStateKey(string state) => PediatricIndicatorNormalize(state);
+    private static bool ValidNutritionState(string state) => !string.IsNullOrWhiteSpace(state) && NutritionStateKey(state) is not ("nao avaliado" or "nao avaliada" or "nao informado" or "nao definida" or "pendente" or "—" or "-");
+    private static bool IsMalnutrition(string state) => NutritionStateKey(state).StartsWith("desnutri");
+    private static decimal ProlineDoses(AdultMapPatient p) => p.Supplements != null && p.Supplements.Count > 0
+        ? p.Supplements.Where(s => s.Selected && string.Equals(s.Name.Trim(),"Proline",StringComparison.OrdinalIgnoreCase)).Sum(s => AdultIndicatorNumber(s.Quantity) ?? 0m)
+        : AdultIndicatorNumber(p.Proline) ?? 0m;
     private DateTime IndicatorMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private void ShiftIndicatorMonth(int delta) => IndicatorMonth = IndicatorMonth.AddMonths(delta);
     private static string AdultSupplementIndicatorVia(string diet)
@@ -5246,6 +5318,8 @@
 
         return new()
         {
+            new("evolucao-nutricional", "Evolução do estado nutricional", "Comparação de classificações no mapa adulto.", new()),
+            new("lesoes-proline", "Lesões por pressão e cicatrização", "Pacientes com prescrição de Proline.", new()),
             new("triagem", "Triagem nutricional", "Indicadores calculados a partir das triagens registradas no histórico dos pacientes.",
                 new() {
                     new("Triagens realizadas", triaged.Count.ToString(CultureInfo.InvariantCulture), "Registros persistidos"),
@@ -13757,4 +13831,6 @@
     .adult-delete-confirm-modal .adult-delete-footer .adult-confirm-delete { min-height:38px; }
     .npo-modal .npo-unit-select { box-sizing:border-box; width:100%; min-width:0; height:38px; padding:0 10px; border:1px solid #d5e1eb; border-radius:8px; background:#fff; color:#365773; font:500 11px Inter,sans-serif; }
     .npo-modal .npo-unit-select:focus { outline:2px solid #b6d7ef; outline-offset:1px; }
+
+.new-indicator-table {width:100%;border-collapse:collapse;font:500 12px Inter,sans-serif;color:#27465f} .new-indicator-table th {background:#eaf1f8;text-align:left;font-size:11px;color:#526b81;padding:12px 10px} .new-indicator-table td {padding:12px 10px;border-bottom:1px solid #e4ebf1} .new-indicator-table td:first-child {font-weight:700}
 </style>
