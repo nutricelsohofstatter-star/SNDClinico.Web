@@ -195,7 +195,7 @@
                                 var middle = cohort.Count(x => !ParseDate(x.TriageDate).HasValue && x.DischargeBand == "48");
                                 var unknown = cohort.Count(x => !ParseDate(x.TriageDate).HasValue && x.IndicatorDischargeDate.HasValue && string.IsNullOrEmpty(x.DischargeBand));
                                 var days = cohort.GroupBy(x => ParseDate(x.AdmissionDate)!.Value.Date).OrderBy(x => x.Key).ToList();
-                                var goodDays = days.Count(g => g.Count(x => ParseDate(x.TriageDate).HasValue) * 100m / g.Count() > 80m);
+                                var goodDays = days.Count(g => g.Count(x => ParseDate(x.TriageDate).HasValue) * 100m / g.Count() >= 80m);
                                 var coverage = cohort.Count == 0 ? 0m : done.Count * 100m / cohort.Count;
                                 <div class="ti-period">
                                     <div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div>
@@ -203,10 +203,10 @@
                                 <div class="overview-metrics">
                                     <div class="overview-metric ti-kpi ti-kpi-0"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/internacoes.png" alt="" aria-hidden="true" /></div><span>Total de internações</span><strong>@cohort.Count</strong><small>Internações elegíveis registradas no período</small></div>
                                     <div class="overview-metric ti-kpi ti-kpi-1"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/triagens.png" alt="" aria-hidden="true" /></div><span>Triagens realizadas</span><strong>@done.Count</strong><small>Dentre as internações elegíveis</small></div>
-                                    <div class="overview-metric ti-kpi ti-kpi-2"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/cobertura.png" alt="" aria-hidden="true" /></div><span>Cobertura de triagem</span><strong style="color:@(coverage > 80m ? "#16805c" : "#b45309")">@IndicatorPercent(done.Count, cohort.Count)</strong><small>Meta: acima de 80%</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-2"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/cobertura.png" alt="" aria-hidden="true" /></div><span>Cobertura de triagem</span><strong style="color:@(coverage >= 80m ? "#16805c" : "#b45309")">@IndicatorPercent(done.Count, cohort.Count)</strong><small>Meta: 80% ou mais</small></div>
                                     <div class="overview-metric ti-kpi ti-kpi-3"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/alta-24h.png" alt="" aria-hidden="true" /></div><span>Altas até 24h sem triagem</span><strong>@early</strong><small>@IndicatorPercent(early, cohort.Count)</small></div>
                                     <div class="overview-metric ti-kpi ti-kpi-4"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/alta-48h.png" alt="" aria-hidden="true" /></div><span>Altas após 24h sem triagem</span><strong style="color:#b45309">@late</strong><small>@IndicatorPercent(late, cohort.Count)</small></div>
-                                    <div class="overview-metric ti-kpi ti-kpi-5"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/dias-meta.png" alt="" aria-hidden="true" /></div><span>Dias com cobertura acima de 80%</span><strong>@goodDays / @days.Count</strong><small>@IndicatorPercent(goodDays, days.Count) dos dias com internações</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-5"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/dias-meta.png" alt="" aria-hidden="true" /></div><span>Dias com cobertura ≥ 80%</span><strong>@goodDays / @days.Count</strong><small>@IndicatorPercent(goodDays, days.Count) dos dias com internações</small></div>
                                 </div>
                                 <div style="padding:10px 0;color:#526b81">Das altas após 24h sem triagem, entre 24h e 48h: <strong>@middle</strong> · Altas sem faixa informada: <strong>@unknown</strong></div>
                                 <div class="ti-panels">
@@ -219,14 +219,14 @@
                                         }
                                         @if (done.Count == 0) { <p>Sem triagens no período.</p> }</div></div>
                                     </div>
-                                    <div class="ti-panel"><h3>Cobertura por dia de internação</h3><small>Meta: acima de 80%</small>
+                                    <div class="ti-panel"><h3>Cobertura por dia de internação</h3><small>Meta: 80% ou mais</small>
                                         <div class="ti-calendar">
                                             @for (var dayNumber = 1; dayNumber <= DateTime.DaysInMonth(IndicatorMonth.Year, IndicatorMonth.Month); dayNumber++)
                                             {
                                                 var date = new DateTime(IndicatorMonth.Year, IndicatorMonth.Month, dayNumber);
                                                 var day = days.FirstOrDefault(g => g.Key == date);
                                                 var pct = day is null ? (decimal?)null : day.Count(x => ParseDate(x.TriageDate).HasValue) * 100m / day.Count();
-                                                var status = date > DateTime.Today || !pct.HasValue ? "neutral" : pct.Value > 80m ? "good" : "bad";
+                                                var status = date > DateTime.Today || !pct.HasValue ? "neutral" : pct.Value >= 80m ? "good" : "bad";
                                                 <div class="ti-day @status"><b>@dayNumber</b><span>@(status == "neutral" ? "—" : $"{pct:0.#}%")</span></div>
                                             }
                                         </div>
