@@ -322,30 +322,57 @@
                             else if (SelectedIndicator == "evolucao-nutricional")
                             {
                                 var records = AdultMonthlyUniqueDays();
-                                var groups = records.GroupBy(x => x.TriageId).Select(g => g.Where(x => ValidNutritionState(x.NutritionalState)).OrderBy(x => ParseDate(x.MapDate)).ThenBy(x => x.Id).ToList()).ToList();
-                                var pairs = groups.Where(g => g.Count >= 2).Select(g => (First: g.First(), Last: g.Last())).ToList();
-                                var maintained = pairs.Count(x => NutritionStateKey(x.First.NutritionalState) == NutritionStateKey(x.Last.NutritionalState));
-                                var deteriorated = pairs.Count(x => !IsMalnutrition(x.First.NutritionalState) && IsMalnutrition(x.Last.NutritionalState));
-                                var recovered = pairs.Count(x => IsMalnutrition(x.First.NutritionalState) && NutritionStateKey(x.Last.NutritionalState) == "eutrofia");
-                                var other = pairs.Count - maintained - deteriorated - recovered;
-                                var atRisk = pairs.Count(x => !IsMalnutrition(x.First.NutritionalState));
+                                var rows = records.GroupBy(x => x.TriageId).Select(g =>
+                                {
+                                    var all = g.OrderBy(x => ParseDate(x.MapDate)).ThenBy(x => x.Id).ToList();
+                                    var valid = all.Where(x => ValidNutritionState(x.NutritionalState)).ToList();
+                                    var first = valid.FirstOrDefault();
+                                    var last = valid.Count >= 2 ? valid.Last() : null;
+                                    var status = NutritionEvolutionStatus(first, last);
+                                    return (Patient: all.Last(), First: first, Last: last, Status: status);
+                                }).ToList();
+                                var pairs = rows.Where(x => x.Last != null).ToList();
+                                var maintained = rows.Count(x => x.Status == "Manutenção");
+                                var deteriorated = rows.Count(x => x.Status == "Piora nutricional");
+                                var recovered = rows.Count(x => x.Status == "Melhora nutricional");
+                                var other = rows.Count(x => x.Status == "Outras mudanças");
+                                var noComparison = rows.Count - pairs.Count;
+                                var filtered = rows.Where(x => NutritionEvolutionFilter == "Todos" || x.Status == NutritionEvolutionFilter).OrderBy(x => x.Patient.Name).ToList();
                                 <div class="ti-period"><div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div></div>
                                 <div class="adult-map-indicator-grid">
-                                    @foreach (var metric in new[] { ("Internações comparáveis",pairs.Count.ToString(),"Duas ou mais datas válidas","evolucao-internacoes-comparaveis.png"),("Estado mantido",maintained.ToString(),"Classificação inicial e final iguais","evolucao-estado-mantido.png"),("Evolução para desnutrição",deteriorated.ToString(),atRisk == 0 ? "Sem pacientes elegíveis" : IndicatorPercent(deteriorated,atRisk) + " dos inicialmente não desnutridos","evolucao-para-desnutricao.png"),("Desnutrição para eutrofia",recovered.ToString(),"Mudança registrada","evolucao-desnutricao-para-eutrofia.png"),("Outras mudanças",other.ToString(),"Sem atribuir melhora ou piora","evolucao-outras-mudancas.png"),("Sem comparação",groups.Count(g => g.Count < 2).ToString(),"Menos de duas datas válidas","evolucao-sem-comparacao.png") })
+                                    @foreach (var metric in new[] { ("Pacientes acompanhados",rows.Count,"Internações únicas no mês","evolucao-internacoes-comparaveis.png"),("Manutenção",maintained,"Classificação inicial e final iguais","evolucao-estado-mantido.png"),("Piora nutricional",deteriorated,"Evolução para desnutrição","evolucao-para-desnutricao.png"),("Melhora nutricional",recovered,"Desnutrição para eutrofia","evolucao-desnutricao-para-eutrofia.png"),("Outras mudanças",other,"Sem atribuir melhora ou piora","evolucao-outras-mudancas.png"),("Sem comparação",noComparison,"Menos de duas datas válidas","evolucao-sem-comparacao.png") })
                                     {
-                                        <div class="overview-metric ti-kpi ti-kpi-0 adult-map-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="@("/images/clinico/" + metric.Item4 + "?v=20261210-evolucao")" alt="" aria-hidden="true" /></div><span>@metric.Item1</span><strong>@metric.Item2</strong><small>@metric.Item3</small></div>
+                                        <div class="overview-metric ti-kpi ti-kpi-0 adult-map-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="@("/images/clinico/" + metric.Item4 + "?v=20261210-evolucao")" alt="" aria-hidden="true" /></div><span>@metric.Item1</span><strong style="color:@NutritionEvolutionColor(metric.Item1)">@metric.Item2</strong><small>@metric.Item3</small></div>
                                     }
                                 </div>
-                                <div class="ti-panel"><h3>Mudanças no estado nutricional</h3><small>Primeira e última classificação válida no mês, por internação.</small>
-                                    @foreach (var g in pairs.GroupBy(x => NutritionStateKey(x.First.NutritionalState) + " → " + NutritionStateKey(x.Last.NutritionalState)).OrderByDescending(g => g.Count()))
+                                <div class="ti-panel"><h3>Mudanças no estado nutricional</h3><small>Primeira e última classificação válida no mês, por internação. Internações comparáveis: @pairs.Count.</small>
+                                    @foreach (var g in pairs.Where(x => x.Status != "Manutenção").GroupBy(x => (Initial: x.First!.NutritionalState, Final: x.Last!.NutritionalState, x.Status)).OrderByDescending(g => g.Count()))
                                     {
-                                        <div class="ti-stat"><span>@g.Key</span><b>@g.Count()</b></div><div style="height:8px;background:#e8edf1;border-radius:6px;margin:5px 0 12px"><div style="@AdultIndicatorBar(IndicatorPercent(g.Count(),pairs.Count),"#1689c9")"></div></div>
+                                        <div class="ti-stat"><span>@g.Key.Initial → @g.Key.Final</span><b>@g.Count()</b></div><div style="height:8px;background:#e8edf1;border-radius:6px;margin:5px 0 12px"><div style="@AdultIndicatorBar(IndicatorPercent(g.Count(),pairs.Count),NutritionEvolutionColor(g.Key.Status))"></div></div>
                                     }
-                                    @if (pairs.Count == 0) { <p>Sem avaliações comparáveis no período.</p> }
+                                    @if (pairs.Count == maintained) { <p>Nenhuma mudança entre avaliações comparáveis no período.</p> }
                                 </div>
-                                <div class="ti-panel"><h3>Pacientes com mudança registrada</h3><div style="overflow:auto"><table class="new-indicator-table"><thead><tr><th>Paciente</th><th>Leito</th><th>Data inicial</th><th>Estado inicial</th><th>Data final</th><th>Estado final</th></tr></thead><tbody>
-                                    @foreach (var pair in pairs.Where(x => NutritionStateKey(x.First.NutritionalState) != NutritionStateKey(x.Last.NutritionalState)).OrderBy(x => x.Last.Name))
-                                    { <tr><td>@pair.Last.Name</td><td>@pair.Last.Bed</td><td>@pair.First.MapDate</td><td>@pair.First.NutritionalState</td><td>@pair.Last.MapDate</td><td style="color:@(IsMalnutrition(pair.Last.NutritionalState) ? "#b42332" : "#173d5b")">@pair.Last.NutritionalState</td></tr> }
+                                <div class="ti-panel"><h3>Manutenção por classificação nutricional</h3>
+                                    @foreach (var g in pairs.Where(x => x.Status == "Manutenção").GroupBy(x => x.Last!.NutritionalState).OrderByDescending(g => g.Count()))
+                                    {
+                                        <div class="ti-stat"><span>@g.Key</span><b>@g.Count()</b></div><div style="height:8px;background:#e8edf1;border-radius:6px;margin:5px 0 12px"><div style="@AdultIndicatorBar(IndicatorPercent(g.Count(),maintained),IndicatorStateColor(g.Key))"></div></div>
+                                    }
+                                    @if (maintained == 0) { <p>Nenhuma manutenção registrada no período.</p> }
+                                </div>
+                                <div class="ti-panel"><h3>Acompanhamento da evolução nutricional</h3>
+                                    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0">
+                                        <select aria-label="Filtrar evolução nutricional" @bind="NutritionEvolutionFilter" style="padding:8px 12px;border:1px solid #d6e2eb;border-radius:8px;color:#173d5b;background:white">
+                                            @foreach (var option in new[] { "Todos", "Melhora nutricional", "Piora nutricional", "Manutenção", "Outras mudanças", "Sem avaliação comparativa" })
+                                            { <option value="@option">@(option == "Todos" ? "Todos os pacientes" : option)</option> }
+                                        </select>
+                                        <small>@filtered.Count de @rows.Count internações</small>
+                                    </div>
+                                    <div style="overflow:auto"><table class="new-indicator-table"><thead><tr><th>Paciente</th><th>Leito</th><th>Data inicial</th><th>Estado inicial</th><th>Data final</th><th>Estado final</th><th>Evolução</th></tr></thead><tbody>
+                                    @foreach (var row in filtered)
+                                    {
+                                        <tr><td>@row.Patient.Name</td><td>@row.Patient.Bed</td><td>@(row.First?.MapDate ?? "—")</td><td>@(row.First?.NutritionalState ?? "—")</td><td>@(row.Last?.MapDate ?? "—")</td><td>@(row.Last?.NutritionalState ?? "—")</td><td style="color:@NutritionEvolutionColor(row.Status);font-weight:600">@row.Status</td></tr>
+                                    }
+                                    @if (filtered.Count == 0) { <tr><td colspan="7">Nenhum paciente encontrado no período para este filtro.</td></tr> }
                                 </tbody></table></div></div>
                                 <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
                             }
@@ -5142,6 +5169,23 @@
         .Where(x => x.Id > 0 && x.TriageId > 0 && ParseDate(x.MapDate) is DateTime d && d.Month == IndicatorMonth.Month && d.Year == IndicatorMonth.Year)
         .GroupBy(x => (x.TriageId, Day: ParseDate(x.MapDate)!.Value.Date))
         .Select(g => g.OrderByDescending(x => x.Id).First()).ToList();
+    private string NutritionEvolutionFilter = "Todos";
+    private static string NutritionEvolutionStatus(AdultMapPatient? first, AdultMapPatient? last)
+    {
+        if (first == null || last == null) return "Sem avaliação comparativa";
+        if (NutritionStateKey(first.NutritionalState) == NutritionStateKey(last.NutritionalState)) return "Manutenção";
+        if (!IsMalnutrition(first.NutritionalState) && IsMalnutrition(last.NutritionalState)) return "Piora nutricional";
+        if (IsMalnutrition(first.NutritionalState) && NutritionStateKey(last.NutritionalState) == "eutrofia") return "Melhora nutricional";
+        return "Outras mudanças";
+    }
+    private static string NutritionEvolutionColor(string status) => status switch
+    {
+        "Melhora nutricional" => "#16834d",
+        "Piora nutricional" => "#b42332",
+        "Outras mudanças" => "#946200",
+        "Sem avaliação comparativa" or "Sem comparação" => "#64748b",
+        _ => "#173d5b"
+    };
     private static string NutritionStateKey(string state) => PediatricIndicatorNormalize(state);
     private static bool ValidNutritionState(string state) => !string.IsNullOrWhiteSpace(state) && NutritionStateKey(state) is not ("nao avaliado" or "nao avaliada" or "nao informado" or "nao definida" or "pendente" or "—" or "-");
     private static bool IsMalnutrition(string state) => NutritionStateKey(state).StartsWith("desnutri");
@@ -5149,7 +5193,7 @@
         ? p.Supplements.Where(s => s.Selected && string.Equals(s.Name.Trim(),"Proline",StringComparison.OrdinalIgnoreCase)).Sum(s => AdultIndicatorNumber(s.Quantity) ?? 0m)
         : AdultIndicatorNumber(p.Proline) ?? 0m;
     private DateTime IndicatorMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
-    private void ShiftIndicatorMonth(int delta) => IndicatorMonth = IndicatorMonth.AddMonths(delta);
+    private void ShiftIndicatorMonth(int delta) { IndicatorMonth = IndicatorMonth.AddMonths(delta); NutritionEvolutionFilter = "Todos"; }
     private static string AdultSupplementIndicatorVia(string diet)
     {
         var normalized = PediatricIndicatorNormalize(diet);
@@ -5374,7 +5418,7 @@
     private string CurrentDescription => MenuItems.FirstOrDefault(x => x.Key == ActiveSection)?.Description ?? "";
     private void SelectSection(string key) { OpenSharedActionId = 0; ActiveSection = key; ShowCalculatorModal = false; ToastMessage = ""; }
     private void ReturnToHome() => Navigation.NavigateTo("/");
-    private void SelectIndicator(string key) { SelectedIndicator = key; }
+    private void SelectIndicator(string key) { NutritionEvolutionFilter = "Todos"; SelectedIndicator = key; }
     private void CloseIndicatorModal() { SelectedIndicator = null; }
     private void HandleIndicatorKey(KeyboardEventArgs e, string key)
     {
