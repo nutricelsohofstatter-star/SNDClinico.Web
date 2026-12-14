@@ -18,7 +18,7 @@
         <a class="sg-home" href="/">← Retornar à página inicial</a>
     </aside>
     <div class="sg-main">
-        <header class="sg-head"><div><h1>@Section</h1><p>@(Section == "Configurações" ? "Configure os turnos, os códigos da escala e os colaboradores." : "SND Gestão · Serviço de Nutrição e Dietética")</p></div></header>
+        <header class="sg-head"><div><h1>@Section</h1><p>@(Section == "Configurações" ? "Configure jornadas, colaboradores, ausências e cobertura da equipe." : "SND Gestão · Serviço de Nutrição e Dietética")</p></div></header>
         @if (!string.IsNullOrWhiteSpace(Message) && string.IsNullOrEmpty(ConfigPage))
         { <div class="sg-message" role="status">@Message</div> }
         @if (!Ready)
@@ -28,7 +28,7 @@
             <section class="sg-panel sg-no-print">
                 <div class="sg-toolbar"><h2>Período e equipe</h2><div class="sg-actions"><button @onclick="() => MovePeriod(-1)">‹</button><strong>@PeriodStart.ToString("dd/MM/yyyy") a @PeriodEnd.ToString("dd/MM/yyyy")</strong><button @onclick="() => MovePeriod(1)">›</button></div></div>
                 <div class="sg-fields"><label>Início do período<input type="date" @bind="PeriodStart" @bind:after="ClearSelection" /></label><label>Final do período<input type="date" @bind="PeriodEnd" @bind:after="ClearSelection" /></label><label>Equipe<select @bind="Team" @bind:after="ClearSelection"><option>Geral</option>@foreach(var role in State.Staff.Select(x=>x.Role).Concat(State.Rosters.Select(x=>x.Team)).Where(x=>!string.IsNullOrWhiteSpace(x) && x!="Geral").Distinct().OrderBy(x=>x)){<option>@role</option>}</select></label></div>
-                <div class="sg-actions"><button @onclick="OpenRoster">Abrir escala existente</button><button class="primary" disabled="@Busy" @onclick="NewRoster">Criar escala</button></div>
+                <div class="sg-actions"><button @onclick="OpenRoster">Abrir escala existente</button><button class="primary" disabled="@Busy" @onclick="NewRoster">Criar escala automática</button></div>
                 <div class="sg-scroll"><table><thead><tr><th>Período</th><th>Equipe</th><th>Situação</th><th></th></tr></thead><tbody>
                     @foreach(var r in State.Rosters.OrderByDescending(x=>x.Start).ThenBy(x=>x.Team))
                     { <tr><td>@r.Start.ToString("dd/MM/yyyy") – @r.End.ToString("dd/MM/yyyy")</td><td>@r.Team</td><td>@r.Status</td><td><button @onclick="() => ChooseRoster(r)">Abrir</button></td></tr> }
@@ -41,12 +41,27 @@
                 <section class="sg-panel sg-roster">
                     <div class="sg-toolbar"><div><h2>Escala — @roster.Team</h2><p>Hospital São Sebastião Mártir · @roster.Start.ToString("dd/MM/yyyy") a @roster.End.ToString("dd/MM/yyyy") · @roster.Status</p></div>
                     <div class="sg-actions sg-no-print">
-                        @if (editable) { <button @onclick="Generate">Gerar jornadas</button><button @onclick="CopyPrevious">Copiar anterior</button><button @onclick="SyncStaff">Incluir novos colaboradores</button><button @onclick="RefreshRosterCodes">Atualizar turnos</button><button class="primary" disabled="@Busy" @onclick="Save">Salvar escala</button> }
-                        <button @onclick="Print">Imprimir / PDF</button><a class="sg-button" download="escala-snd.csv" href="@CsvUri(roster)">Excel (CSV)</a>
+                        @if (editable) { <button class="primary" disabled="@Busy" @onclick="Generate">Gerar escala automática</button><button @onclick="ValidateCurrent">Validar escala</button><button disabled="@Busy" @onclick="Save">Salvar</button> }
+                        <details class="sg-export"><summary>Exportar</summary><div><button @onclick="Print">Imprimir / PDF</button><a class="sg-button" download="escala-snd.csv" href="@CsvUri(roster)">Excel (CSV)</a></div></details>
                     </div></div>
                     @if (editable)
                     { <div class="sg-fields sg-no-print"><label>Coordenação<input @bind="roster.Coordinator" /></label><label>Responsável pela escala<input @bind="roster.Responsible" /></label></div> }
                     <p>Coordenação: @roster.Coordinator · Responsável: @roster.Responsible</p>
+                    @if (ShowValidation)
+                    {
+                        var issues = ValidateRoster(roster);
+                        <div class="sg-validation sg-no-print">
+                            <div class="sg-toolbar"><h3>Validação da escala</h3><button @onclick="() => ShowValidation=false">Fechar</button></div>
+                            <p>@(issues.Count == 0 ? "Nenhuma pendência nas regras configuradas." : $"{issues.Count} pendências encontradas. Revise antes de aprovar.")</p>
+                            @if (State.Coverage.Count == 0){<p>Sem metas de cobertura cadastradas.</p>}
+                            @if (roster.Team!="Geral"){<p>Metas de cobertura do setor são verificadas na escala Geral.</p>}
+                            @if (State.MinimumRestHours <= 0){<p>Intervalo mínimo entre jornadas não configurado.</p>}
+                            <div class="sg-validation-list">
+                                @foreach(var issue in issues){<div>@issue</div>}
+                            </div>
+                            <small>Validação de planejamento; não certifica conformidade trabalhista.</small>
+                        </div>
+                    }
                         <div class="sg-scroll sg-matrix"><table><thead><tr><th class="sg-sticky">Colaborador</th><th>Cargo</th><th>Setor</th><th>Registro</th><th>Turno</th>
                         @foreach(var day in days){<th class="@(Weekend(day)?"weekend":"")">@day.ToString("dd/MM")<small>@day.ToString("ddd",Pt)</small></th>}
                         <th>Horas previstas</th></tr></thead><tbody>
@@ -101,7 +116,7 @@
     @if (Section == "Configurações" && !string.IsNullOrEmpty(ConfigPage))
     {
         <div class="sg-overlay sg-config-overlay">
-            <section class="sg-modal sg-config-modal @(ConfigPage == "Colaboradores" ? "sg-config-modal-wide" : "")" role="dialog" aria-modal="true" aria-labelledby="sg-config-modal-title">
+            <section class="sg-modal sg-config-modal @(ConfigPage == "Colaboradores" || ConfigPage == "Férias, folgas e afastamentos" ? "sg-config-modal-wide" : "")" role="dialog" aria-modal="true" aria-labelledby="sg-config-modal-title">
                 <header class="sg-config-modal-header">
                     <img src="/images/clinico/snd-logo.png" alt="SND" />
                     <h2 id="sg-config-modal-title">Gestão - @ConfigPage</h2>
@@ -122,19 +137,55 @@
                 </tbody></table></div>
                 @if (State.Staff.Count == 0) { <p>Nenhum colaborador cadastrado.</p> }
                     }
+                    else if (ConfigPage == "Férias, folgas e afastamentos")
+                    {
+                        <div class="sg-toolbar"><h2>Ausências programadas</h2></div>
+                        <div class="sg-fields">
+                            <label>Colaborador<select @bind="AbsenceDraft.StaffId"><option value="">Selecione</option>@foreach(var p in State.Staff.OrderBy(x=>x.Name)){<option value="@p.Id">@p.Name</option>}</select></label>
+                            <label>Situação<select @bind="AbsenceDraft.Code"><option value="">Selecione</option>@foreach(var option in State.Codes.Where(x=>!x.Working)){<option value="@option.Code">@option.Code — @option.Label</option>}</select></label>
+                            <label>Data inicial<input type="date" @bind="AbsenceDraft.Start" /></label>
+                            <label>Data final<input type="date" @bind="AbsenceDraft.End" /></label>
+                        </div>
+                        <div class="sg-actions"><button class="primary" disabled="@Busy" @onclick="SaveAbsence">Salvar ausência</button><button @onclick="ResetAbsence">Limpar</button></div>
+                        <p>Ausências preenchem células vazias ou geradas automaticamente; alterações manuais conflitantes serão sinalizadas na validação.</p>
+                        <div class="sg-scroll"><table><thead><tr><th>Colaborador</th><th>Situação</th><th>Início</th><th>Fim</th><th>Ações</th></tr></thead><tbody>
+                            @foreach(var item in State.Absences.OrderByDescending(x=>x.Start))
+                            {
+                                <tr><td>@(State.Staff.FirstOrDefault(x=>x.Id==item.StaffId)?.Name ?? "Colaborador")</td><td>@item.Code</td><td>@item.Start.ToString("dd/MM/yyyy")</td><td>@item.End.ToString("dd/MM/yyyy")</td><td><button @onclick="()=>EditAbsence(item)">Editar</button> <button disabled="@Busy" @onclick="()=>RemoveAbsence(item)">Excluir</button></td></tr>
+                            }
+                        </tbody></table></div>
+                    }
                     else
                     {
                         var isTurn = ConfigPage == "Turnos";
                         var options = State.Codes.Where(x => x.Working == isTurn).ToList();
                         <div class="sg-toolbar"><h2>@(isTurn ? "Turnos de trabalho" : "Códigos de folgas e ausências")</h2><button class="primary" @onclick="() => EditCode(null)">@(isTurn ? "+ Novo turno" : "+ Novo código")</button></div>
                     <p>@(isTurn ? "Defina as horas e cores dos turnos de trabalho. Configure as horas antes de aprovar a escala." : "Gerencie as situações sem jornada de trabalho: descanso, folgas, férias, atestados e licenças.")</p>
-                    <div class="sg-scroll"><table><thead><tr><th>Código</th><th>Descrição</th>@if(isTurn){<th>Horas</th>}<th>Ações</th></tr></thead><tbody>
+                    <div class="sg-scroll"><table><thead><tr><th>Código</th><th>Descrição</th>@if(isTurn){<th>Horas</th><th>Horário</th>}<th>Ações</th></tr></thead><tbody>
                         @foreach(var option in options)
                         {
-                            <tr><td><span class="sg-chip" style="@("background:"+SafeColor(option.Color))">@option.Code</span></td><td>@option.Label</td>@if(isTurn){<td>@option.Hours.ToString("0.##",Pt)</td>}<td><button @onclick="() => EditCode(option)">Editar</button></td></tr>
+                            <tr><td><span class="sg-chip" style="@("background:"+SafeColor(option.Color))">@option.Code</span></td><td>@option.Label</td>@if(isTurn){<td>@option.Hours.ToString("0.##",Pt)</td><td>@(option.StartTime?.ToString("HH:mm") ?? "—") – @(option.EndTime?.ToString("HH:mm") ?? "—")</td>}<td><button @onclick="() => EditCode(option)">Editar</button></td></tr>
                         }
                     </tbody></table></div>
                     @if(options.Count == 0){<p>Nenhuma opção cadastrada.</p>}
+                        @if(isTurn)
+                        {
+                            <div class="sg-rule-panel">
+                                <h3>Regras de cobertura e descanso</h3>
+                                <p>Defina a quantidade mínima por setor e código de turno. Use "Todos os turnos" para uma meta diária do setor.</p>
+                                <div class="sg-fields">
+                                    <label>Setor<select @bind="CoverageDraft.Unit"><option value="">Selecione</option>@foreach(var unit in State.Staff.Select(x=>x.Unit).Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x=>x)){<option>@unit</option>}</select></label>
+                                    <label>Turno<select @bind="CoverageDraft.Code"><option value="">Todos os turnos</option>@foreach(var option in State.Codes.Where(x=>x.Working)){<option value="@option.Code">@option.Code — @option.Label</option>}</select></label>
+                                    <label>Mínimo de profissionais<input type="number" min="1" @bind="CoverageDraft.Minimum" /></label>
+                                </div>
+                                <button class="primary" disabled="@Busy" @onclick="SaveCoverage">Salvar meta</button>
+                                <div class="sg-scroll"><table><thead><tr><th>Setor</th><th>Turno</th><th>Mínimo</th><th>Ações</th></tr></thead><tbody>
+                                @foreach(var rule in State.Coverage){<tr><td>@rule.Unit</td><td>@(rule.Code==""?"Todos":rule.Code)</td><td>@rule.Minimum</td><td><button @onclick="()=>CoverageDraft=Clone(rule)">Editar</button> <button disabled="@Busy" @onclick="()=>RemoveCoverage(rule)">Excluir</button></td></tr>}
+                                </tbody></table></div>
+                                <div class="sg-fields"><label>Intervalo mínimo entre jornadas (h; 0 = não configurado)<input type="number" min="0" max="72" step="0.5" @bind="State.MinimumRestHours" /></label></div>
+                                <button disabled="@Busy" @onclick="SaveRest">Salvar regra de descanso</button>
+                            </div>
+                        }
                     }
                 </div>
                 <footer class="sg-config-modal-footer">
@@ -149,17 +200,34 @@
     <div class="sg-overlay sg-edit-overlay"><section class="sg-modal" role="dialog" aria-modal="true"><header><h2>Cadastro de colaborador</h2><button @onclick="() => StaffDraft=null">×</button></header><div class="sg-fields">
         <label>Nome completo<input @bind="personDraft.Name" /></label><label>Cargo<input @bind="personDraft.Role" list="sg-roles" /><datalist id="sg-roles"><option>Nutricionista</option><option>Copeira</option><option>Cozinheira</option><option>Auxiliar de cozinha</option></datalist></label>
         <label>Setor<input @bind="personDraft.Unit" /></label><label>Matrícula<input @bind="personDraft.Registration" /></label><label>Registro profissional<input @bind="personDraft.Professional" /></label><label>Carga semanal (h)<input type="number" min="0" max="168" @bind="personDraft.WeeklyHours" /></label>
-        <label>Modelo de jornada<select @bind="personDraft.Pattern"><option>Manual</option><option>12x36</option><option>6x1</option><option>5x2</option><option>Segunda a sexta</option><option>Personalizada</option></select></label>
+        <label>Modelo de jornada<select @bind="personDraft.Pattern"><option>Manual</option><option>12x36</option><option>6x1</option><option>5x2</option><option>Segunda a sexta</option><option>Personalizada</option><option>Semanal personalizada</option><option>Semanas alternadas</option></select></label>
         <label>Turno padrão<select @bind="personDraft.WorkCode">@foreach(var c in State.Codes.Where(c=>c.Working)){<option value="@c.Code">@c.Code — @c.Label</option>}</select></label>
-        <label>Primeiro dia de trabalho do ciclo<input type="date" @bind="personDraft.Anchor" /></label><label>Horário de entrada<input type="time" @bind="personDraft.Entry" /></label><label>Horário de saída<input type="time" @bind="personDraft.Exit" /></label>
+        <label>@(personDraft.Pattern=="Semanas alternadas"?"Data de referência da semana A":"Primeiro dia de trabalho do ciclo")<input type="date" @bind="personDraft.Anchor" /></label><label>Horário de entrada<input type="time" @bind="personDraft.Entry" /></label><label>Horário de saída<input type="time" @bind="personDraft.Exit" /></label>
         @if(personDraft.Pattern=="Personalizada"){<label>Dias de trabalho<input type="number" min="1" max="30" @bind="personDraft.WorkDays" /></label><label>Dias de descanso<input type="number" min="1" max="30" @bind="personDraft.RestDays" /></label>}
         <label class="sg-check"><input type="checkbox" @bind="personDraft.Active" /> Colaborador ativo</label>
+        @if(personDraft.Pattern=="Semanal personalizada" || personDraft.Pattern=="Semanas alternadas")
+        {
+            <div class="sg-week-editor">
+                <p>Escolha o código de cada dia. Deixe em branco apenas quando precisar preencher manualmente.</p>
+                @for(var week=0;week<(personDraft.Pattern=="Semanas alternadas"?2:1);week++)
+                {
+                    <h3>Semana @(week==0?"A":"B")</h3>
+                    <div class="sg-week-grid">
+                    @for(var day=0;day<7;day++)
+                    {
+                        var index=week*7+day;
+                        <label>@WeekNames[day]<select value="@personDraft.WeekCodes.GetValueOrDefault(index,"")" @onchange="e=>SetWeekCode(personDraft,index,e.Value?.ToString())"><option value="">Manual</option>@foreach(var option in State.Codes){<option value="@option.Code">@option.Code — @option.Label</option>}</select></label>
+                    }
+                    </div>
+                }
+            </div>
+        }
     </div>@if (!string.IsNullOrWhiteSpace(Message)) { <p class="sg-message" role="status">@Message</p> }<p>O primeiro dia do ciclo define a alternância contínua entre períodos. Para jornadas semanais regulares, utilize Segunda a sexta.</p><footer><button @onclick="() => StaffDraft=null">Cancelar</button><button class="primary" disabled="@Busy" @onclick="SaveStaff">Salvar</button></footer></section></div>
 }
 @if (CodeDraft is { } codeDraft)
 {
     <div class="sg-overlay sg-edit-overlay"><section class="sg-modal" role="dialog" aria-modal="true"><header><h2>@(codeDraft.Working ? "Configurar turno" : "Configurar código da escala")</h2><button @onclick="() => CodeDraft=null">×</button></header><div class="sg-fields">
-        <label>Código<input @bind="codeDraft.Code" disabled="@(!string.IsNullOrEmpty(OriginalCode))" maxlength="8" /></label><label>Descrição<input @bind="codeDraft.Label" /></label>@if(codeDraft.Working){<label>Horas<input type="number" min="0" max="24" step="0.25" @bind="codeDraft.Hours" /></label>}<label>Cor<input type="color" value="@SafeColor(codeDraft.Color)" @onchange="e=>codeDraft.Color=SafeColor(e.Value?.ToString())" /></label><label class="sg-check"><input type="checkbox" checked="@codeDraft.Working" disabled /> Conta como trabalho</label>
+        <label>Código<input @bind="codeDraft.Code" disabled="@(!string.IsNullOrEmpty(OriginalCode))" maxlength="8" /></label><label>Descrição<input @bind="codeDraft.Label" /></label>@if(codeDraft.Working){<label>Horas<input type="number" min="0" max="24" step="0.25" @bind="codeDraft.Hours" /></label><label>Início do turno<input type="time" @bind="codeDraft.StartTime" /></label><label>Fim do turno<input type="time" @bind="codeDraft.EndTime" /></label>}<label>Cor<input type="color" value="@SafeColor(codeDraft.Color)" @onchange="e=>codeDraft.Color=SafeColor(e.Value?.ToString())" /></label><label class="sg-check"><input type="checkbox" checked="@codeDraft.Working" disabled /> Conta como trabalho</label>
     </div>@if (!string.IsNullOrWhiteSpace(Message)) { <p class="sg-message" role="status">@Message</p> }<footer><button @onclick="() => CodeDraft=null">Cancelar</button><button class="primary" disabled="@Busy" @onclick="SaveCode">Salvar</button></footer></section></div>
 }
 @code {
@@ -169,10 +237,11 @@
     private static readonly (string Title, string Description, string Image)[] ConfigCards = {
         ("Turnos", "Horários, cargas horárias e identificação dos turnos de trabalho.", "/images/gestao/icone-turnos.png"),
         ("Códigos da escala", "Configure folgas, descansos, férias e demais situações da escala.", "/images/gestao/icone-codigos-escala.png"),
-        ("Colaboradores", "Cadastro da equipe, cargos, setores e jornadas de trabalho.", "/images/gestao/icone-colaboradores.png")
+        ("Colaboradores", "Cadastro da equipe, cargos, setores e jornadas de trabalho.", "/images/gestao/icone-colaboradores.png"),
+        ("Férias, folgas e afastamentos", "Programe ausências para preencher a escala automaticamente.", "/images/gestao/icone-codigos-escala.png")
     };
     private void SelectSection(string section){Section=section;ConfigPage="";Message="";}
-    private void OpenConfig(string page){ConfigPage=page;Search="";Message="";}
+    private void OpenConfig(string page){ConfigPage=page;Search="";Message="";AbsenceDraft=new();CoverageDraft=new();}
     private void BackConfig(){if(Busy)return;ConfigPage="";Message="";StaffDraft=null;CodeDraft=null;}
     private bool Ready,Busy;
     private string? Version;
@@ -189,6 +258,9 @@
         public List<Roster> Rosters {get;set;}=new();
         public List<Shift> Codes {get;set;}=Defaults();
         public Dictionary<string,int> Targets {get;set;}=new();
+        public List<Absence> Absences {get;set;}=new();
+        public List<CoverageRule> Coverage {get;set;}=new();
+        public decimal MinimumRestHours {get;set;}
     }
     private sealed class Staff
     {
@@ -200,12 +272,14 @@
         public DateTime Anchor {get;set;}=DateTime.Today;
         public TimeOnly? Entry {get;set;} public TimeOnly? Exit {get;set;}
         public int WorkDays {get;set;}=1; public int RestDays {get;set;}=1;
+        public Dictionary<int,string> WeekCodes {get;set;}=new();
         public bool Active {get;set;}=true;
     }
     private sealed class Shift
     {
         public string Code {get;set;}=""; public string Label {get;set;}=""; public decimal Hours {get;set;}
         public bool Working {get;set;} public string Color {get;set;}="#eaf2fa";
+        public TimeOnly? StartTime {get;set;} public TimeOnly? EndTime {get;set;}
     }
     private sealed class Roster
     {
@@ -215,7 +289,48 @@
         public string Coordinator {get;set;}=""; public string Responsible {get;set;}="";
         public List<Staff> People {get;set;}=new(); public List<Shift> Codes {get;set;}=new();
         public Dictionary<string,string> Cells {get;set;}=new();
+        public HashSet<string> AutoCells {get;set;}=new();
     }
+    private sealed class Absence
+    {
+        public string Id {get;set;}=Guid.NewGuid().ToString("N");
+        public string StaffId {get;set;}=""; public string Code {get;set;}="";
+        public DateTime Start {get;set;}=DateTime.Today; public DateTime End {get;set;}=DateTime.Today;
+    }
+    private sealed class CoverageRule
+    {
+        public string Id {get;set;}=Guid.NewGuid().ToString("N");
+        public string Unit {get;set;}=""; public string Code {get;set;}=""; public int Minimum {get;set;}=1;
+    }
+    private Absence AbsenceDraft=new();
+    private CoverageRule CoverageDraft=new();
+    private bool ShowValidation;
+    private static readonly string[] WeekNames={"Segunda","Terça","Quarta","Quinta","Sexta","Sábado","Domingo"};
+    private void SetWeekCode(Staff p,int index,string? value){if(string.IsNullOrEmpty(value))p.WeekCodes.Remove(index);else p.WeekCodes[index]=value;}
+    private void ResetAbsence(){AbsenceDraft=new();Message="";}
+    private void EditAbsence(Absence item){AbsenceDraft=Clone(item);Message="";}
+    private async Task SaveAbsence()
+    {
+        if(Busy||!Ready)return;
+        var a=AbsenceDraft;
+        if(a.Start.Date>a.End.Date||!State.Staff.Any(p=>p.Id==a.StaffId)||!State.Codes.Any(c=>c.Code==a.Code&&!c.Working)){Message="Selecione um colaborador, uma situação e um período válido.";return;}
+        if(State.Absences.Any(x=>x.Id!=a.Id&&x.StaffId==a.StaffId&&x.Start.Date<=a.End.Date&&x.End.Date>=a.Start.Date)){Message="Já existe uma ausência nesse período para o colaborador.";return;}
+        a.Start=a.Start.Date;a.End=a.End.Date;
+        var i=State.Absences.FindIndex(x=>x.Id==a.Id);if(i<0)State.Absences.Add(Clone(a));else State.Absences[i]=Clone(a);
+        if(await Persist())AbsenceDraft=new();
+    }
+    private async Task RemoveAbsence(Absence a){if(Busy||!Ready)return;State.Absences.Remove(a);await Persist();}
+    private async Task SaveCoverage()
+    {
+        if(Busy||!Ready)return;
+        var rule=CoverageDraft;
+        if(string.IsNullOrWhiteSpace(rule.Unit)||rule.Minimum<1||(!string.IsNullOrEmpty(rule.Code)&&!State.Codes.Any(c=>c.Code==rule.Code&&c.Working))){Message="Selecione um setor, turno e mínimo válido.";return;}
+        if(State.Coverage.Any(x=>x.Id!=rule.Id&&x.Unit==rule.Unit&&x.Code==rule.Code)){Message="Já existe uma meta para esse setor e turno.";return;}
+        var i=State.Coverage.FindIndex(x=>x.Id==rule.Id);if(i<0)State.Coverage.Add(Clone(rule));else State.Coverage[i]=Clone(rule);
+        if(await Persist())CoverageDraft=new();
+    }
+    private async Task RemoveCoverage(CoverageRule rule){if(Busy||!Ready)return;State.Coverage.Remove(rule);await Persist();}
+    private async Task SaveRest(){if(State.MinimumRestHours<0||State.MinimumRestHours>72){Message="Informe um intervalo de 0 a 72 horas.";return;}await Persist();}
     private static List<Shift> Defaults()=>new()
     {
         new(){Code="M",Label="Manhã",Hours=0,Working=true,Color="#eaf2fa"},
@@ -268,7 +383,7 @@
         if(StaffDraft is not {} p)return;
         p.Name=p.Name.Trim();p.Role=p.Role.Trim();p.Unit=p.Unit.Trim();
         if(p.Name.Length==0||p.Role.Length==0||p.Unit.Length==0||p.WeeklyHours<0||p.WeeklyHours>168||p.WorkDays<1||p.RestDays<1||p.WorkDays>30||p.RestDays>30){Message="Preencha nome, cargo, setor e jornada válida.";return;}
-        if(p.Pattern!="Manual"&&!State.Codes.Any(c=>c.Code==p.WorkCode&&c.Working)){Message="Selecione um turno válido.";return;}
+        if(p.Pattern!="Manual"&&p.Pattern!="Semanal personalizada"&&p.Pattern!="Semanas alternadas"&&!State.Codes.Any(c=>c.Code==p.WorkCode&&c.Working)){Message="Selecione um turno válido.";return;}
         var index=State.Staff.FindIndex(x=>x.Id==p.Id);
         if(index<0)State.Staff.Add(p);else State.Staff[index]=p;
         if(await Persist())StaffDraft=null;
@@ -278,15 +393,16 @@
     {
         if(CodeDraft is not {} c)return;c.Code=c.Code.Trim().ToUpperInvariant();c.Label=c.Label.Trim();c.Color=SafeColor(c.Color);
         if(c.Code.Length==0||c.Code.Length>8||c.Label.Length==0||c.Hours<0||c.Hours>24||State.Codes.Any(x=>x.Code==c.Code&&x.Code!=OriginalCode)){Message="Informe um código único, descrição e horas válidas.";return;}
-        if(!c.Working)c.Hours=0;
+        if(c.Working && (c.StartTime.HasValue != c.EndTime.HasValue || (c.StartTime.HasValue && c.StartTime==c.EndTime))){Message="Informe os dois horários do turno, com início e fim diferentes, ou deixe ambos vazios.";return;}
+        if(!c.Working){c.Hours=0;c.StartTime=null;c.EndTime=null;}
         var index=State.Codes.FindIndex(x=>x.Code==OriginalCode);if(index<0)State.Codes.Add(c);else State.Codes[index]=c;
         if(await Persist())CodeDraft=null;
     }
     private void SetTarget(string unit,string? value){if(int.TryParse(value,out var target)&&target>=0)State.Targets[unit]=target;}
-    private void ClearSelection()=>Current=null;
+    private void ClearSelection(){Current=null;ShowValidation=false;}
     private void MovePeriod(int n){PeriodStart=PeriodStart.AddMonths(n);PeriodEnd=PeriodStart.AddMonths(1).AddDays(-1);Current=null;}
-    private void ChooseRoster(Roster r){Current=r;PeriodStart=r.Start;PeriodEnd=r.End;Team=r.Team;Message="";}
-    private void OpenRoster(){Current=State.Rosters.FirstOrDefault(x=>x.Start.Date==PeriodStart.Date&&x.End.Date==PeriodEnd.Date&&x.Team==Team);Message=Current==null?"Nenhuma escala encontrada para o período e equipe.":"";}
+    private void ChooseRoster(Roster r){ShowValidation=false;Current=r;PeriodStart=r.Start;PeriodEnd=r.End;Team=r.Team;Message="";}
+    private void OpenRoster(){ShowValidation=false;Current=State.Rosters.FirstOrDefault(x=>x.Start.Date==PeriodStart.Date&&x.End.Date==PeriodEnd.Date&&x.Team==Team);Message=Current==null?"Nenhuma escala encontrada para o período e equipe.":"";}
     private async Task NewRoster()
     {
         if(PeriodEnd.Date<PeriodStart.Date||(PeriodEnd.Date-PeriodStart.Date).Days>61){Message="Selecione um período válido de até 62 dias.";return;}
@@ -295,26 +411,109 @@
         var people=State.Staff.Where(x=>x.Active&&(Team=="Geral"||x.Role==Team)).Select(x=>Clone(x)).ToList();
         if(people.Count==0){Message="Cadastre colaboradores ativos para esta equipe.";return;}
         var r=new Roster{Start=PeriodStart.Date,End=PeriodEnd.Date,Team=Team,People=people,Codes=Clone(State.Codes)};
-        State.Rosters.Add(r);Current=r;await Persist();
+        State.Rosters.Add(r);Current=r;FillAutomatic(r);await Persist();
     }
     private static IEnumerable<DateTime> Dates(Roster r)=>Enumerable.Range(0,(r.End.Date-r.Start.Date).Days+1).Select(i=>r.Start.Date.AddDays(i));
     private static bool Weekend(DateTime d)=>d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
     private static string CellKey(string id,DateTime d)=>id+"|"+d.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
     private static string SafeColor(string? c)=>System.Text.RegularExpressions.Regex.IsMatch(c??"",@"^#[0-9A-Fa-f]{6}$")?c!:"#eaf2fa";
-    private void SetCell(string key,string code){if(Current is not {Status:"Em elaboração"} r)return;if(code.Length==0)r.Cells.Remove(key);else if(r.Codes.Any(c=>c.Code==code))r.Cells[key]=code;}
+    private void SetCell(string key,string code){if(Current is not {Status:"Em elaboração"} r)return;if(Busy)return;r.AutoCells.Remove(key);if(code.Length==0)r.Cells.Remove(key);else if(r.Codes.Any(c=>c.Code==code))r.Cells[key]=code;}
     private static string? GeneratedCode(Staff p,DateTime d)
     {
         if(p.Pattern=="Manual")return null;
+        if(p.Pattern=="Semanal personalizada"||p.Pattern=="Semanas alternadas")
+        {
+            var day=((int)d.DayOfWeek+6)%7;
+            var monday=d.Date.AddDays(-day);
+            var anchorMonday=p.Anchor.Date.AddDays(-(((int)p.Anchor.DayOfWeek+6)%7));
+            var week=p.Pattern=="Semanas alternadas"?(((monday-anchorMonday).Days/7%2)+2)%2:0;
+            return p.WeekCodes.GetValueOrDefault(week*7+day);
+        }
         if(p.Pattern=="Segunda a sexta")return Weekend(d)?"/":p.WorkCode;
         var (work,rest)=p.Pattern switch {"12x36"=>(1,1),"6x1"=>(6,1),"5x2"=>(5,2),"Personalizada"=>(p.WorkDays,p.RestDays),_=>(0,0)};
         if(work<1||rest<1||d.Date<p.Anchor.Date)return null;
         return (d.Date-p.Anchor.Date).Days%(work+rest)<work?p.WorkCode:"/";
     }
+    private string? PlannedAbsence(Staff p,DateTime day)=>State.Absences.FirstOrDefault(x=>x.StaffId==p.Id&&x.Start.Date<=day.Date&&x.End.Date>=day.Date)?.Code;
+    private int FillAutomatic(Roster r)
+    {
+        var count=0;
+        foreach(var p in r.People)foreach(var day in Dates(r))
+        {
+            var key=CellKey(p.Id,day);
+            if(r.Cells.ContainsKey(key)&&!r.AutoCells.Contains(key))continue;
+            var planned=PlannedAbsence(p,day)??GeneratedCode(p,day);
+            if(!string.IsNullOrEmpty(planned)&&r.Codes.Any(c=>c.Code==planned))
+            {
+                if(r.Cells.GetValueOrDefault(key)!=planned)count++;
+                r.Cells[key]=planned;r.AutoCells.Add(key);
+            }
+            else if(r.AutoCells.Remove(key)){r.Cells.Remove(key);count++;}
+        }
+        return count;
+    }
     private void Generate()
     {
-        if(Current is not {Status:"Em elaboração"} r)return;
-        var count=0;foreach(var p in r.People)foreach(var d in Dates(r)){var key=CellKey(p.Id,d);var code=GeneratedCode(p,d);if(!r.Cells.ContainsKey(key)&&code!=null&&r.Codes.Any(c=>c.Code==code)){r.Cells[key]=code;count++;}}
-        Message=$"{count} células vazias preenchidas. Revise e salve a escala.";
+        if(Busy||Current is not {Status:"Em elaboração"} r)return;
+        SyncStaff();
+        // Atualiza regras dos colaboradores atuais sem remover linhas ou alterações manuais.
+        for(var i=0;i<r.People.Count;i++)
+        {
+            var latest=State.Staff.FirstOrDefault(x=>x.Id==r.People[i].Id&&x.Active);
+            if(latest!=null)r.People[i]=Clone(latest);
+        }
+        r.Codes=Clone(State.Codes);
+        var count=FillAutomatic(r);
+        ShowValidation=true;
+        Message=$"{count} células preenchidas ou atualizadas. Ajustes manuais preservados. Revise e salve.";
+    }
+    private void ValidateCurrent(){ShowValidation=true;Message="";}
+    private static (DateTime Start,DateTime End)? ShiftInterval(Shift? shift,DateTime day)
+    {
+        if(shift==null||!shift.Working||shift.StartTime is not TimeOnly start||shift.EndTime is not TimeOnly end||start==end)return null;
+        var a=day.Date.Add(start.ToTimeSpan());var b=day.Date.Add(end.ToTimeSpan());if(b<=a)b=b.AddDays(1);return(a,b);
+    }
+    private List<string> ValidateRoster(Roster r)
+    {
+        var issues=new List<string>();var days=Dates(r).ToList();
+        foreach(var p in r.People)
+        {
+            var missing=0;var undefined=0;var noTime=0;
+            (DateTime Start,DateTime End)? previous=null;
+            foreach(var day in days)
+            {
+                var value=r.Cells.GetValueOrDefault(CellKey(p.Id,day),"");
+                var shift=r.Codes.FirstOrDefault(c=>c.Code==value);
+                if(shift==null)missing++;
+                if(shift?.Working==true&&shift.Hours<=0)undefined++;
+                var planned=PlannedAbsence(p,day);
+                if(planned!=null&&planned!=value)issues.Add($"{p.Name} · {day:dd/MM}: ausência programada {planned} não aplicada.");
+                if(shift?.Working!=true)continue;
+                var interval=ShiftInterval(shift,day);
+                if(interval==null){noTime++;previous=null;continue;}
+                if(previous.HasValue)
+                {
+                    var rest=(decimal)(interval.Value.Start-previous.Value.End).TotalHours;
+                    if(rest<0||State.MinimumRestHours>0&&rest<State.MinimumRestHours)
+                        issues.Add($"{p.Name} · {day:dd/MM}: intervalo entre jornadas de {rest:0.#}h.");
+                }
+                previous=interval;
+            }
+            if(missing>0)issues.Add($"{p.Name}: {missing} dias sem código válido.");
+            if(undefined>0)issues.Add($"{p.Name}: {undefined} turnos sem carga horária definida.");
+            if(noTime>0)issues.Add($"{p.Name}: {noTime} turnos sem horário para verificar intervalos.");
+        }
+        foreach(var rule in r.Team=="Geral"?State.Coverage:new List<CoverageRule>())
+        {
+            var people=r.People.Where(p=>string.Equals(p.Unit,rule.Unit,StringComparison.OrdinalIgnoreCase)).ToList();
+            if(r.Team!="Geral"&&!people.Any())continue;
+            foreach(var day in days)
+            {
+                var count=people.Count(p=>IsWorking(r,p,day)&&(rule.Code==""||r.Cells.GetValueOrDefault(CellKey(p.Id,day))==rule.Code));
+                if(count<rule.Minimum)issues.Add($"{day:dd/MM} · {rule.Unit} · {(rule.Code==""?"Todos os turnos":rule.Code)}: cobertura {count}/{rule.Minimum}.");
+            }
+        }
+        return issues;
     }
     private void CopyPrevious()
     {
@@ -337,7 +536,7 @@
     private async Task ChangeStatus(string status)
     {
         if(Current==null||Busy)return;
-        if(status=="Aprovada"&&(Current.People.Any(p=>Dates(Current).Any(d=>!Current.Cells.ContainsKey(CellKey(p.Id,d))))||Current.Codes.Any(c=>c.Working&&c.Hours<=0&&Current.Cells.Values.Contains(c.Code)))){Message="Preencha todos os dias e configure horas válidas dos turnos usados antes de aprovar. Para corrigir horas nesta escala, atualize os turnos da configuração e use a opção Atualizar turnos.";return;}
+        if(status=="Aprovada"&&(Current.People.Any(p=>Dates(Current).Any(d=>!Current.Cells.ContainsKey(CellKey(p.Id,d)) || (PlannedAbsence(p,d) is string planned && Current.Cells.GetValueOrDefault(CellKey(p.Id,d))!=planned)))||Current.Codes.Any(c=>c.Working&&c.Hours<=0&&Current.Cells.Values.Contains(c.Code)))){Message="Preencha todos os dias, confira as ausências e configure as horas dos turnos antes de aprovar. Use Gerar escala automática para atualizar as regras.";return;}
         Current.Status=status;await Persist();
     }
     private static bool IsWorking(Roster r,Staff p,DateTime day)=>r.Codes.Any(c=>c.Working&&c.Code==r.Cells.GetValueOrDefault(CellKey(p.Id,day),""));
@@ -383,4 +582,10 @@
 .sg-config-modal-body .sg-message{margin:0 0 12px}
 .sg-config-modal .sg-config-modal-footer{padding:12px 22px;border-top:1px solid #dce6ef;background:#fff;flex-shrink:0}
 @@media(max-width:650px){.sg-config-modal-header img{width:75px}.sg-config-modal .sg-config-modal-header{padding:12px;gap:10px}.sg-config-modal-body{padding:14px}.sg-config-modal-header h2{font-size:15px}}
+
+.sg-week-editor{grid-column:1/-1;background:#f4f8fc;border:1px solid #dce6ef;border-radius:10px;padding:12px}
+.sg-week-editor h3{font-size:13px;margin:10px 0}.sg-week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.sg-week-grid select{width:100%;font-size:12px;padding:7px 4px}
+.sg-validation,.sg-rule-panel{padding:14px;border:1px solid #d6e4ef;border-radius:10px;background:#f7fafc;margin:12px 0}.sg-validation h3{margin:0}.sg-validation-list{max-height:220px;overflow:auto}.sg-validation-list>div{padding:7px 9px;border-bottom:1px solid #e2e8f0;color:#85520d;font-size:13px}
+.sg-export{position:relative}.sg-export summary{list-style:none;cursor:pointer;border:1px solid #d2e1ed;background:white;color:#17618d;font-weight:600;padding:9px 13px;border-radius:9px}.sg-export>div{position:absolute;right:0;top:calc(100% + 5px);z-index:5;background:white;border:1px solid #d2e1ed;border-radius:10px;box-shadow:0 6px 20px #173b5522;padding:8px;display:flex;gap:8px}
+@@media(max-width:760px){.sg-week-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
