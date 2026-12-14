@@ -18,26 +18,11 @@
         <a class="sg-home" href="/">← Retornar à página inicial</a>
     </aside>
     <div class="sg-main">
-        <header class="sg-head"><div><h1>@(Section == "Configurações" && ConfigPage != "" ? ConfigPage : Section)</h1><p>@(Section == "Configurações" ? "Configure os turnos, os códigos da escala e os colaboradores." : "SND Gestão · Serviço de Nutrição e Dietética")</p></div></header>
-        @if (!string.IsNullOrWhiteSpace(Message))
+        <header class="sg-head"><div><h1>@Section</h1><p>@(Section == "Configurações" ? "Configure os turnos, os códigos da escala e os colaboradores." : "SND Gestão · Serviço de Nutrição e Dietética")</p></div></header>
+        @if (!string.IsNullOrWhiteSpace(Message) && string.IsNullOrEmpty(ConfigPage))
         { <div class="sg-message" role="status">@Message</div> }
         @if (!Ready)
         { <p>Configurações indisponíveis. Atualize a página antes de editar.</p> }
-        else if (Section == "Configurações" && ConfigPage == "Colaboradores")
-        {
-            <div class="sg-config-back"><button @onclick="BackConfig">← Voltar às configurações</button></div>
-            <section class="sg-panel">
-                <div class="sg-toolbar"><h2>Equipe cadastrada</h2><button class="primary" @onclick="() => EditStaff(null)">+ Novo colaborador</button></div>
-                <input placeholder="Buscar por nome, cargo ou setor" @bind="Search" @bind:event="oninput" />
-                <div class="sg-scroll"><table><thead><tr><th>Nome</th><th>Cargo</th><th>Setor</th><th>Matrícula / Registro</th><th>Jornada</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
-                    @foreach (var p in State.Staff.Where(x => (x.Name + " " + x.Role + " " + x.Unit).Contains(Search,StringComparison.OrdinalIgnoreCase)).OrderBy(x=>x.Name))
-                    {
-                        <tr><td><b>@p.Name</b></td><td>@p.Role</td><td>@p.Unit</td><td>@p.Registration / @p.Professional</td><td>@p.Pattern · @p.WeeklyHours h/sem</td><td>@(p.Active ? "Ativo" : "Inativo")</td><td><button @onclick="() => EditStaff(p)">Editar</button></td></tr>
-                    }
-                </tbody></table></div>
-                @if (State.Staff.Count == 0) { <p>Nenhum colaborador cadastrado.</p> }
-            </section>
-        }
         else if (Section == "Escalas de trabalho")
         {
             <section class="sg-panel sg-no-print">
@@ -97,30 +82,51 @@
         }
         else if (Section == "Configurações")
         {
-            @if (string.IsNullOrEmpty(ConfigPage))
-            {
-                <div class="sg-config-grid">
-                    @foreach (var card in ConfigCards)
+            <div class="sg-config-grid">
+                @foreach (var card in ConfigCards)
+                {
+                    <article class="sg-config-card">
+                        <div class="sg-config-top">
+                            <img class="@(card.Title == "Colaboradores" ? "sg-colaboradores-icon" : "")" src="@card.Image" alt="" />
+                            <div><h2>@card.Title</h2><p>@card.Description</p></div>
+                        </div>
+                        <div class="sg-config-bottom">
+                            <button class="primary" @onclick="() => OpenConfig(card.Title)">Gerenciar opções <span aria-hidden="true">→</span></button>
+                        </div>
+                    </article>
+                }
+            </div>
+        }
+    </div>
+    @if (Section == "Configurações" && !string.IsNullOrEmpty(ConfigPage))
+    {
+        <div class="sg-overlay sg-config-overlay">
+            <section class="sg-modal sg-config-modal @(ConfigPage == "Colaboradores" ? "sg-config-modal-wide" : "")" role="dialog" aria-modal="true" aria-labelledby="sg-config-modal-title">
+                <header class="sg-config-modal-header">
+                    <img src="/images/clinico/snd-logo.png" alt="SND" />
+                    <h2 id="sg-config-modal-title">Gestão - @ConfigPage</h2>
+                    <button type="button" class="sg-modal-close" aria-label="Fechar" disabled="@Busy" @onclick="BackConfig">×</button>
+                </header>
+                <div class="sg-config-modal-body">
+                    @if (!string.IsNullOrWhiteSpace(Message) && StaffDraft == null && CodeDraft == null)
+                    { <div class="sg-message" role="status">@Message</div> }
+                    @if (ConfigPage == "Colaboradores")
                     {
-                        <article class="sg-config-card">
-                            <div class="sg-config-top">
-                                <img src="@card.Image" alt="" />
-                                <div><h2>@card.Title</h2><p>@card.Description</p></div>
-                            </div>
-                            <div class="sg-config-bottom">
-                                <button class="primary" @onclick="() => OpenConfig(card.Title)">Gerenciar opções <span aria-hidden="true">→</span></button>
-                            </div>
-                        </article>
+                        <div class="sg-toolbar"><h2>Equipe cadastrada</h2><button class="primary" @onclick="() => EditStaff(null)">+ Novo colaborador</button></div>
+                <input placeholder="Buscar por nome, cargo ou setor" @bind="Search" @bind:event="oninput" />
+                <div class="sg-scroll"><table><thead><tr><th>Nome</th><th>Cargo</th><th>Setor</th><th>Matrícula / Registro</th><th>Jornada</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
+                    @foreach (var p in State.Staff.Where(x => (x.Name + " " + x.Role + " " + x.Unit).Contains(Search,StringComparison.OrdinalIgnoreCase)).OrderBy(x=>x.Name))
+                    {
+                        <tr><td><b>@p.Name</b></td><td>@p.Role</td><td>@p.Unit</td><td>@p.Registration / @p.Professional</td><td>@p.Pattern · @p.WeeklyHours h/sem</td><td>@(p.Active ? "Ativo" : "Inativo")</td><td><button @onclick="() => EditStaff(p)">Editar</button></td></tr>
                     }
-                </div>
-            }
-            else if (ConfigPage == "Turnos" || ConfigPage == "Códigos da escala")
-            {
-                var isTurn = ConfigPage == "Turnos";
-                var options = State.Codes.Where(x => x.Working == isTurn).ToList();
-                <div class="sg-config-back"><button @onclick="BackConfig">← Voltar às configurações</button></div>
-                <section class="sg-panel">
-                    <div class="sg-toolbar"><h2>@(isTurn ? "Turnos de trabalho" : "Códigos de folgas e ausências")</h2><button class="primary" @onclick="() => EditCode(null)">@(isTurn ? "+ Novo turno" : "+ Novo código")</button></div>
+                </tbody></table></div>
+                @if (State.Staff.Count == 0) { <p>Nenhum colaborador cadastrado.</p> }
+                    }
+                    else
+                    {
+                        var isTurn = ConfigPage == "Turnos";
+                        var options = State.Codes.Where(x => x.Working == isTurn).ToList();
+                        <div class="sg-toolbar"><h2>@(isTurn ? "Turnos de trabalho" : "Códigos de folgas e ausências")</h2><button class="primary" @onclick="() => EditCode(null)">@(isTurn ? "+ Novo turno" : "+ Novo código")</button></div>
                     <p>@(isTurn ? "Defina as horas e cores dos turnos de trabalho. Configure as horas antes de aprovar a escala." : "Gerencie as situações sem jornada de trabalho: descanso, folgas, férias, atestados e licenças.")</p>
                     <div class="sg-scroll"><table><thead><tr><th>Código</th><th>Descrição</th>@if(isTurn){<th>Horas</th>}<th>Ações</th></tr></thead><tbody>
                         @foreach(var option in options)
@@ -129,14 +135,18 @@
                         }
                     </tbody></table></div>
                     @if(options.Count == 0){<p>Nenhuma opção cadastrada.</p>}
-                </section>
-            }
-        }
-    </div>
+                    }
+                </div>
+                <footer class="sg-config-modal-footer">
+                    <button type="button" disabled="@Busy" @onclick="BackConfig">Fechar</button>
+                </footer>
+            </section>
+        </div>
+    }
 </main>
 @if (StaffDraft is { } personDraft)
 {
-    <div class="sg-overlay"><section class="sg-modal" role="dialog" aria-modal="true"><header><h2>Cadastro de colaborador</h2><button @onclick="() => StaffDraft=null">×</button></header><div class="sg-fields">
+    <div class="sg-overlay sg-edit-overlay"><section class="sg-modal" role="dialog" aria-modal="true"><header><h2>Cadastro de colaborador</h2><button @onclick="() => StaffDraft=null">×</button></header><div class="sg-fields">
         <label>Nome completo<input @bind="personDraft.Name" /></label><label>Cargo<input @bind="personDraft.Role" list="sg-roles" /><datalist id="sg-roles"><option>Nutricionista</option><option>Copeira</option><option>Cozinheira</option><option>Auxiliar de cozinha</option></datalist></label>
         <label>Setor<input @bind="personDraft.Unit" /></label><label>Matrícula<input @bind="personDraft.Registration" /></label><label>Registro profissional<input @bind="personDraft.Professional" /></label><label>Carga semanal (h)<input type="number" min="0" max="168" @bind="personDraft.WeeklyHours" /></label>
         <label>Modelo de jornada<select @bind="personDraft.Pattern"><option>Manual</option><option>12x36</option><option>6x1</option><option>5x2</option><option>Segunda a sexta</option><option>Personalizada</option></select></label>
@@ -144,13 +154,13 @@
         <label>Primeiro dia de trabalho do ciclo<input type="date" @bind="personDraft.Anchor" /></label><label>Horário de entrada<input type="time" @bind="personDraft.Entry" /></label><label>Horário de saída<input type="time" @bind="personDraft.Exit" /></label>
         @if(personDraft.Pattern=="Personalizada"){<label>Dias de trabalho<input type="number" min="1" max="30" @bind="personDraft.WorkDays" /></label><label>Dias de descanso<input type="number" min="1" max="30" @bind="personDraft.RestDays" /></label>}
         <label class="sg-check"><input type="checkbox" @bind="personDraft.Active" /> Colaborador ativo</label>
-    </div><p>O primeiro dia do ciclo define a alternância contínua entre períodos. Para jornadas semanais regulares, utilize Segunda a sexta.</p><footer><button @onclick="() => StaffDraft=null">Cancelar</button><button class="primary" disabled="@Busy" @onclick="SaveStaff">Salvar</button></footer></section></div>
+    </div>@if (!string.IsNullOrWhiteSpace(Message)) { <p class="sg-message" role="status">@Message</p> }<p>O primeiro dia do ciclo define a alternância contínua entre períodos. Para jornadas semanais regulares, utilize Segunda a sexta.</p><footer><button @onclick="() => StaffDraft=null">Cancelar</button><button class="primary" disabled="@Busy" @onclick="SaveStaff">Salvar</button></footer></section></div>
 }
 @if (CodeDraft is { } codeDraft)
 {
-    <div class="sg-overlay"><section class="sg-modal" role="dialog" aria-modal="true"><header><h2>@(codeDraft.Working ? "Configurar turno" : "Configurar código da escala")</h2><button @onclick="() => CodeDraft=null">×</button></header><div class="sg-fields">
+    <div class="sg-overlay sg-edit-overlay"><section class="sg-modal" role="dialog" aria-modal="true"><header><h2>@(codeDraft.Working ? "Configurar turno" : "Configurar código da escala")</h2><button @onclick="() => CodeDraft=null">×</button></header><div class="sg-fields">
         <label>Código<input @bind="codeDraft.Code" disabled="@(!string.IsNullOrEmpty(OriginalCode))" maxlength="8" /></label><label>Descrição<input @bind="codeDraft.Label" /></label>@if(codeDraft.Working){<label>Horas<input type="number" min="0" max="24" step="0.25" @bind="codeDraft.Hours" /></label>}<label>Cor<input type="color" value="@SafeColor(codeDraft.Color)" @onchange="e=>codeDraft.Color=SafeColor(e.Value?.ToString())" /></label><label class="sg-check"><input type="checkbox" checked="@codeDraft.Working" disabled /> Conta como trabalho</label>
-    </div><footer><button @onclick="() => CodeDraft=null">Cancelar</button><button class="primary" disabled="@Busy" @onclick="SaveCode">Salvar</button></footer></section></div>
+    </div>@if (!string.IsNullOrWhiteSpace(Message)) { <p class="sg-message" role="status">@Message</p> }<footer><button @onclick="() => CodeDraft=null">Cancelar</button><button class="primary" disabled="@Busy" @onclick="SaveCode">Salvar</button></footer></section></div>
 }
 @code {
     private static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
@@ -163,7 +173,7 @@
     };
     private void SelectSection(string section){Section=section;ConfigPage="";Message="";}
     private void OpenConfig(string page){ConfigPage=page;Search="";Message="";}
-    private void BackConfig(){ConfigPage="";Message="";}
+    private void BackConfig(){if(Busy)return;ConfigPage="";Message="";StaffDraft=null;CodeDraft=null;}
     private bool Ready,Busy;
     private string? Version;
     private Data State=new();
@@ -358,4 +368,19 @@
 .sg-config-back{margin-top:16px}
 @@media(max-width:1160px){.sg-config-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @@media(max-width:650px){.sg-config-grid{grid-template-columns:1fr}.sg-config-top img{width:100px;height:100px}}
+
+/* Configurações da Gestão: mantém os cards ao fundo e padroniza os modais. */
+.sg-config-top img.sg-colaboradores-icon{transform:scale(1.43);transform-origin:center;pointer-events:none}
+.sg-config-overlay{z-index:10000}
+.sg-edit-overlay{z-index:10002}
+.sg-config-modal{padding:0;width:min(850px,100%);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 70px #102b4640}
+.sg-config-modal-wide{width:min(1120px,100%)}
+.sg-config-modal .sg-config-modal-header{background:linear-gradient(110deg,#e2effb,#d6e7f7);border-bottom:1px solid #cddfed;display:flex;align-items:center;justify-content:flex-start;gap:18px;padding:16px 22px;flex-shrink:0}
+.sg-config-modal-header img{width:100px;height:42px;object-fit:contain}
+.sg-config-modal-header h2{font-size:17px;flex:1;line-height:1.35}
+.sg-config-modal-header .sg-modal-close{font-size:22px;line-height:1;width:34px;height:34px;padding:0;display:grid;place-items:center}
+.sg-config-modal-body{padding:20px 22px;overflow:auto;min-height:0;flex:1}
+.sg-config-modal-body .sg-message{margin:0 0 12px}
+.sg-config-modal .sg-config-modal-footer{padding:12px 22px;border-top:1px solid #dce6ef;background:#fff;flex-shrink:0}
+@@media(max-width:650px){.sg-config-modal-header img{width:75px}.sg-config-modal .sg-config-modal-header{padding:12px;gap:10px}.sg-config-modal-body{padding:14px}.sg-config-modal-header h2{font-size:15px}}
 </style>
