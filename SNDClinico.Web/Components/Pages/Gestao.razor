@@ -1,0 +1,342 @@
+@page "/gestao"
+@attribute [Authorize]
+@inject SndDbContext Db
+@inject IJSRuntime JS
+@using Microsoft.EntityFrameworkCore
+@using System.Text.Json
+@using System.Globalization
+
+<PageTitle>SND Gestão</PageTitle>
+<main class="sg">
+    <aside class="sg-side">
+        <a href="/"><img src="/images/clinico/snd-logo.png" alt="SND Hospitalar" /></a>
+        <small>GESTÃO DE EQUIPE</small>
+        @foreach (var tab in Tabs)
+        {
+            <button class="@(Section == tab ? "active" : "")" @onclick="() => Section = tab">@tab</button>
+        }
+        <a class="sg-home" href="/">← Retornar à página inicial</a>
+    </aside>
+    <div class="sg-main">
+        <header class="sg-head"><div><h1>@Section</h1><p>SND Gestão · Serviço de Nutrição e Dietética</p></div><button disabled="@Busy" @onclick="Load">Recarregar</button></header>
+        @if (!string.IsNullOrWhiteSpace(Message))
+        { <div class="sg-message" role="status">@Message</div> }
+        @if (!Ready)
+        { <p>Configurações indisponíveis. Utilize Recarregar antes de editar.</p> }
+        else if (Section == "Visão geral")
+        {
+            <div class="sg-grid">
+                <article><small>Colaboradores ativos</small><strong>@State.Staff.Count(x => x.Active)</strong><button @onclick='() => Section = "Colaboradores"'>Gerenciar equipe →</button></article>
+                <article><small>Escalas cadastradas</small><strong>@State.Rosters.Count</strong><button @onclick='() => Section = "Escalas de trabalho"'>Abrir escalas →</button></article>
+                <article><small>Escalas publicadas</small><strong>@State.Rosters.Count(x => x.Status == "Publicada")</strong><button @onclick='() => Section = "Indicadores"'>Ver indicadores →</button></article>
+                <article><small>Turnos e jornadas</small><strong>@State.Codes.Count</strong><button @onclick='() => Section = "Configurações"'>Gerenciar opções →</button></article>
+            </div>
+        }
+        else if (Section == "Colaboradores")
+        {
+            <section class="sg-panel">
+                <div class="sg-toolbar"><h2>Equipe cadastrada</h2><button class="primary" @onclick="() => EditStaff(null)">+ Novo colaborador</button></div>
+                <input placeholder="Buscar por nome, cargo ou setor" @bind="Search" @bind:event="oninput" />
+                <div class="sg-scroll"><table><thead><tr><th>Nome</th><th>Cargo</th><th>Setor</th><th>Matrícula / Registro</th><th>Jornada</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
+                    @foreach (var p in State.Staff.Where(x => (x.Name + " " + x.Role + " " + x.Unit).Contains(Search,StringComparison.OrdinalIgnoreCase)).OrderBy(x=>x.Name))
+                    {
+                        <tr><td><b>@p.Name</b></td><td>@p.Role</td><td>@p.Unit</td><td>@p.Registration / @p.Professional</td><td>@p.Pattern · @p.WeeklyHours h/sem</td><td>@(p.Active ? "Ativo" : "Inativo")</td><td><button @onclick="() => EditStaff(p)">Editar</button></td></tr>
+                    }
+                </tbody></table></div>
+                @if (State.Staff.Count == 0) { <p>Nenhum colaborador cadastrado.</p> }
+            </section>
+        }
+        else if (Section == "Escalas de trabalho" || Section == "Indicadores")
+        {
+            <section class="sg-panel sg-no-print">
+                <div class="sg-toolbar"><h2>Período e equipe</h2><div class="sg-actions"><button @onclick="() => MovePeriod(-1)">‹</button><strong>@PeriodStart.ToString("dd/MM/yyyy") a @PeriodEnd.ToString("dd/MM/yyyy")</strong><button @onclick="() => MovePeriod(1)">›</button></div></div>
+                <div class="sg-fields"><label>Início do período<input type="date" @bind="PeriodStart" @bind:after="ClearSelection" /></label><label>Final do período<input type="date" @bind="PeriodEnd" @bind:after="ClearSelection" /></label><label>Equipe<select @bind="Team" @bind:after="ClearSelection"><option>Geral</option>@foreach(var role in State.Staff.Select(x=>x.Role).Concat(State.Rosters.Select(x=>x.Team)).Where(x=>!string.IsNullOrWhiteSpace(x) && x!="Geral").Distinct().OrderBy(x=>x)){<option>@role</option>}</select></label></div>
+                <div class="sg-actions"><button @onclick="OpenRoster">Abrir escala existente</button><button class="primary" disabled="@Busy" @onclick="NewRoster">Criar escala</button></div>
+                <div class="sg-scroll"><table><thead><tr><th>Período</th><th>Equipe</th><th>Situação</th><th></th></tr></thead><tbody>
+                    @foreach(var r in State.Rosters.OrderByDescending(x=>x.Start).ThenBy(x=>x.Team))
+                    { <tr><td>@r.Start.ToString("dd/MM/yyyy") – @r.End.ToString("dd/MM/yyyy")</td><td>@r.Team</td><td>@r.Status</td><td><button @onclick="() => ChooseRoster(r)">Abrir</button></td></tr> }
+                </tbody></table></div>
+            </section>
+            @if (Current is { } roster)
+            {
+                var days = Dates(roster).ToList();
+                var editable = roster.Status == "Em elaboração" && Section == "Escalas de trabalho";
+                <section class="sg-panel sg-roster">
+                    <div class="sg-toolbar"><div><h2>Escala — @roster.Team</h2><p>Hospital São Sebastião Mártir · @roster.Start.ToString("dd/MM/yyyy") a @roster.End.ToString("dd/MM/yyyy") · @roster.Status</p></div>
+                    <div class="sg-actions sg-no-print">
+                        @if (editable) { <button @onclick="Generate">Gerar jornadas</button><button @onclick="CopyPrevious">Copiar anterior</button><button @onclick="SyncStaff">Incluir novos colaboradores</button><button @onclick="RefreshRosterCodes">Atualizar turnos</button><button class="primary" disabled="@Busy" @onclick="Save">Salvar escala</button> }
+                        <button @onclick="Print">Imprimir / PDF</button><a class="sg-button" download="escala-snd.csv" href="@CsvUri(roster)">Excel (CSV)</a>
+                    </div></div>
+                    @if (editable)
+                    { <div class="sg-fields sg-no-print"><label>Coordenação<input @bind="roster.Coordinator" /></label><label>Responsável pela escala<input @bind="roster.Responsible" /></label></div> }
+                    <p>Coordenação: @roster.Coordinator · Responsável: @roster.Responsible</p>
+                    @if (Section == "Escalas de trabalho")
+                    {
+                        <div class="sg-scroll sg-matrix"><table><thead><tr><th class="sg-sticky">Colaborador</th><th>Cargo</th><th>Setor</th><th>Registro</th><th>Turno</th>
+                        @foreach(var day in days){<th class="@(Weekend(day)?"weekend":"")">@day.ToString("dd/MM")<small>@day.ToString("ddd",Pt)</small></th>}
+                        <th>Horas previstas</th></tr></thead><tbody>
+                        @foreach(var person in roster.People.OrderBy(x=>x.Role).ThenBy(x=>x.Name))
+                        {
+                            <tr><td class="sg-sticky"><b>@person.Name</b></td><td>@person.Role</td><td>@person.Unit</td><td>@person.Professional</td><td>@person.WorkCode</td>
+                            @foreach(var day in days)
+                            {
+                                var key = CellKey(person.Id,day); var code = roster.Cells.GetValueOrDefault(key,""); var shift = roster.Codes.FirstOrDefault(x=>x.Code==code);
+                                <td class="sg-cell @(Weekend(day)?"weekend":"")" style="@("background-color:" + (shift == null ? (Weekend(day)?"#e6efdc":"#fff") : SafeColor(shift.Color)))">
+                                    @if(editable)
+                                    {
+                                        <select aria-label="@($"{person.Name} {day:dd/MM}")" value="@code" @onchange="e=>SetCell(key,e.Value?.ToString()??string.Empty)">
+                                            <option value="">—</option>@foreach(var option in roster.Codes){<option value="@option.Code">@option.Code</option>}
+                                        </select>
+                                    }
+                                    else { @code }
+                                </td>
+                            }
+                            <td>@Hours(roster,person).ToString("0.##",Pt)</td></tr>
+                        }
+                        <tr><td class="sg-sticky"><b>Equipe prevista</b></td><td colspan="4">Total diário</td>@foreach(var day in days){<td>@roster.People.Count(p=>IsWorking(roster,p,day))</td>}<td>@roster.People.Sum(p=>Hours(roster,p)).ToString("0.##",Pt)</td></tr>
+                        </tbody></table></div>
+                        <div class="sg-legend">@foreach(var shift in roster.Codes){<span style="@("background:"+SafeColor(shift.Color))"><b>@shift.Code</b> · @shift.Label</span>}</div>
+                        <div class="sg-actions sg-no-print">
+                            @if(roster.Status=="Em elaboração"){<button disabled="@Busy" @onclick='() => ChangeStatus("Aprovada")'>Aprovar escala</button>}
+                            @if(roster.Status=="Aprovada"){<button class="primary" disabled="@Busy" @onclick='() => ChangeStatus("Publicada")'>Publicar escala</button>}
+                            @if(roster.Status!="Em elaboração"){<button disabled="@Busy" @onclick='() => ChangeStatus("Em elaboração")'>Reabrir para edição</button>}
+                        </div>
+                        <p class="sg-signature">__________________________________________________<br/>Assinatura e carimbo do responsável</p>
+                    }
+                    else
+                    {
+                        <div class="sg-grid"><article><small>Colaboradores</small><strong>@roster.People.Count</strong></article><article><small>Horas programadas</small><strong>@roster.People.Sum(p=>Hours(roster,p)).ToString("0.##",Pt)</strong></article><article><small>Dias com células não preenchidas</small><strong>@days.Count(d=>roster.People.Any(p=>!roster.Cells.ContainsKey(CellKey(p.Id,d))))</strong></article></div>
+                        <h3>Cobertura por setor e dia</h3>
+                        <div class="sg-scroll"><table><thead><tr><th>Setor</th><th>Meta diária</th>@foreach(var day in days){<th>@day.ToString("dd/MM")</th>}</tr></thead><tbody>
+                        @foreach(var group in roster.People.GroupBy(p=>p.Unit))
+                        {
+                            var target=State.Targets.GetValueOrDefault(group.Key,0);
+                            <tr><td>@group.Key</td><td>@(target>0?target.ToString():"—")</td>@foreach(var day in days){var count=group.Count(p=>IsWorking(roster,p,day));<td style="@(target>0 && count<target?"background:#fee2e2;color:#991b1b":"")">@count</td>}</tr>
+                        }
+                        </tbody></table></div>
+                        <h3>Ausências e folgas programadas</h3>
+                        <div class="sg-scroll"><table><thead><tr><th>Colaborador</th>@foreach(var code in roster.Codes.Where(c=>!c.Working)){<th>@code.Code</th>}</tr></thead><tbody>@foreach(var p in roster.People.OrderBy(x=>x.Name)){<tr><td>@p.Name</td>@foreach(var code in roster.Codes.Where(c=>!c.Working)){<td>@days.Count(d=>roster.Cells.GetValueOrDefault(CellKey(p.Id,d),"")==code.Code)</td>}</tr>}</tbody></table></div>
+                    }
+                </section>
+            }
+        }
+        else if (Section == "Configurações")
+        {
+            <section class="sg-panel"><div class="sg-toolbar"><h2>Turnos e códigos da escala</h2><button class="primary" @onclick="() => EditCode(null)">+ Novo código</button></div>
+                <p>Configure as horas de cada turno antes de aprovar a primeira escala. Os códigos iniciais de trabalho estão sem carga horária definida. Escalas já criadas mantêm seus códigos e horas originais, salvo atualização explícita.</p>
+                <table><thead><tr><th>Código</th><th>Descrição</th><th>Horas</th><th>Trabalho</th><th>Ações</th></tr></thead><tbody>
+                    @foreach(var code in State.Codes){<tr><td><span class="sg-chip" style="@("background:"+SafeColor(code.Color))">@code.Code</span></td><td>@code.Label</td><td>@code.Hours</td><td>@(code.Working?"Sim":"Não")</td><td><button @onclick="() => EditCode(code)">Editar</button></td></tr>}
+                </tbody></table>
+            </section>
+            <section class="sg-panel"><h2>Cobertura mínima diária por setor</h2><p>Meta de planejamento, não substitui o dimensionamento institucional por turno.</p>
+                @foreach(var unit in State.Staff.Select(x=>x.Unit).Where(x=>!string.IsNullOrWhiteSpace(x)).Concat(State.Targets.Keys).Distinct().OrderBy(x=>x))
+                {<label class="sg-target">@unit <input type="number" min="0" value="@State.Targets.GetValueOrDefault(unit)" @onchange="e=>SetTarget(unit,e.Value?.ToString())" /></label>}
+                <button class="primary" disabled="@Busy" @onclick="Save">Salvar metas</button>
+            </section>
+        }
+    </div>
+</main>
+@if (StaffDraft is { } personDraft)
+{
+    <div class="sg-overlay"><section class="sg-modal" role="dialog" aria-modal="true"><header><h2>Cadastro de colaborador</h2><button @onclick="() => StaffDraft=null">×</button></header><div class="sg-fields">
+        <label>Nome completo<input @bind="personDraft.Name" /></label><label>Cargo<input @bind="personDraft.Role" list="sg-roles" /><datalist id="sg-roles"><option>Nutricionista</option><option>Copeira</option><option>Cozinheira</option><option>Auxiliar de cozinha</option></datalist></label>
+        <label>Setor<input @bind="personDraft.Unit" /></label><label>Matrícula<input @bind="personDraft.Registration" /></label><label>Registro profissional<input @bind="personDraft.Professional" /></label><label>Carga semanal (h)<input type="number" min="0" max="168" @bind="personDraft.WeeklyHours" /></label>
+        <label>Modelo de jornada<select @bind="personDraft.Pattern"><option>Manual</option><option>12x36</option><option>6x1</option><option>5x2</option><option>Segunda a sexta</option><option>Personalizada</option></select></label>
+        <label>Turno padrão<select @bind="personDraft.WorkCode">@foreach(var c in State.Codes.Where(c=>c.Working)){<option value="@c.Code">@c.Code — @c.Label</option>}</select></label>
+        <label>Primeiro dia de trabalho do ciclo<input type="date" @bind="personDraft.Anchor" /></label><label>Horário de entrada<input type="time" @bind="personDraft.Entry" /></label><label>Horário de saída<input type="time" @bind="personDraft.Exit" /></label>
+        @if(personDraft.Pattern=="Personalizada"){<label>Dias de trabalho<input type="number" min="1" max="30" @bind="personDraft.WorkDays" /></label><label>Dias de descanso<input type="number" min="1" max="30" @bind="personDraft.RestDays" /></label>}
+        <label class="sg-check"><input type="checkbox" @bind="personDraft.Active" /> Colaborador ativo</label>
+    </div><p>O primeiro dia do ciclo define a alternância contínua entre períodos. Para jornadas semanais regulares, utilize Segunda a sexta.</p><footer><button @onclick="() => StaffDraft=null">Cancelar</button><button class="primary" disabled="@Busy" @onclick="SaveStaff">Salvar</button></footer></section></div>
+}
+@if (CodeDraft is { } codeDraft)
+{
+    <div class="sg-overlay"><section class="sg-modal" role="dialog" aria-modal="true"><header><h2>Configurar turno ou situação</h2><button @onclick="() => CodeDraft=null">×</button></header><div class="sg-fields">
+        <label>Código<input @bind="codeDraft.Code" disabled="@(!string.IsNullOrEmpty(OriginalCode))" maxlength="8" /></label><label>Descrição<input @bind="codeDraft.Label" /></label><label>Horas<input type="number" min="0" max="24" step="0.25" @bind="codeDraft.Hours" /></label><label>Cor<input type="color" value="@SafeColor(codeDraft.Color)" @onchange="e=>codeDraft.Color=SafeColor(e.Value?.ToString())" /></label><label class="sg-check"><input type="checkbox" @bind="codeDraft.Working" /> Conta como trabalho</label>
+    </div><footer><button @onclick="() => CodeDraft=null">Cancelar</button><button class="primary" disabled="@Busy" @onclick="SaveCode">Salvar</button></footer></section></div>
+}
+@code {
+    private static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
+    private static readonly string[] Tabs = { "Visão geral", "Colaboradores", "Escalas de trabalho", "Indicadores", "Configurações" };
+    private string Section="Visão geral", Search="", Message="", Team="Geral";
+    private bool Ready,Busy;
+    private string? Version;
+    private Data State=new();
+    private Staff? StaffDraft;
+    private Shift? CodeDraft;
+    private string OriginalCode="";
+    private Roster? Current;
+    private DateTime PeriodStart=CycleStart(DateTime.Today), PeriodEnd=CycleStart(DateTime.Today).AddMonths(1).AddDays(-1);
+    private static DateTime CycleStart(DateTime d)=>new DateTime(d.Year,d.Month,21).AddMonths(d.Day<21?-1:0);
+    private sealed class Data
+    {
+        public List<Staff> Staff {get;set;}=new();
+        public List<Roster> Rosters {get;set;}=new();
+        public List<Shift> Codes {get;set;}=Defaults();
+        public Dictionary<string,int> Targets {get;set;}=new();
+    }
+    private sealed class Staff
+    {
+        public string Id {get;set;}=Guid.NewGuid().ToString("N");
+        public string Name {get;set;}=""; public string Role {get;set;}=""; public string Unit {get;set;}="";
+        public string Registration {get;set;}=""; public string Professional {get;set;}="";
+        public decimal WeeklyHours {get;set;}=40;
+        public string Pattern {get;set;}="Manual"; public string WorkCode {get;set;}="M";
+        public DateTime Anchor {get;set;}=DateTime.Today;
+        public TimeOnly? Entry {get;set;} public TimeOnly? Exit {get;set;}
+        public int WorkDays {get;set;}=1; public int RestDays {get;set;}=1;
+        public bool Active {get;set;}=true;
+    }
+    private sealed class Shift
+    {
+        public string Code {get;set;}=""; public string Label {get;set;}=""; public decimal Hours {get;set;}
+        public bool Working {get;set;} public string Color {get;set;}="#eaf2fa";
+    }
+    private sealed class Roster
+    {
+        public string Id {get;set;}=Guid.NewGuid().ToString("N");
+        public string Team {get;set;}="Geral"; public DateTime Start {get;set;} public DateTime End {get;set;}
+        public string Status {get;set;}="Em elaboração";
+        public string Coordinator {get;set;}=""; public string Responsible {get;set;}="";
+        public List<Staff> People {get;set;}=new(); public List<Shift> Codes {get;set;}=new();
+        public Dictionary<string,string> Cells {get;set;}=new();
+    }
+    private static List<Shift> Defaults()=>new()
+    {
+        new(){Code="M",Label="Manhã",Hours=0,Working=true,Color="#eaf2fa"},
+        new(){Code="T",Label="Tarde",Hours=0,Working=true,Color="#eaf2fa"},
+        new(){Code="MT",Label="Manhã e tarde",Hours=0,Working=true,Color="#dbeafe"},
+        new(){Code="V",Label="Vespertino",Hours=0,Working=true,Color="#eaf2fa"},
+        new(){Code="N1",Label="Noite 1",Hours=0,Working=true,Color="#dbeafe"},
+        new(){Code="N2",Label="Noite 2",Hours=0,Working=true,Color="#dbeafe"},
+        new(){Code="P",Label="Plantão",Hours=0,Working=true,Color="#dbeafe"},
+        new(){Code="G",Label="Gestão",Hours=0,Working=true,Color="#dbeafe"},
+        new(){Code="/",Label="Descanso",Color="#e2e8f0"},
+        new(){Code="F",Label="Folga de escala",Color="#e2e8f0"},
+        new(){Code="FS",Label="Folga solicitada",Color="#f5d0fe"},
+        new(){Code="FH",Label="Folga de saldo de horas",Color="#f5d0fe"},
+        new(){Code="FP",Label="Folga presente",Color="#f5d0fe"},
+        new(){Code="FE",Label="Folga eleição",Color="#f5d0fe"},
+        new(){Code="FER",Label="Férias",Color="#fef08a"},
+        new(){Code="AT",Label="Atestado",Color="#bae6fd"},
+        new(){Code="LS",Label="Licença saúde",Color="#bae6fd"},
+        new(){Code="NA",Label="Não aplicado",Color="#f1f5f9"}
+    };
+    protected override async Task OnInitializedAsync()=>await Load();
+    private static T Clone<T>(T value)=>JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value))!;
+    private async Task Load()
+    {
+        if(Busy)return; Busy=true; Ready=false;
+        try{
+            await Db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS snd_team_management (id integer PRIMARY KEY, payload text NOT NULL)");
+            var initial=JsonSerializer.Serialize(new Data());
+            await Db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO snd_team_management (id,payload) VALUES (1,{initial}) ON CONFLICT (id) DO NOTHING");
+            Version=(await Db.Database.SqlQueryRaw<string>("SELECT payload AS \"Value\" FROM snd_team_management WHERE id=1").ToListAsync()).Single();
+            State=JsonSerializer.Deserialize<Data>(Version)??throw new InvalidOperationException();
+            Current=null; StaffDraft=null; CodeDraft=null; Ready=true; Message="";
+        }catch{Message="Não foi possível carregar a gestão. Recarregue a página.";}finally{Busy=false;}
+    }
+    private async Task<bool> Persist()
+    {
+        if(!Ready||Busy||Version==null)return false; Busy=true;
+        try{
+            var payload=JsonSerializer.Serialize(State);
+            var affected=await Db.Database.ExecuteSqlInterpolatedAsync($"UPDATE snd_team_management SET payload={payload} WHERE id=1 AND payload={Version}");
+            if(affected!=1)throw new InvalidOperationException();
+            Version=payload; Message="Alterações salvas no PostgreSQL."; return true;
+        }catch{Ready=false;Message="Gravação não confirmada. Recarregue para verificar a versão salva antes de continuar.";return false;}finally{Busy=false;}
+    }
+    private async Task Save()=>await Persist();
+    private void EditStaff(Staff? p){StaffDraft=p==null?new Staff():Clone(p);Message="";}
+    private async Task SaveStaff()
+    {
+        if(StaffDraft is not {} p)return;
+        p.Name=p.Name.Trim();p.Role=p.Role.Trim();p.Unit=p.Unit.Trim();
+        if(p.Name.Length==0||p.Role.Length==0||p.Unit.Length==0||p.WeeklyHours<0||p.WeeklyHours>168||p.WorkDays<1||p.RestDays<1||p.WorkDays>30||p.RestDays>30){Message="Preencha nome, cargo, setor e jornada válida.";return;}
+        if(p.Pattern!="Manual"&&!State.Codes.Any(c=>c.Code==p.WorkCode&&c.Working)){Message="Selecione um turno válido.";return;}
+        var index=State.Staff.FindIndex(x=>x.Id==p.Id);
+        if(index<0)State.Staff.Add(p);else State.Staff[index]=p;
+        if(await Persist())StaffDraft=null;
+    }
+    private void EditCode(Shift? s){OriginalCode=s?.Code??"";CodeDraft=s==null?new Shift():Clone(s);Message="";}
+    private async Task SaveCode()
+    {
+        if(CodeDraft is not {} c)return;c.Code=c.Code.Trim().ToUpperInvariant();c.Label=c.Label.Trim();c.Color=SafeColor(c.Color);
+        if(c.Code.Length==0||c.Code.Length>8||c.Label.Length==0||c.Hours<0||c.Hours>24||State.Codes.Any(x=>x.Code==c.Code&&x.Code!=OriginalCode)){Message="Informe um código único, descrição e horas válidas.";return;}
+        if(!c.Working)c.Hours=0;
+        var index=State.Codes.FindIndex(x=>x.Code==OriginalCode);if(index<0)State.Codes.Add(c);else State.Codes[index]=c;
+        if(await Persist())CodeDraft=null;
+    }
+    private void SetTarget(string unit,string? value){if(int.TryParse(value,out var target)&&target>=0)State.Targets[unit]=target;}
+    private void ClearSelection()=>Current=null;
+    private void MovePeriod(int n){PeriodStart=PeriodStart.AddMonths(n);PeriodEnd=PeriodStart.AddMonths(1).AddDays(-1);Current=null;}
+    private void ChooseRoster(Roster r){Current=r;PeriodStart=r.Start;PeriodEnd=r.End;Team=r.Team;Message="";}
+    private void OpenRoster(){Current=State.Rosters.FirstOrDefault(x=>x.Start.Date==PeriodStart.Date&&x.End.Date==PeriodEnd.Date&&x.Team==Team);Message=Current==null?"Nenhuma escala encontrada para o período e equipe.":"";}
+    private async Task NewRoster()
+    {
+        if(PeriodEnd.Date<PeriodStart.Date||(PeriodEnd.Date-PeriodStart.Date).Days>61){Message="Selecione um período válido de até 62 dias.";return;}
+        OpenRoster();if(Current!=null)return;
+        if(State.Rosters.Any(x=>x.Team==Team&&x.Start.Date<=PeriodEnd.Date&&x.End.Date>=PeriodStart.Date)){Message="Já existe uma escala sobreposta para esta equipe.";return;}
+        var people=State.Staff.Where(x=>x.Active&&(Team=="Geral"||x.Role==Team)).Select(x=>Clone(x)).ToList();
+        if(people.Count==0){Message="Cadastre colaboradores ativos para esta equipe.";return;}
+        var r=new Roster{Start=PeriodStart.Date,End=PeriodEnd.Date,Team=Team,People=people,Codes=Clone(State.Codes)};
+        State.Rosters.Add(r);Current=r;await Persist();
+    }
+    private static IEnumerable<DateTime> Dates(Roster r)=>Enumerable.Range(0,(r.End.Date-r.Start.Date).Days+1).Select(i=>r.Start.Date.AddDays(i));
+    private static bool Weekend(DateTime d)=>d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+    private static string CellKey(string id,DateTime d)=>id+"|"+d.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
+    private static string SafeColor(string? c)=>System.Text.RegularExpressions.Regex.IsMatch(c??"",@"^#[0-9A-Fa-f]{6}$")?c!:"#eaf2fa";
+    private void SetCell(string key,string code){if(Current is not {Status:"Em elaboração"} r)return;if(code.Length==0)r.Cells.Remove(key);else if(r.Codes.Any(c=>c.Code==code))r.Cells[key]=code;}
+    private static string? GeneratedCode(Staff p,DateTime d)
+    {
+        if(p.Pattern=="Manual")return null;
+        if(p.Pattern=="Segunda a sexta")return Weekend(d)?"/":p.WorkCode;
+        var (work,rest)=p.Pattern switch {"12x36"=>(1,1),"6x1"=>(6,1),"5x2"=>(5,2),"Personalizada"=>(p.WorkDays,p.RestDays),_=>(0,0)};
+        if(work<1||rest<1||d.Date<p.Anchor.Date)return null;
+        return (d.Date-p.Anchor.Date).Days%(work+rest)<work?p.WorkCode:"/";
+    }
+    private void Generate()
+    {
+        if(Current is not {Status:"Em elaboração"} r)return;
+        var count=0;foreach(var p in r.People)foreach(var d in Dates(r)){var key=CellKey(p.Id,d);var code=GeneratedCode(p,d);if(!r.Cells.ContainsKey(key)&&code!=null&&r.Codes.Any(c=>c.Code==code)){r.Cells[key]=code;count++;}}
+        Message=$"{count} células vazias preenchidas. Revise e salve a escala.";
+    }
+    private void CopyPrevious()
+    {
+        if(Current is not {Status:"Em elaboração"} r)return;
+        var prior=State.Rosters.Where(x=>x.Team==r.Team&&x.End<r.Start).OrderByDescending(x=>x.End).FirstOrDefault();
+        if(prior==null){Message="Não existe escala anterior dessa equipe.";return;}
+        // Preserva ciclos configurados; para jornada manual copia somente turnos regulares por dia da semana.
+        Generate();
+        var count=0;
+        foreach(var p in r.People.Where(x=>x.Pattern=="Manual"))foreach(var day in Dates(r))
+        {
+            var key=CellKey(p.Id,day);if(r.Cells.ContainsKey(key))continue;
+            var last=Dates(prior).Reverse().FirstOrDefault(d=>d.DayOfWeek==day.DayOfWeek&&prior.Cells.ContainsKey(CellKey(p.Id,d)));
+            if(last==default)continue;var code=prior.Cells[CellKey(p.Id,last)];
+            if((code=="/"||r.Codes.Any(c=>c.Code==code&&c.Working))&&r.Codes.Any(c=>c.Code==code)){r.Cells[key]=code;count++;}
+        }
+        Message=$"Jornadas configuradas e {count} turnos manuais copiados por dia da semana. Ausências não foram copiadas. Revise e salve.";
+    }
+    private void SyncStaff(){if(Current is not {Status:"Em elaboração"} r)return;foreach(var p in State.Staff.Where(p=>p.Active&&(r.Team=="Geral"||p.Role==r.Team)&&!r.People.Any(x=>x.Id==p.Id)))r.People.Add(Clone(p));Message="Equipe atualizada; salve a escala.";}
+    private async Task ChangeStatus(string status)
+    {
+        if(Current==null||Busy)return;
+        if(status=="Aprovada"&&(Current.People.Any(p=>Dates(Current).Any(d=>!Current.Cells.ContainsKey(CellKey(p.Id,d))))||Current.Codes.Any(c=>c.Working&&c.Hours<=0&&Current.Cells.Values.Contains(c.Code)))){Message="Preencha todos os dias e configure horas válidas dos turnos usados antes de aprovar. Para corrigir horas nesta escala, atualize os turnos da configuração e use a opção Atualizar turnos.";return;}
+        Current.Status=status;await Persist();
+    }
+    private static bool IsWorking(Roster r,Staff p,DateTime day)=>r.Codes.Any(c=>c.Working&&c.Code==r.Cells.GetValueOrDefault(CellKey(p.Id,day),""));
+    private static decimal Hours(Roster r,Staff p)=>Dates(r).Sum(d=>r.Codes.FirstOrDefault(c=>c.Code==r.Cells.GetValueOrDefault(CellKey(p.Id,d),"")&&c.Working)?.Hours??0);
+    private async Task Print()=>await JS.InvokeVoidAsync("print");
+    private static string CsvUri(Roster r)
+    {
+        static string Escape(string s){if(s.Length>0&&("=+-@\t\r".Contains(s[0])))s="'"+s;return "\""+s.Replace("\"","\"\"")+"\"";}
+        var days=Dates(r).ToList();var lines=new List<string>{string.Join(";",new[]{"Nome","Cargo","Setor","Registro"}.Concat(days.Select(d=>d.ToString("dd/MM/yyyy"))).Append("Horas previstas").Select(Escape))};
+        foreach(var p in r.People.OrderBy(x=>x.Name))lines.Add(string.Join(";",new[]{p.Name,p.Role,p.Unit,p.Professional}.Concat(days.Select(d=>r.Cells.GetValueOrDefault(CellKey(p.Id,d),""))).Append(Hours(r,p).ToString("0.##",Pt)).Select(Escape)));
+        return "data:text/csv;charset=utf-8;base64,"+Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("\uFEFF"+string.Join("\r\n",lines)));
+    }
+    private void RefreshRosterCodes(){if(Current is not {Status:"Em elaboração"} r)return;r.Codes=Clone(State.Codes);Message="Turnos atualizados nesta escala. Revise e salve.";}
+}
+<style>
+.sg{font-family:Inter,system-ui,sans-serif;color:#183b55;background:#f4f7fb;min-height:100vh;display:flex;font-size:14px}.sg *{box-sizing:border-box}.sg-side{width:224px;flex:none;background:#fff;border-right:1px solid #dce6ef;padding:24px 15px;display:flex;flex-direction:column;gap:7px}.sg-side img{width:124px;margin:0 12px 20px}.sg-side small{font-size:10px;font-weight:750;color:#64748b;margin:0 12px 8px}.sg button,.sg-button,.sg-modal button{font:600 13px Inter,system-ui,sans-serif;border:1px solid #d2e1ed;border-radius:9px;background:#fff;color:#17618d;padding:9px 13px;cursor:pointer;text-decoration:none;white-space:nowrap}.sg button:disabled,.sg-modal button:disabled{opacity:.5;cursor:default}.sg-side button{text-align:left;border:0;background:transparent;color:#426078;padding:12px}.sg-side button.active{background:#e2f1fc;color:#086fa8}.sg-home{margin-top:auto;padding:10px;font-size:12px;color:#426078}.sg-main{padding:26px;min-width:0;flex:1}.sg-head,.sg-toolbar,.sg-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.sg h1{font-size:27px;font-weight:750;margin:0}.sg h2,.sg-modal h2{font-size:18px;font-weight:700;margin:0}.sg h3{font-size:15px;margin:18px 0 10px}.sg p,.sg-modal p{color:#60788d;font-size:13px;margin:7px 0 12px}.sg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:14px;margin:18px 0}.sg-grid article,.sg-panel{background:#fff;border:1px solid #dce6ef;border-radius:14px;padding:18px;box-shadow:0 3px 10px #173b5508}.sg-grid article{display:flex;flex-direction:column;gap:10px}.sg-grid strong{font-size:30px;color:#175779}.sg-grid small{font-weight:600}.sg-panel{margin-top:16px}.sg-toolbar{margin-bottom:14px}.sg-actions{justify-content:flex-start;margin:10px 0}.sg .primary,.sg-modal .primary{background:linear-gradient(110deg,#168bc8,#096da9);border-color:#096da9;color:#fff}.sg-message{background:#edf5fc;border:1px solid #cde2f4;padding:12px;border-radius:9px;margin-top:12px}.sg-scroll{overflow:auto;max-width:100%;margin:12px 0}.sg table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}.sg th,.sg td{padding:10px;border-bottom:1px solid #e2e8f0;text-align:left}.sg th{background:#e9f2fa;font-size:12px}.sg th small{display:block;font-weight:400}.sg input,.sg select,.sg-modal input,.sg-modal select{font:inherit;color:#234963;background:#fff;border:1px solid #d2e0ed;border-radius:8px;padding:9px;min-width:0;max-width:100%}.sg-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:13px;margin:12px 0}.sg-fields label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:650}.sg-fields .sg-check{flex-direction:row;align-items:center}.sg-matrix table{width:max-content;min-width:100%;text-align:center}.sg-matrix .sg-cell{padding:2px;text-align:center}.sg-cell select{width:51px;padding:6px 2px;background:transparent;border:0;text-align:center;font-size:12px}.sg-sticky{position:sticky;left:0;background:#fff;z-index:1;min-width:160px;max-width:230px;white-space:normal}.sg th.sg-sticky{background:#e9f2fa}.sg .weekend{background:#e6efdc}.sg-legend{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.sg-legend span,.sg-chip{border-radius:5px;padding:5px 8px;font-size:11px}.sg-signature{text-align:right;margin-top:30px!important}.sg-target{display:flex;align-items:center;gap:15px;margin:8px 0}.sg-target input{width:85px}.sg-overlay{position:fixed;inset:0;background:#173b5577;display:grid;place-items:center;z-index:10000;padding:16px}.sg-modal{font-family:Inter,system-ui,sans-serif;color:#173b55;background:#fff;border-radius:16px;padding:20px;width:min(760px,100%);max-height:90vh;overflow:auto}.sg-modal header,.sg-modal footer{display:flex;align-items:center;justify-content:space-between;gap:10px}.sg-modal footer{justify-content:flex-end}.sg-modal .sg-fields{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}@@media(max-width:760px){.sg{display:block}.sg-side{width:100%;flex-direction:row;flex-wrap:wrap;align-items:center;padding:10px}.sg-side img{width:80px;margin:0}.sg-side small{display:none}.sg-home{margin:0}.sg-main{padding:12px}}
+@@media print{@@page{size:A3 landscape;margin:10mm} .sg-side,.sg-head,.sg-no-print,.sg-message,.sg button,.sg-overlay{display:none!important}.sg,.sg-main,.sg-panel{display:block;background:white;margin:0;padding:0;border:0;box-shadow:none}.sg-scroll{overflow:visible!important}.sg-matrix table{width:100%;min-width:0;font-size:8px}.sg-matrix th,.sg-matrix td{padding:3px;font-size:8px;white-space:normal}.sg-sticky{position:static;min-width:0}.sg-cell select{appearance:none;width:auto;font-size:8px;padding:0}.sg *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
