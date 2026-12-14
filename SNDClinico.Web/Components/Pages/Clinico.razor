@@ -260,12 +260,13 @@
                             else if (SelectedIndicator == "mapa-adulto")
                             {
                                 var records = AdultMapPatients.Where(x => ParseDate(x.MapDate) is DateTime d && d.Month == IndicatorMonth.Month && d.Year == IndicatorMonth.Year).ToList();
+                                var eligible = AdultAdequacyFromDayFour();
                                 var unique = records.GroupBy(x => x.TriageId > 0 ? "id:" + x.TriageId : "nome:" + x.Name.Trim().ToUpperInvariant()).Select(g => g.OrderByDescending(x => ParseDate(x.MapDate)).ThenByDescending(x => x.Id).First()).ToList();
                                 var diarrhea = records.Where(x => x.Diarrhea).Select(x => x.TriageId > 0 ? "id:" + x.TriageId : "nome:" + x.Name.Trim().ToUpperInvariant()).Distinct().Count();
                                 var vm = records.Where(x => x.MechanicalVentilation).Select(x => x.TriageId > 0 ? "id:" + x.TriageId : "nome:" + x.Name.Trim().ToUpperInvariant()).Distinct().Count();
                                 <div class="ti-period"><div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div></div>
                                 <div class="adult-map-indicator-grid">
-                                    @foreach (var metric in new[] { ("Pacientes acompanhados", unique.Count.ToString(), "Pacientes únicos", "pacientes-acompanhados.png"), ("Registros no mapa", records.Count.ToString(), "Registros diários", "registros-mapa.png"), ("Diarreia", diarrhea.ToString(), records.Count(x => x.Diarrhea) + " registros com diarreia", "diarreia.png"), ("Ventilação mecânica", vm.ToString(), records.Count(x => x.MechanicalVentilation) + " registros em VM", "ventilacao-mecanica.png"), ("Volume infundido", AdultIndicatorRatio(records.Select(x => (x.VolumeInfused,x.VolumePrescribed))), "Infundido / prescrito", "volume-infundido.png"), ("Adequação calórica", AdultIndicatorRatio(records.Select(x => (x.CaloriesPrescribed,x.CaloriesRecommended))), "Prescrito / recomendado", "adequacao-calorica.png"), ("Adequação proteica", AdultIndicatorRatio(records.Select(x => (x.ProteinPrescribed,x.ProteinRecommended))), "Prescrito / recomendado", "adequacao-proteica.png") })
+                                    @foreach (var metric in new[] { ("Pacientes acompanhados", unique.Count.ToString(), "Pacientes únicos", "pacientes-acompanhados.png"), ("Registros no mapa", records.Count.ToString(), "Registros diários", "registros-mapa.png"), ("Diarreia", diarrhea.ToString(), records.Count(x => x.Diarrhea) + " registros com diarreia", "diarreia.png"), ("Ventilação mecânica", vm.ToString(), records.Count(x => x.MechanicalVentilation) + " registros em VM", "ventilacao-mecanica.png"), ("Volume infundido", AdultIndicatorRatio(records.Select(x => (x.VolumeInfused,x.VolumePrescribed))), "Infundido / prescrito", "volume-infundido.png"), ("Adequação calórica", AdultIndicatorRatio(eligible.Select(x => (x.CaloriesPrescribed,x.CaloriesRecommended))), "Prescrito / recomendado · a partir do D4 de TNE", "adequacao-calorica.png"), ("Adequação proteica", AdultIndicatorRatio(eligible.Select(x => (x.ProteinPrescribed,x.ProteinRecommended))), "Prescrito / recomendado · a partir do D4 de TNE", "adequacao-proteica.png") })
                                     {
                                         <div class="overview-metric ti-kpi ti-kpi-0 adult-map-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="@("images/clinico/" + metric.Item4 + "?v=20261207-3d2")" alt="" /></div><span>@metric.Item1</span><strong>@metric.Item2</strong><small>@metric.Item3</small></div>
                                     }
@@ -310,8 +311,8 @@
                                         }
                                         </div></div>
                                     </div>
-                                    <div class="ti-panel" style="grid-column:1/-1"><h3>Adequação da terapia nutricional</h3><small>Somente registros com valores válidos de referência e oferta</small>
-                                        @foreach (var metric in new[] { ("Volume prescrito × infundido", AdultIndicatorRatio(records.Select(x => (x.VolumeInfused,x.VolumePrescribed)))), ("Calorias recomendadas × prescritas", AdultIndicatorRatio(records.Select(x => (x.CaloriesPrescribed,x.CaloriesRecommended)))), ("Proteínas recomendadas × prescritas", AdultIndicatorRatio(records.Select(x => (x.ProteinPrescribed,x.ProteinRecommended)))) })
+                                    <div class="ti-panel" style="grid-column:1/-1"><h3>Adequação da terapia nutricional</h3><small>Volume: todos os dias com valores válidos. Calorias e proteínas: a partir do 4º dia consecutivo de TNE documentada, inclusive quando iniciada no mês anterior.</small>
+                                        @foreach (var metric in new[] { ("Volume prescrito × infundido", AdultIndicatorRatio(records.Select(x => (x.VolumeInfused,x.VolumePrescribed)))), ("Calorias recomendadas × prescritas (D4+)", AdultIndicatorRatio(eligible.Select(x => (x.CaloriesPrescribed,x.CaloriesRecommended)))), ("Proteínas recomendadas × prescritas (D4+)", AdultIndicatorRatio(eligible.Select(x => (x.ProteinPrescribed,x.ProteinRecommended)))) })
                                         {
                                             <div class="ti-stat" style="margin-top:14px"><span>@metric.Item1</span><b>@metric.Item2</b></div><div style="height:9px;background:#e8edf1;border-radius:6px;margin:6px 0 12px"><div style="@(AdultIndicatorBar(metric.Item2,"#1689c9"))"></div></div>
                                         }
@@ -5325,6 +5326,45 @@
         if (key.Contains("matern")) return "Maternidade";
         if (key.Contains("pronto") || key == "pa") return "Pronto Atendimento";
         return string.IsNullOrWhiteSpace(unit) ? "Não informada" : unit.Trim();
+    }
+    private bool AdultAdequacyEnteral(string diet)
+    {
+        var normalized = PediatricIndicatorNormalize(diet);
+        if (AdultIndicatorVia(diet,"NPO") || AdultIndicatorVia(diet,"NPT")) return false;
+        if (AdultIndicatorVia(diet,"SNE")) return true;
+        var tokens = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Any(t => t is "sng" or "gtt" or "gastrostomia" or "sonda" or "jejunostomia")) return true;
+        // O mapa utiliza nomes de fórmulas enterais, além das vias explícitas.
+        return !AdultIndicatorVia(diet,"VO") &&
+            !string.IsNullOrWhiteSpace(normalized) &&
+            normalized is not ("nao definida" or "nao definido" or "nao informado" or "nao informada" or "sem dieta" or "nao avaliado" or "pendente") &&
+            normalized != "nada por via oral" && normalized != "parenteral" &&
+            ClinicalSettingGroups.FirstOrDefault(g => g.Title == "Dietas — Adulto")?.Items.Any(i => PediatricIndicatorNormalize(i.Name) == normalized && i.VolumeMl > 0) == true;
+    }
+    private List<AdultMapPatient> AdultAdequacyFromDayFour()
+    {
+        var result = new List<AdultMapPatient>();
+        var monthStart = new DateTime(IndicatorMonth.Year, IndicatorMonth.Month, 1);
+        var monthEnd = monthStart.AddMonths(1);
+        var history = AdultMapPatients
+            .Where(x => x.Id > 0 && x.TriageId > 0 && ParseDate(x.MapDate) is DateTime d && d.Date < monthEnd)
+            .GroupBy(x => (x.TriageId, Day: ParseDate(x.MapDate)!.Value.Date))
+            .Select(g => g.OrderByDescending(x => x.Id).First())
+            .GroupBy(x => x.TriageId);
+        foreach (var admission in history)
+        {
+            DateTime? previousDay = null;
+            var consecutiveDays = 0;
+            foreach (var record in admission.OrderBy(x => ParseDate(x.MapDate)))
+            {
+                var day = ParseDate(record.MapDate)!.Value.Date;
+                if (!AdultAdequacyEnteral(record.Diet)) { consecutiveDays = 0; previousDay = null; continue; }
+                consecutiveDays = previousDay.HasValue && day == previousDay.Value.AddDays(1) ? consecutiveDays + 1 : 1;
+                previousDay = day;
+                if (consecutiveDays >= 4 && day >= monthStart) result.Add(record);
+            }
+        }
+        return result;
     }
     private List<AdultMapPatient> AdultMonthlyUniqueDays() => AdultMapPatients
         .Where(x => x.Id > 0 && x.TriageId > 0 && ParseDate(x.MapDate) is DateTime d && d.Month == IndicatorMonth.Month && d.Year == IndicatorMonth.Year)
