@@ -13,27 +13,19 @@
         <small>GESTÃO DE EQUIPE</small>
         @foreach (var tab in Tabs)
         {
-            <button class="@(Section == tab ? "active" : "")" @onclick="() => Section = tab">@tab</button>
+            <button class="@(Section == tab ? "active" : "")" @onclick="() => SelectSection(tab)">@tab</button>
         }
         <a class="sg-home" href="/">← Retornar à página inicial</a>
     </aside>
     <div class="sg-main">
-        <header class="sg-head"><div><h1>@Section</h1><p>SND Gestão · Serviço de Nutrição e Dietética</p></div><button disabled="@Busy" @onclick="Load">Recarregar</button></header>
+        <header class="sg-head"><div><h1>@(Section == "Configurações" && ConfigPage != "" ? ConfigPage : Section)</h1><p>@(Section == "Configurações" ? "Configure os turnos, os códigos da escala e os colaboradores." : "SND Gestão · Serviço de Nutrição e Dietética")</p></div><button disabled="@Busy" @onclick="Load">Recarregar</button></header>
         @if (!string.IsNullOrWhiteSpace(Message))
         { <div class="sg-message" role="status">@Message</div> }
         @if (!Ready)
         { <p>Configurações indisponíveis. Utilize Recarregar antes de editar.</p> }
-        else if (Section == "Visão geral")
+        else if (Section == "Configurações" && ConfigPage == "Colaboradores")
         {
-            <div class="sg-grid">
-                <article><small>Colaboradores ativos</small><strong>@State.Staff.Count(x => x.Active)</strong><button @onclick='() => Section = "Colaboradores"'>Gerenciar equipe →</button></article>
-                <article><small>Escalas cadastradas</small><strong>@State.Rosters.Count</strong><button @onclick='() => Section = "Escalas de trabalho"'>Abrir escalas →</button></article>
-                <article><small>Escalas publicadas</small><strong>@State.Rosters.Count(x => x.Status == "Publicada")</strong><button @onclick='() => Section = "Indicadores"'>Ver indicadores →</button></article>
-                <article><small>Turnos e jornadas</small><strong>@State.Codes.Count</strong><button @onclick='() => Section = "Configurações"'>Gerenciar opções →</button></article>
-            </div>
-        }
-        else if (Section == "Colaboradores")
-        {
+            <div class="sg-config-back"><button @onclick="BackConfig">← Voltar às configurações</button></div>
             <section class="sg-panel">
                 <div class="sg-toolbar"><h2>Equipe cadastrada</h2><button class="primary" @onclick="() => EditStaff(null)">+ Novo colaborador</button></div>
                 <input placeholder="Buscar por nome, cargo ou setor" @bind="Search" @bind:event="oninput" />
@@ -46,7 +38,7 @@
                 @if (State.Staff.Count == 0) { <p>Nenhum colaborador cadastrado.</p> }
             </section>
         }
-        else if (Section == "Escalas de trabalho" || Section == "Indicadores")
+        else if (Section == "Escalas de trabalho")
         {
             <section class="sg-panel sg-no-print">
                 <div class="sg-toolbar"><h2>Período e equipe</h2><div class="sg-actions"><button @onclick="() => MovePeriod(-1)">‹</button><strong>@PeriodStart.ToString("dd/MM/yyyy") a @PeriodEnd.ToString("dd/MM/yyyy")</strong><button @onclick="() => MovePeriod(1)">›</button></div></div>
@@ -60,7 +52,7 @@
             @if (Current is { } roster)
             {
                 var days = Dates(roster).ToList();
-                var editable = roster.Status == "Em elaboração" && Section == "Escalas de trabalho";
+                var editable = roster.Status == "Em elaboração";
                 <section class="sg-panel sg-roster">
                     <div class="sg-toolbar"><div><h2>Escala — @roster.Team</h2><p>Hospital São Sebastião Mártir · @roster.Start.ToString("dd/MM/yyyy") a @roster.End.ToString("dd/MM/yyyy") · @roster.Status</p></div>
                     <div class="sg-actions sg-no-print">
@@ -70,8 +62,6 @@
                     @if (editable)
                     { <div class="sg-fields sg-no-print"><label>Coordenação<input @bind="roster.Coordinator" /></label><label>Responsável pela escala<input @bind="roster.Responsible" /></label></div> }
                     <p>Coordenação: @roster.Coordinator · Responsável: @roster.Responsible</p>
-                    @if (Section == "Escalas de trabalho")
-                    {
                         <div class="sg-scroll sg-matrix"><table><thead><tr><th class="sg-sticky">Colaborador</th><th>Cargo</th><th>Setor</th><th>Registro</th><th>Turno</th>
                         @foreach(var day in days){<th class="@(Weekend(day)?"weekend":"")">@day.ToString("dd/MM")<small>@day.ToString("ddd",Pt)</small></th>}
                         <th>Horas previstas</th></tr></thead><tbody>
@@ -102,37 +92,45 @@
                             @if(roster.Status!="Em elaboração"){<button disabled="@Busy" @onclick='() => ChangeStatus("Em elaboração")'>Reabrir para edição</button>}
                         </div>
                         <p class="sg-signature">__________________________________________________<br/>Assinatura e carimbo do responsável</p>
-                    }
-                    else
-                    {
-                        <div class="sg-grid"><article><small>Colaboradores</small><strong>@roster.People.Count</strong></article><article><small>Horas programadas</small><strong>@roster.People.Sum(p=>Hours(roster,p)).ToString("0.##",Pt)</strong></article><article><small>Dias com células não preenchidas</small><strong>@days.Count(d=>roster.People.Any(p=>!roster.Cells.ContainsKey(CellKey(p.Id,d))))</strong></article></div>
-                        <h3>Cobertura por setor e dia</h3>
-                        <div class="sg-scroll"><table><thead><tr><th>Setor</th><th>Meta diária</th>@foreach(var day in days){<th>@day.ToString("dd/MM")</th>}</tr></thead><tbody>
-                        @foreach(var group in roster.People.GroupBy(p=>p.Unit))
-                        {
-                            var target=State.Targets.GetValueOrDefault(group.Key,0);
-                            <tr><td>@group.Key</td><td>@(target>0?target.ToString():"—")</td>@foreach(var day in days){var count=group.Count(p=>IsWorking(roster,p,day));<td style="@(target>0 && count<target?"background:#fee2e2;color:#991b1b":"")">@count</td>}</tr>
-                        }
-                        </tbody></table></div>
-                        <h3>Ausências e folgas programadas</h3>
-                        <div class="sg-scroll"><table><thead><tr><th>Colaborador</th>@foreach(var code in roster.Codes.Where(c=>!c.Working)){<th>@(code.Code)</th>}</tr></thead><tbody>@foreach(var p in roster.People.OrderBy(x=>x.Name)){<tr><td>@p.Name</td>@foreach(var code in roster.Codes.Where(c=>!c.Working)){<td>@days.Count(d=>roster.Cells.GetValueOrDefault(CellKey(p.Id,d),"")==code.Code)</td>}</tr>}</tbody></table></div>
-                    }
                 </section>
             }
         }
         else if (Section == "Configurações")
         {
-            <section class="sg-panel"><div class="sg-toolbar"><h2>Turnos e códigos da escala</h2><button class="primary" @onclick="() => EditCode(null)">+ Novo código</button></div>
-                <p>Configure as horas de cada turno antes de aprovar a primeira escala. Os códigos iniciais de trabalho estão sem carga horária definida. Escalas já criadas mantêm seus códigos e horas originais, salvo atualização explícita.</p>
-                <table><thead><tr><th>Código</th><th>Descrição</th><th>Horas</th><th>Trabalho</th><th>Ações</th></tr></thead><tbody>
-                    @foreach(var code in State.Codes){<tr><td><span class="sg-chip" style="@("background:"+SafeColor(code.Color))">@(code.Code)</span></td><td>@(code.Label)</td><td>@(code.Hours)</td><td>@(code.Working?"Sim":"Não")</td><td><button @onclick="() => EditCode(code)">Editar</button></td></tr>}
-                </tbody></table>
-            </section>
-            <section class="sg-panel"><h2>Cobertura mínima diária por setor</h2><p>Meta de planejamento, não substitui o dimensionamento institucional por turno.</p>
-                @foreach(var unit in State.Staff.Select(x=>x.Unit).Where(x=>!string.IsNullOrWhiteSpace(x)).Concat(State.Targets.Keys).Distinct().OrderBy(x=>x))
-                {<label class="sg-target">@unit <input type="number" min="0" value="@State.Targets.GetValueOrDefault(unit)" @onchange="e=>SetTarget(unit,e.Value?.ToString())" /></label>}
-                <button class="primary" disabled="@Busy" @onclick="Save">Salvar metas</button>
-            </section>
+            @if (string.IsNullOrEmpty(ConfigPage))
+            {
+                <div class="sg-config-grid">
+                    @foreach (var card in ConfigCards)
+                    {
+                        <article class="sg-config-card">
+                            <div class="sg-config-top">
+                                <img src="@card.Image" alt="" />
+                                <div><h2>@card.Title</h2><p>@card.Description</p></div>
+                            </div>
+                            <div class="sg-config-bottom">
+                                <button class="primary" @onclick="() => OpenConfig(card.Title)">Gerenciar opções <span aria-hidden="true">→</span></button>
+                            </div>
+                        </article>
+                    }
+                </div>
+            }
+            else if (ConfigPage == "Turnos" || ConfigPage == "Códigos da escala")
+            {
+                var isTurn = ConfigPage == "Turnos";
+                var options = State.Codes.Where(x => x.Working == isTurn).ToList();
+                <div class="sg-config-back"><button @onclick="BackConfig">← Voltar às configurações</button></div>
+                <section class="sg-panel">
+                    <div class="sg-toolbar"><h2>@(isTurn ? "Turnos de trabalho" : "Códigos de folgas e ausências")</h2><button class="primary" @onclick="() => EditCode(null)">@(isTurn ? "+ Novo turno" : "+ Novo código")</button></div>
+                    <p>@(isTurn ? "Defina as horas e cores dos turnos de trabalho. Configure as horas antes de aprovar a escala." : "Gerencie as situações sem jornada de trabalho: descanso, folgas, férias, atestados e licenças.")</p>
+                    <div class="sg-scroll"><table><thead><tr><th>Código</th><th>Descrição</th>@if(isTurn){<th>Horas</th>}<th>Ações</th></tr></thead><tbody>
+                        @foreach(var option in options)
+                        {
+                            <tr><td><span class="sg-chip" style="@("background:"+SafeColor(option.Color))">@option.Code</span></td><td>@option.Label</td>@if(isTurn){<td>@option.Hours.ToString("0.##",Pt)</td>}<td><button @onclick="() => EditCode(option)">Editar</button></td></tr>
+                        }
+                    </tbody></table></div>
+                    @if(options.Count == 0){<p>Nenhuma opção cadastrada.</p>}
+                </section>
+            }
         }
     </div>
 </main>
@@ -150,14 +148,22 @@
 }
 @if (CodeDraft is { } codeDraft)
 {
-    <div class="sg-overlay"><section class="sg-modal" role="dialog" aria-modal="true"><header><h2>Configurar turno ou situação</h2><button @onclick="() => CodeDraft=null">×</button></header><div class="sg-fields">
-        <label>Código<input @bind="codeDraft.Code" disabled="@(!string.IsNullOrEmpty(OriginalCode))" maxlength="8" /></label><label>Descrição<input @bind="codeDraft.Label" /></label><label>Horas<input type="number" min="0" max="24" step="0.25" @bind="codeDraft.Hours" /></label><label>Cor<input type="color" value="@SafeColor(codeDraft.Color)" @onchange="e=>codeDraft.Color=SafeColor(e.Value?.ToString())" /></label><label class="sg-check"><input type="checkbox" @bind="codeDraft.Working" /> Conta como trabalho</label>
+    <div class="sg-overlay"><section class="sg-modal" role="dialog" aria-modal="true"><header><h2>@(codeDraft.Working ? "Configurar turno" : "Configurar código da escala")</h2><button @onclick="() => CodeDraft=null">×</button></header><div class="sg-fields">
+        <label>Código<input @bind="codeDraft.Code" disabled="@(!string.IsNullOrEmpty(OriginalCode))" maxlength="8" /></label><label>Descrição<input @bind="codeDraft.Label" /></label>@if(codeDraft.Working){<label>Horas<input type="number" min="0" max="24" step="0.25" @bind="codeDraft.Hours" /></label>}<label>Cor<input type="color" value="@SafeColor(codeDraft.Color)" @onchange="e=>codeDraft.Color=SafeColor(e.Value?.ToString())" /></label><label class="sg-check"><input type="checkbox" checked="@codeDraft.Working" disabled /> Conta como trabalho</label>
     </div><footer><button @onclick="() => CodeDraft=null">Cancelar</button><button class="primary" disabled="@Busy" @onclick="SaveCode">Salvar</button></footer></section></div>
 }
 @code {
     private static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
-    private static readonly string[] Tabs = { "Visão geral", "Colaboradores", "Escalas de trabalho", "Indicadores", "Configurações" };
-    private string Section="Visão geral", Search="", Message="", Team="Geral";
+    private static readonly string[] Tabs = { "Escalas de trabalho", "Configurações" };
+    private string Section="Escalas de trabalho", Search="", Message="", Team="Geral", ConfigPage="";
+    private static readonly (string Title, string Description, string Image)[] ConfigCards = {
+        ("Turnos", "Horários, cargas horárias e identificação dos turnos de trabalho.", "/images/clinico/dias-meta.png"),
+        ("Códigos da escala", "Configure folgas, descansos, férias e demais situações da escala.", "/images/clinico/icone-config-estado-nutricional.png"),
+        ("Colaboradores", "Cadastro da equipe, cargos, setores e jornadas de trabalho.", "/images/clinico/icone-triagem.png")
+    };
+    private void SelectSection(string section){Section=section;ConfigPage="";Message="";}
+    private void OpenConfig(string page){ConfigPage=page;Search="";Message="";}
+    private void BackConfig(){ConfigPage="";Message="";}
     private bool Ready,Busy;
     private string? Version;
     private Data State=new();
@@ -257,7 +263,7 @@
         if(index<0)State.Staff.Add(p);else State.Staff[index]=p;
         if(await Persist())StaffDraft=null;
     }
-    private void EditCode(Shift? s){OriginalCode=s?.Code??"";CodeDraft=s==null?new Shift():Clone(s);Message="";}
+    private void EditCode(Shift? s){OriginalCode=s?.Code??"";CodeDraft=s==null?new Shift{Working=ConfigPage=="Turnos"}:Clone(s);Message="";}
     private async Task SaveCode()
     {
         if(CodeDraft is not {} c)return;c.Code=c.Code.Trim().ToUpperInvariant();c.Label=c.Label.Trim();c.Color=SafeColor(c.Color);
@@ -339,4 +345,17 @@
 <style>
 .sg{font-family:Inter,system-ui,sans-serif;color:#183b55;background:#f4f7fb;min-height:100vh;display:flex;font-size:14px}.sg *{box-sizing:border-box}.sg-side{width:224px;flex:none;background:#fff;border-right:1px solid #dce6ef;padding:24px 15px;display:flex;flex-direction:column;gap:7px}.sg-side img{width:124px;margin:0 12px 20px}.sg-side small{font-size:10px;font-weight:750;color:#64748b;margin:0 12px 8px}.sg button,.sg-button,.sg-modal button{font:600 13px Inter,system-ui,sans-serif;border:1px solid #d2e1ed;border-radius:9px;background:#fff;color:#17618d;padding:9px 13px;cursor:pointer;text-decoration:none;white-space:nowrap}.sg button:disabled,.sg-modal button:disabled{opacity:.5;cursor:default}.sg-side button{text-align:left;border:0;background:transparent;color:#426078;padding:12px}.sg-side button.active{background:#e2f1fc;color:#086fa8}.sg-home{margin-top:auto;padding:10px;font-size:12px;color:#426078}.sg-main{padding:26px;min-width:0;flex:1}.sg-head,.sg-toolbar,.sg-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.sg h1{font-size:27px;font-weight:750;margin:0}.sg h2,.sg-modal h2{font-size:18px;font-weight:700;margin:0}.sg h3{font-size:15px;margin:18px 0 10px}.sg p,.sg-modal p{color:#60788d;font-size:13px;margin:7px 0 12px}.sg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:14px;margin:18px 0}.sg-grid article,.sg-panel{background:#fff;border:1px solid #dce6ef;border-radius:14px;padding:18px;box-shadow:0 3px 10px #173b5508}.sg-grid article{display:flex;flex-direction:column;gap:10px}.sg-grid strong{font-size:30px;color:#175779}.sg-grid small{font-weight:600}.sg-panel{margin-top:16px}.sg-toolbar{margin-bottom:14px}.sg-actions{justify-content:flex-start;margin:10px 0}.sg .primary,.sg-modal .primary{background:linear-gradient(110deg,#168bc8,#096da9);border-color:#096da9;color:#fff}.sg-message{background:#edf5fc;border:1px solid #cde2f4;padding:12px;border-radius:9px;margin-top:12px}.sg-scroll{overflow:auto;max-width:100%;margin:12px 0}.sg table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}.sg th,.sg td{padding:10px;border-bottom:1px solid #e2e8f0;text-align:left}.sg th{background:#e9f2fa;font-size:12px}.sg th small{display:block;font-weight:400}.sg input,.sg select,.sg-modal input,.sg-modal select{font:inherit;color:#234963;background:#fff;border:1px solid #d2e0ed;border-radius:8px;padding:9px;min-width:0;max-width:100%}.sg-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:13px;margin:12px 0}.sg-fields label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:650}.sg-fields .sg-check{flex-direction:row;align-items:center}.sg-matrix table{width:max-content;min-width:100%;text-align:center}.sg-matrix .sg-cell{padding:2px;text-align:center}.sg-cell select{width:51px;padding:6px 2px;background:transparent;border:0;text-align:center;font-size:12px}.sg-sticky{position:sticky;left:0;background:#fff;z-index:1;min-width:160px;max-width:230px;white-space:normal}.sg th.sg-sticky{background:#e9f2fa}.sg .weekend{background:#e6efdc}.sg-legend{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.sg-legend span,.sg-chip{border-radius:5px;padding:5px 8px;font-size:11px}.sg-signature{text-align:right;margin-top:30px!important}.sg-target{display:flex;align-items:center;gap:15px;margin:8px 0}.sg-target input{width:85px}.sg-overlay{position:fixed;inset:0;background:#173b5577;display:grid;place-items:center;z-index:10000;padding:16px}.sg-modal{font-family:Inter,system-ui,sans-serif;color:#173b55;background:#fff;border-radius:16px;padding:20px;width:min(760px,100%);max-height:90vh;overflow:auto}.sg-modal header,.sg-modal footer{display:flex;align-items:center;justify-content:space-between;gap:10px}.sg-modal footer{justify-content:flex-end}.sg-modal .sg-fields{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}@@media(max-width:760px){.sg{display:block}.sg-side{width:100%;flex-direction:row;flex-wrap:wrap;align-items:center;padding:10px}.sg-side img{width:80px;margin:0}.sg-side small{display:none}.sg-home{margin:0}.sg-main{padding:12px}}
 @@media print{@@page{size:A3 landscape;margin:10mm} .sg-side,.sg-head,.sg-no-print,.sg-message,.sg button,.sg-overlay{display:none!important}.sg,.sg-main,.sg-panel{display:block;background:white;margin:0;padding:0;border:0;box-shadow:none}.sg-scroll{overflow:visible!important}.sg-matrix table{width:100%;min-width:0;font-size:8px}.sg-matrix th,.sg-matrix td{padding:3px;font-size:8px;white-space:normal}.sg-sticky{position:static;min-width:0}.sg-cell select{appearance:none;width:auto;font-size:8px;padding:0}.sg *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+.sg-config-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px;margin-top:25px}
+.sg-config-card{display:flex;flex-direction:column;justify-content:space-between;background:#fff;border:1px solid #dce5ed;border-radius:14px;padding:12px 16px;min-height:200px;box-shadow:0 3px 10px #173b5508;transition:border-color .18s,box-shadow .18s}
+.sg-config-card:hover{border-color:#9dc8e6;box-shadow:0 5px 15px #173b5510}
+.sg-config-top{display:flex;align-items:center;gap:14px;flex:1;min-height:118px}
+.sg-config-top img{width:112px;height:112px;flex:none;object-fit:contain}
+.sg-config-top h2{font-size:15px;line-height:1.35;margin:0 0 6px;color:#183b55}
+.sg-config-top p{font-size:12px;line-height:1.5;margin:0;color:#728293}
+.sg-config-bottom{border-top:1px solid #e6edf3;padding-top:9px;display:flex;justify-content:center}
+.sg-config-bottom button{width:84%;min-height:38px;display:flex;align-items:center;justify-content:center;gap:15px;font-size:12px;font-weight:700}
+.sg-config-back{margin-top:16px}
+@@media(max-width:1160px){.sg-config-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@@media(max-width:650px){.sg-config-grid{grid-template-columns:1fr}.sg-config-top img{width:100px;height:100px}}
 </style>
