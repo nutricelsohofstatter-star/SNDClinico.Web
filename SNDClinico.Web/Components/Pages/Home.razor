@@ -213,6 +213,11 @@
                 <!-- SND GESTÃO -->
                 <a href="/gestao" class="snd-module-card management-card">
                     <div class="snd-module-image snd-management-image">
+                        <!-- Foto ilustrativa: RDNE Stock project / Pexels, foto 6129646. -->
+                        <img src="https://images.pexels.com/photos/6129646/pexels-photo-6129646.jpeg?auto=compress&amp;dpr=1&amp;h=750&amp;w=1260"
+                             alt="Equipe hospitalar em reunião de planejamento"
+                             referrerpolicy="no-referrer"
+                             onerror="this.onerror=null;this.src='/images/modulo-clinico.jpg';" />
                         <div class="snd-image-shade"></div>
                         <div class="snd-image-heading">
                             <div class="snd-module-icon clinical-icon">
@@ -259,7 +264,8 @@
 
 <style>
     .snd-dashboard .snd-module-grid{grid-template-columns:repeat(3,minmax(0,1fr));}
-    .snd-management-image{background:linear-gradient(135deg,#0f4d7a,#1689bc);min-height:180px;}
+    .snd-management-image{background:linear-gradient(135deg,#0f4d7a,#1689bc);}
+    .snd-management-image > img{width:100%;height:100%;object-fit:cover;object-position:center 42%;}
     @@media(max-width:1000px){.snd-dashboard .snd-module-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
     @@media(max-width:650px){.snd-dashboard .snd-module-grid{grid-template-columns:1fr;}}
 
