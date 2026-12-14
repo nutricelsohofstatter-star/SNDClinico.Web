@@ -747,9 +747,17 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @foreach (var patient in FilteredAdultPatients)
+                                    @foreach (var entry in AdultDisplayRows())
                                     {
-                                        <tr class="@(OpenAdultActionId == patient.Id ? "adult-row-menu-open" : "")">
+                                        if (entry.Patient is not { } patient)
+                                        {
+                                            <tr class="adult-empty-bed" style="@AdultBedRowStyle(entry.Bed)">
+                                                <td>@((AdultMapDateApplied ?? DateTime.Today).ToString("dd/MM/yyyy"))</td><td><b>@entry.Bed</b></td><td colspan="12">Sem paciente registrado no mapa</td>
+                                                <td><button type="button" class="adult-actions-trigger" @onclick="() => OpenAdultForBed(entry.Bed)">+ Adicionar</button></td>
+                                            </tr>
+                                            continue;
+                                        }
+                                        <tr class="@(OpenAdultActionId == patient.Id ? "adult-row-menu-open" : "")" style="@AdultBedRowStyle(patient.Bed)">
                                             <td>@patient.MapDate</td>
                                             <td><b>@patient.Bed</b></td>
                                             <td class="adult-patient-name">@patient.Name</td>
@@ -790,7 +798,7 @@
                                     }
                                 </tbody>
                             </table>
-                            @if (!FilteredAdultPatients.Any())
+                            @if (!AdultDisplayRows().Any())
                             {
                                 <div class="adult-map-empty">Nenhum paciente encontrado para este mapa.</div>
                             }
@@ -1267,7 +1275,7 @@
                             </article>
                         }
                     </section>
-                    <div class="settings-footnote">As configurações de dietas e suplementos são salvas no banco de dados.</div>
+                    <div class="settings-footnote">As configurações clínicas são salvas no banco de dados.</div>
                 </div>
             }
             else if (ActiveSection == "calculadora")
@@ -2320,6 +2328,46 @@
     }
 }
 
+@if (SelectedClinicalSettingGroup is { Title: "Unidades e leitos" } unitGroup)
+{
+    <div class="nutrition-settings-overlay">
+        <section class="nutrition-settings-modal" role="dialog" aria-modal="true">
+            <header class="nutrition-settings-header"><div class="triage-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div><h2>Clínico - Unidades e leitos</h2><button type="button" class="ns-close" @onclick="CloseClinicalSettings">×</button></header>
+            <div class="nutrition-settings-body">
+                <div class="nutrition-settings-toolbar"><h3>Unidades hospitalares</h3><button type="button" class="ns-new" @onclick="() => EditBedUnit(null)">+ Nova unidade</button></div>
+                <table><thead><tr><th>Unidade</th><th>Cor da linha</th><th>Leitos</th><th>Exibição fixa</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
+                @foreach (var unit in unitGroup.Items)
+                {
+                    <tr><td><strong>@unit.Name</strong></td><td><span class="ns-chip" style="@("background:" + SafeUnitColor(unit.Color))">Prévia</span></td><td>@unit.Beds.Count</td><td>@(unit.ShowEmptyBeds ? "Sim" : "Não")</td><td>@(unit.Active ? "Ativa" : "Inativa")</td><td><button type="button" @onclick="() => EditBedUnit(unit)">Editar leitos</button></td></tr>
+                }
+                </tbody></table>
+                @if (!string.IsNullOrEmpty(ClinicalSettingsError)) { <p>@ClinicalSettingsError</p> }
+            </div>
+            <footer><button type="button" @onclick="CloseClinicalSettings">Fechar</button></footer>
+        </section>
+    </div>
+    @if (UnitDraft is { } draft)
+    {
+        <div class="nutrition-settings-overlay ns-editor-overlay"><section class="nutrition-settings-modal ns-editor" role="dialog" aria-modal="true">
+            <header class="nutrition-settings-header"><h2>@(UnitOriginal == null ? "Nova unidade" : "Editar unidade")</h2><button type="button" @onclick="() => UnitDraft = null">×</button></header>
+            <div class="nutrition-settings-body">
+                <label>Nome da unidade<input @bind="draft.Name" /></label>
+                <label>Cor das linhas<input type="color" value="@SafeUnitColor(draft.Color)" @onchange="e => draft.Color = SafeUnitColor(e.Value?.ToString())" /></label>
+                <div style="@("padding:10px;border-radius:8px;margin-bottom:12px;background:" + SafeUnitColor(draft.Color))">Prévia da linha</div>
+                <label class="ns-check"><input type="checkbox" @bind="draft.Active" /> Unidade ativa</label>
+                <label class="ns-check"><input type="checkbox" @bind="draft.ShowEmptyBeds" /> Exibir leitos mesmo sem pacientes no mapa</label>
+                <h3>Leitos (@draft.Beds.Count)</h3>
+                <div class="unit-bed-list">
+                    @foreach (var bed in draft.Beds.ToList())
+                    { <div><span>@bed</span><button type="button" aria-label="Remover leito" @onclick="() => draft.Beds.Remove(bed)">×</button></div> }
+                </div>
+                <div class="unit-bed-add"><input aria-label="Nome do novo leito" placeholder="Ex.: UTI - K" @bind="UnitBedInput" /><button type="button" @onclick="AddUnitBed">Adicionar</button></div>
+                <p>@UnitError</p>
+            </div>
+            <footer><button type="button" @onclick="() => UnitDraft = null">Cancelar</button><button type="button" class="ns-primary" disabled="@ClinicalSettingsSaving" @onclick="() => SaveBedUnit(unitGroup)">Salvar</button></footer>
+        </section></div>
+    }
+}
 @if (SelectedClinicalSettingGroup is { Title: "Estado nutricional" } nutritionGroup)
 {
     <div class="nutrition-settings-overlay">
@@ -2859,6 +2907,8 @@
 
     private sealed class ClinicalSettingOption
     {
+        public List<string> Beds { get; set; } = new();
+        public bool ShowEmptyBeds { get; set; }
         public string Category { get; set; } = "";
         public string Route { get; set; } = "";
         public string ReferenceUnit { get; set; } = "ml";
@@ -2888,6 +2938,63 @@
         new() { Title = "Dietas — Pediatria", Description = "Opções de dieta utilizadas no mapa pediátrico.", Items = new() { new() { Name = "Oral" }, new() { Name = "Enteral" }, new() { Name = "Oral + enteral" }, new() { Name = "Jejum" } } },
         new() { Title = "Suplementos nutricionais", Description = "Produtos disponíveis para seleção nos mapas clínicos.", Items = new() { new() { Name = "Cubitan" }, new() { Name = "Ensure" }, new() { Name = "Just" }, new() { Name = "Nutren 1.5" }, new() { Name = "Proline" } } }
     };
+    private static ClinicalSettingGroup DefaultUnitGroup() => new()
+    {
+        Title = "Unidades e leitos",
+        Description = "Cadastre unidades, leitos fixos e cores das linhas do mapa.",
+        Items = new() { new() { Name = "UTI Adulta", Color = "#FCE8E8", ShowEmptyBeds = true, Beds = Enumerable.Range(0,10).Select(i => "UTI - " + (char)('A' + i)).ToList() } }
+    };
+    private IEnumerable<ClinicalSettingOption> BedUnits => ClinicalSettingGroups.FirstOrDefault(x => x.Title == "Unidades e leitos")?.Items ?? new List<ClinicalSettingOption>();
+    private ClinicalSettingOption? UnitDraft, UnitOriginal;
+    private string UnitBedInput = "", UnitError = "";
+    private void EditBedUnit(ClinicalSettingOption? item)
+    {
+        UnitOriginal = item;
+        UnitDraft = new ClinicalSettingOption { Name = item?.Name ?? "", Color = SafeUnitColor(item?.Color), Active = item?.Active ?? true, ShowEmptyBeds = item?.ShowEmptyBeds ?? false, Beds = item?.Beds.ToList() ?? new List<string>() };
+        UnitBedInput = UnitError = "";
+    }
+    private static string SafeUnitColor(string? color) => System.Text.RegularExpressions.Regex.IsMatch(color ?? "", @"^#[0-9a-fA-F]{6}$") ? color! : "#FCE8E8";
+    private void AddUnitBed()
+    {
+        if (UnitDraft == null) return;
+        var bed = UnitBedInput.Trim(); var key = NormalizeMapBed(bed);
+        if (key.Length == 0 || UnitDraft.Beds.Any(x => NormalizeMapBed(x) == key) || BedUnits.Any(u => u != UnitOriginal && u.Beds.Any(x => NormalizeMapBed(x) == key)))
+        { UnitError = "Informe um leito válido e ainda não cadastrado."; return; }
+        UnitDraft.Beds.Add(bed); UnitBedInput = UnitError = "";
+    }
+    private async Task SaveBedUnit(ClinicalSettingGroup group)
+    {
+        var d = UnitDraft;
+        if (d == null || ClinicalSettingsSaving || !ClinicalSettingsReady) return;
+        d.Name = d.Name.Trim(); d.Color = SafeUnitColor(d.Color);
+        if (d.Name.Length == 0 || group.Items.Any(x => x != UnitOriginal && string.Equals(x.Name,d.Name,StringComparison.OrdinalIgnoreCase)))
+        { UnitError = "Informe um nome único para a unidade."; return; }
+        if (!string.IsNullOrWhiteSpace(UnitBedInput)) { AddUnitBed(); if (!string.IsNullOrWhiteSpace(UnitError)) return; }
+        var index = UnitOriginal == null ? -1 : group.Items.IndexOf(UnitOriginal);
+        if (index < 0) group.Items.Add(d); else group.Items[index] = d;
+        try { await PersistSettingsAsync(); UnitDraft = null; UnitOriginal = null; }
+        catch { if (index < 0) group.Items.Remove(d); else group.Items[index] = UnitOriginal!; UnitError = "Não foi possível salvar. Reabra as configurações."; }
+    }
+    private ClinicalSettingOption? FindBedUnit(string bed) => BedUnits.FirstOrDefault(u => u.Active && u.Beds.Any(b => NormalizeMapBed(b) == NormalizeMapBed(bed)));
+    private string AdultBedRowStyle(string bed) => FindBedUnit(bed) is { } unit ? "background-color:" + SafeUnitColor(unit.Color) : "";
+    private IEnumerable<(string Bed, AdultMapPatient? Patient)> AdultDisplayRows()
+    {
+        var current = AdultMapPatients.Where(x => ParseDate(x.MapDate)?.Date == (AdultMapDateApplied ?? DateTime.Today).Date).ToList();
+        var rows = FilteredAdultPatients.Select(p => (Bed: p.Bed, Patient: (AdultMapPatient?)p)).ToList();
+        foreach (var unit in BedUnits.Where(u => u.Active && u.ShowEmptyBeds))
+            foreach (var bed in unit.Beds)
+                if (!current.Any(p => NormalizeMapBed(p.Bed) == NormalizeMapBed(bed)) &&
+                    (string.IsNullOrWhiteSpace(AdultMapSearch) || bed.Contains(AdultMapSearch,StringComparison.OrdinalIgnoreCase)))
+                    rows.Add((bed,null));
+        var units = BedUnits.Where(u => u.Active).ToList();
+        return rows.OrderBy(x => MapBedGroup(x.Bed)).ThenBy(x => FindBedUnit(x.Bed) is { } u ? units.IndexOf(u) : int.MaxValue)
+            .ThenBy(x => MapBedSortKey(x.Bed),StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Patient?.Name);
+    }
+    private string AdultPresetBed = "";
+    private void OpenAdultForBed(string bed)
+    {
+        OpenAdultPatientModal(); AdultFormMapDate = AdultMapDateApplied ?? DateTime.Today; AdultPresetBed = bed; AdultFormBed = bed;
+    }
     private ClinicalSettingOption? AdultDietDraft, AdultDietOriginal, AdultDietDelete;
     private string AdultDietError = "";
     private void EditAdultDiet(ClinicalSettingOption? item)
@@ -2957,6 +3064,8 @@
             var rows = await Db.Database.SqlQueryRaw<string>("SELECT payload AS \"Value\" FROM snd_clinical_settings WHERE id = 1").ToListAsync();
             var payload = rows.Single();
             var groups = JsonSerializer.Deserialize<List<ClinicalSettingGroup>>(payload) ?? throw new InvalidOperationException("Configurações inválidas.");
+            if (!groups.Any(x => x.Title == "Unidades e leitos"))
+                groups.Add(DefaultUnitGroup());
             ClinicalSettingGroups = groups;
             ClinicalSettingsVersion = payload;
             ClinicalSettingsReady = true;
@@ -3052,9 +3161,10 @@
         if (!ClinicalSettingsReady) return;
         NutritionEditorOpen = false; NutritionDeleteItem = null; NutritionEditingItem = null;
         AdultDietDraft = null; AdultDietOriginal = null; AdultDietDelete = null;
+        UnitDraft = null; UnitOriginal = null; UnitError = "";
         SelectedClinicalSettingGroup = ClinicalSettingGroups.FirstOrDefault(x => x.Title == title);
     }
-    private void CloseClinicalSettings() { SelectedClinicalSettingGroup = null; AdultDietDraft = null; AdultDietDelete = null; AdultDietError = ""; }
+    private void CloseClinicalSettings() { UnitDraft = null; SelectedClinicalSettingGroup = null; AdultDietDraft = null; AdultDietDelete = null; AdultDietError = ""; }
 
     private async Task HandleClinicalSettingsKey(KeyboardEventArgs e, ClinicalSettingGroup group)
     {
@@ -3071,6 +3181,7 @@
         "Dietas — Adulto" => "images/clinico/icone-config-dietas-adulto.png",
         "Dietas — Pediatria" => "images/clinico/icone-config-dietas-pediatria.png",
         "Suplementos nutricionais" => "images/clinico/icone-suplementos-nutricionais.png",
+        "Unidades e leitos" => "images/clinico/paciente-npo.png",
         _ => "images/clinico/icone-configuracoes-gerais.png"
     };
 
@@ -3573,6 +3684,7 @@
     private void ResetAdultPatientForm()
     {
         EditingAdultPatientId = 0;
+        AdultPresetBed = "";
         AdultManual = false;
         AdultFormMapDate = MapDate ?? DateTime.Today;
         AdultFormTriageId = 0;
@@ -3626,7 +3738,7 @@
         ShowAdultPatientOptions = true;
         AdultFormName = "";
         AdultFormBirthDate = null;
-        AdultFormBed = "";
+        AdultFormBed = AdultPresetBed;
         AdultFormAge = "";
         AdultFormNutritionalState = "Não avaliado";
     }
@@ -3637,7 +3749,7 @@
         if (triage is null) return;
         AdultFormName = triage.Name;
         AdultFormBirthDate = triage.BirthDate;
-        AdultFormBed = triage.Bed;
+        AdultFormBed = string.IsNullOrWhiteSpace(AdultPresetBed) ? triage.Bed : AdultPresetBed;
         AdultFormAge = triage.Age;
         AdultFormNutritionalState = triage.NutritionalState;
     }
@@ -13965,4 +14077,13 @@
         .npo-modal .adult-entry-switch > button { white-space:normal; height:auto !important; min-height:36px !important; }
         .npo-modal .npo-modal-title h2 { font-size:16px !important; }
     }
+
+    .adult-diet-map-table tbody tr[style*="background-color"] > td { background-color:transparent !important; }
+    .adult-diet-map-table tbody tr[style*="background-color"]:hover { filter:brightness(.98); }
+    .adult-diet-map-table .adult-empty-bed td { color:#64748b; font-style:italic; }
+    .adult-diet-map-table .adult-empty-bed .adult-actions-trigger { max-width:none; white-space:nowrap; }
+    .unit-bed-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:10px 0; }
+    .unit-bed-list > div { display:flex; align-items:center; justify-content:space-between; padding:5px 8px; background:#f1f5f9; border-radius:7px; font-size:12px; }
+    .unit-bed-add { display:flex; gap:8px; margin-top:12px; }
+    .unit-bed-add input { min-width:0; flex:1; padding:8px; border:1px solid #cbd5e1; border-radius:7px; }
 </style>
