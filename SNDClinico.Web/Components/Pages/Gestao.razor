@@ -84,11 +84,11 @@
                                 <td class="sg-cell @(Weekend(day)?"weekend":"")" style="@("background-color:" + (shift == null ? (Weekend(day)?"#e6efdc":"#fff") : SafeColor(shift.Color)))">
                                     @if(editable)
                                     {
-                                        <select aria-label="@($"{person.Name} {day:dd/MM}")" value="@code" @onchange="e=>SetCell(key,e.Value?.ToString()??string.Empty)">
+                                        <select aria-label="@($"{person.Name} {day:dd/MM}")" value="@(code)" @onchange="e=>SetCell(key,e.Value?.ToString()??string.Empty)">
                                             <option value="">—</option>@foreach(var option in roster.Codes){<option value="@option.Code">@option.Code</option>}
                                         </select>
                                     }
-                                    else { @code }
+                                    else { @(code) }
                                 </td>
                             }
                             <td>@Hours(roster,person).ToString("0.##",Pt)</td></tr>
@@ -115,7 +115,7 @@
                         }
                         </tbody></table></div>
                         <h3>Ausências e folgas programadas</h3>
-                        <div class="sg-scroll"><table><thead><tr><th>Colaborador</th>@foreach(var code in roster.Codes.Where(c=>!c.Working)){<th>@code.Code</th>}</tr></thead><tbody>@foreach(var p in roster.People.OrderBy(x=>x.Name)){<tr><td>@p.Name</td>@foreach(var code in roster.Codes.Where(c=>!c.Working)){<td>@days.Count(d=>roster.Cells.GetValueOrDefault(CellKey(p.Id,d),"")==code.Code)</td>}</tr>}</tbody></table></div>
+                        <div class="sg-scroll"><table><thead><tr><th>Colaborador</th>@foreach(var code in roster.Codes.Where(c=>!c.Working)){<th>@(code.Code)</th>}</tr></thead><tbody>@foreach(var p in roster.People.OrderBy(x=>x.Name)){<tr><td>@p.Name</td>@foreach(var code in roster.Codes.Where(c=>!c.Working)){<td>@days.Count(d=>roster.Cells.GetValueOrDefault(CellKey(p.Id,d),"")==code.Code)</td>}</tr>}</tbody></table></div>
                     }
                 </section>
             }
@@ -125,7 +125,7 @@
             <section class="sg-panel"><div class="sg-toolbar"><h2>Turnos e códigos da escala</h2><button class="primary" @onclick="() => EditCode(null)">+ Novo código</button></div>
                 <p>Configure as horas de cada turno antes de aprovar a primeira escala. Os códigos iniciais de trabalho estão sem carga horária definida. Escalas já criadas mantêm seus códigos e horas originais, salvo atualização explícita.</p>
                 <table><thead><tr><th>Código</th><th>Descrição</th><th>Horas</th><th>Trabalho</th><th>Ações</th></tr></thead><tbody>
-                    @foreach(var code in State.Codes){<tr><td><span class="sg-chip" style="@("background:"+SafeColor(code.Color))">@code.Code</span></td><td>@code.Label</td><td>@code.Hours</td><td>@(code.Working?"Sim":"Não")</td><td><button @onclick="() => EditCode(code)">Editar</button></td></tr>}
+                    @foreach(var code in State.Codes){<tr><td><span class="sg-chip" style="@("background:"+SafeColor(code.Color))">@(code.Code)</span></td><td>@(code.Label)</td><td>@(code.Hours)</td><td>@(code.Working?"Sim":"Não")</td><td><button @onclick="() => EditCode(code)">Editar</button></td></tr>}
                 </tbody></table>
             </section>
             <section class="sg-panel"><h2>Cobertura mínima diária por setor</h2><p>Meta de planejamento, não substitui o dimensionamento institucional por turno.</p>
