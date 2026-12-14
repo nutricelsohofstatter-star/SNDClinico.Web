@@ -266,7 +266,7 @@
                                 var vm = records.Where(x => x.MechanicalVentilation).Select(x => x.TriageId > 0 ? "id:" + x.TriageId : "nome:" + x.Name.Trim().ToUpperInvariant()).Distinct().Count();
                                 <div class="ti-period"><div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div></div>
                                 <div class="adult-map-indicator-grid">
-                                    @foreach (var metric in new[] { ("Pacientes acompanhados", unique.Count.ToString(), "Pacientes únicos", "pacientes-acompanhados.png"), ("Registros no mapa", records.Count.ToString(), "Registros diários", "registros-mapa.png"), ("Diarreia", diarrhea.ToString(), records.Count(x => x.Diarrhea) + " registros com diarreia", "diarreia.png"), ("Ventilação mecânica", vm.ToString(), records.Count(x => x.MechanicalVentilation) + " registros em VM", "ventilacao-mecanica.png"), ("Volume infundido", AdultIndicatorRatio(records.Select(x => (x.VolumeInfused,x.VolumePrescribed))), "Infundido / prescrito", "volume-infundido.png"), ("Adequação calórica", AdultIndicatorRatio(eligible.Select(x => (x.CaloriesPrescribed,x.CaloriesRecommended))), "Prescrito / recomendado · a partir do D4 de TNE", "adequacao-calorica.png"), ("Adequação proteica", AdultIndicatorRatio(eligible.Select(x => (x.ProteinPrescribed,x.ProteinRecommended))), "Prescrito / recomendado · a partir do D4 de TNE", "adequacao-proteica.png") })
+                                    @foreach (var metric in new[] { ("Pacientes acompanhados", unique.Count.ToString(), "Pacientes únicos", "pacientes-acompanhados.png"), ("Registros no mapa", records.Count.ToString(), "Registros diários", "registros-mapa.png"), ("Diarreia", diarrhea.ToString(), records.Count(x => x.Diarrhea) + " registros com diarreia", "diarreia.png"), ("Ventilação mecânica", vm.ToString(), records.Count(x => x.MechanicalVentilation) + " registros em VM", "ventilacao-mecanica.png"), ("Volume infundido", AdultIndicatorRatio(records.Select(x => (x.VolumeInfused,x.VolumePrescribed))), "Infundido / prescrito", "volume-infundido.png"), ("Adequação calórica", AdultIndicatorRatio(eligible.Select(x => (x.CaloriesPrescribed,x.CaloriesRecommended))), "Somente dieta enteral · D4 em diante", "adequacao-calorica.png"), ("Adequação proteica", AdultIndicatorRatio(eligible.Select(x => (x.ProteinPrescribed,x.ProteinRecommended))), "Somente dieta enteral · D4 em diante", "adequacao-proteica.png") })
                                     {
                                         <div class="overview-metric ti-kpi ti-kpi-0 adult-map-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="@("images/clinico/" + metric.Item4 + "?v=20261207-3d2")" alt="" /></div><span>@metric.Item1</span><strong>@metric.Item2</strong><small>@metric.Item3</small></div>
                                     }
@@ -311,8 +311,8 @@
                                         }
                                         </div></div>
                                     </div>
-                                    <div class="ti-panel" style="grid-column:1/-1"><h3>Adequação da terapia nutricional</h3><small>Volume: todos os dias com valores válidos. Calorias e proteínas: a partir do 4º dia consecutivo de TNE documentada, inclusive quando iniciada no mês anterior.</small>
-                                        @foreach (var metric in new[] { ("Volume prescrito × infundido", AdultIndicatorRatio(records.Select(x => (x.VolumeInfused,x.VolumePrescribed)))), ("Calorias recomendadas × prescritas (D4+)", AdultIndicatorRatio(eligible.Select(x => (x.CaloriesPrescribed,x.CaloriesRecommended)))), ("Proteínas recomendadas × prescritas (D4+)", AdultIndicatorRatio(eligible.Select(x => (x.ProteinPrescribed,x.ProteinRecommended)))) })
+                                    <div class="ti-panel" style="grid-column:1/-1"><h3>Adequação da terapia nutricional</h3><small>Volume: todos os dias com valores válidos. Calorias e proteínas: prescrito / recomendado, somente pacientes com dieta enteral a partir do 4º dia consecutivo documentado, inclusive quando iniciada no mês anterior. VO exclusiva (com ou sem suplemento), NPT e NPO não entram no cálculo.</small>
+                                        @foreach (var metric in new[] { ("Volume prescrito × infundido", AdultIndicatorRatio(records.Select(x => (x.VolumeInfused,x.VolumePrescribed)))), ("Calorias recomendadas × prescritas (enteral D4+)", AdultIndicatorRatio(eligible.Select(x => (x.CaloriesPrescribed,x.CaloriesRecommended)))), ("Proteínas recomendadas × prescritas (enteral D4+)", AdultIndicatorRatio(eligible.Select(x => (x.ProteinPrescribed,x.ProteinRecommended)))) })
                                         {
                                             <div class="ti-stat" style="margin-top:14px"><span>@metric.Item1</span><b>@metric.Item2</b></div><div style="height:9px;background:#e8edf1;border-radius:6px;margin:6px 0 12px"><div style="@(AdultIndicatorBar(metric.Item2,"#1689c9"))"></div></div>
                                         }
@@ -2314,7 +2314,12 @@
         <div class="nutrition-settings-overlay ns-editor-overlay"><section class="nutrition-settings-modal ns-editor" style="width:min(560px,100%)">
             <header class="nutrition-settings-header"><div class="triage-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div><h2>@(AdultDietOriginal == null ? $"Clínico - Novo cadastro: {settingLabel}" : $"Clínico - Editar {settingLabel}")</h2><button class="ns-close" @onclick="() => AdultDietDraft = null">×</button></header>
             <div class="nutrition-settings-body"><label>Nome<input @bind="AdultDietDraft.Name" /></label><p>Somente o nome é obrigatório. A composição nutricional pode ficar em branco.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-                @if (isSupplement) { <label>Categoria<select @bind="AdultDietDraft.Category"><option value="">Não classificado</option><option>Hipercalórico</option><option>Cicatrização</option><option>Controle glicêmico</option><option>Módulo de proteína</option></select></label><label>Via<select @bind="AdultDietDraft.Route"><option value="">Não informada</option><option>Oral</option><option>Enteral</option><option>Ambas</option></select></label><label>Unidade<select @bind="AdultDietDraft.ReferenceUnit"><option>ml</option><option>g</option></select></label> }<label>@(isSupplement ? "Porção de referência" : "Volume total (ml)")<input type="number" min="0" step="any" @bind="AdultDietDraft.VolumeMl" /></label>
+                @if (isSupplement) { <label>Categoria<select @bind="AdultDietDraft.Category"><option value="">Não classificado</option><option>Hipercalórico</option><option>Cicatrização</option><option>Controle glicêmico</option><option>Módulo de proteína</option></select></label><label>Via<select @bind="AdultDietDraft.Route"><option value="">Não informada</option><option>Oral</option><option>Enteral</option><option>Ambas</option></select></label><label>Unidade<select @bind="AdultDietDraft.ReferenceUnit"><option>ml</option><option>g</option></select></label> }
+                @if (!isSupplement && dietGroup.Title == "Dietas — Adulto")
+                {
+                    <label>Via da dieta<select @bind="AdultDietDraft.Route"><option value="">Não informada</option><option value="Enteral">Enteral (sonda)</option><option value="Oral">Via oral</option><option value="Oral + enteral">Oral + enteral</option><option value="Parenteral">Parenteral</option><option value="Jejum">Jejum</option></select></label>
+                }
+                <label>@(isSupplement ? "Porção de referência" : "Volume total (ml)")<input type="number" min="0" step="any" @bind="AdultDietDraft.VolumeMl" /></label>
                 <label>Calorias totais (kcal)<input type="number" min="0" step="any" @bind="AdultDietDraft.Kcal" /></label>
                 <label>Carboidratos (g)<input type="number" min="0" step="any" @bind="AdultDietDraft.Carbs" /></label>
                 <label>Proteínas (g)<input type="number" min="0" step="any" @bind="AdultDietDraft.Protein" /></label>
@@ -5327,19 +5332,25 @@
         if (key.Contains("pronto") || key == "pa") return "Pronto Atendimento";
         return string.IsNullOrWhiteSpace(unit) ? "Não informada" : unit.Trim();
     }
+    // Adequação calórica/proteica: somente registros com dieta enteral identificada.
     private bool AdultAdequacyEnteral(string diet)
     {
         var normalized = PediatricIndicatorNormalize(diet);
-        if (AdultIndicatorVia(diet,"NPO") || AdultIndicatorVia(diet,"NPT")) return false;
-        if (AdultIndicatorVia(diet,"SNE")) return true;
+        if (string.IsNullOrWhiteSpace(normalized) || AdultIndicatorVia(diet,"NPO") || AdultIndicatorVia(diet,"NPT")) return false;
         var tokens = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (tokens.Any(t => t is "sng" or "gtt" or "gastrostomia" or "sonda" or "jejunostomia")) return true;
-        // O mapa utiliza nomes de fórmulas enterais, além das vias explícitas.
-        return !AdultIndicatorVia(diet,"VO") &&
-            !string.IsNullOrWhiteSpace(normalized) &&
-            normalized is not ("nao definida" or "nao definido" or "nao informado" or "nao informada" or "sem dieta" or "nao avaliado" or "pendente") &&
-            normalized != "nada por via oral" && normalized != "parenteral" &&
-            ClinicalSettingGroups.FirstOrDefault(g => g.Title == "Dietas — Adulto")?.Items.Any(i => PediatricIndicatorNormalize(i.Name) == normalized && i.VolumeMl > 0) == true;
+        if (tokens.Any(t => t is "jejum" or "npo" or "npt" or "parenteral") || normalized == "nada por via oral") return false;
+
+        var item = ClinicalSettingGroups.FirstOrDefault(g => g.Title == "Dietas — Adulto")?.Items
+            .FirstOrDefault(i => PediatricIndicatorNormalize(i.Name) == normalized);
+        var route = PediatricIndicatorNormalize(item?.Route ?? "");
+        if (route is "oral" or "via oral" or "vo" or "parenteral" or "npt" or "jejum" or "npo") return false;
+
+        var explicitEnteral = AdultIndicatorVia(diet,"SNE") ||
+            tokens.Any(t => t is "sne" or "sng" or "sog" or "gtt" or "sonda" or "gastrostomia" or "jejunostomia" or "enteral");
+        if (AdultIndicatorVia(diet,"VO") && !explicitEnteral) return false;
+        if (route is "enteral" or "oral enteral") return true;
+        // Fórmulas conhecidas do mapa continuam válidas no histórico sem cadastro de via.
+        return explicitEnteral || normalized is "senior" or "hp" or "gc" or "peptamen";
     }
     private List<AdultMapPatient> AdultAdequacyFromDayFour()
     {
