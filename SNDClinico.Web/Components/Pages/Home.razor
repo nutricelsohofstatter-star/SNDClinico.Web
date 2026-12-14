@@ -210,6 +210,27 @@
                     </div>
                 </a>
 
+                <!-- SND GESTÃO -->
+                <a href="/gestao" class="snd-module-card management-card">
+                    <div class="snd-module-image snd-management-image">
+                        <div class="snd-image-shade"></div>
+                        <div class="snd-image-heading">
+                            <div class="snd-module-icon clinical-icon">
+                                <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                                    <rect x="8" y="13" width="48" height="44" rx="8" fill="#d9f3ff" stroke="#fff" stroke-width="2"/>
+                                    <path d="M8 25h48M20 8v12M44 8v12" stroke="#2878b9" stroke-width="5" stroke-linecap="round"/>
+                                    <path d="m19 38 5 5 10-11m3 16h10" stroke="#168563" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                            </div>
+                            <div class="snd-image-title"><span>GESTÃO DE EQUIPE</span><h3>SND Gestão</h3></div>
+                            <span class="snd-image-arrow">↗</span>
+                        </div>
+                    </div>
+                    <div class="snd-card-details"><p>Colaboradores, jornadas, escalas de trabalho e cobertura da equipe.</p>
+                        <div class="snd-card-bottom"><span class="snd-action clinical-action">Abrir módulo <span>→</span></span></div>
+                    </div>
+                </a>
+
             </div>
         </section>
 
@@ -237,6 +258,11 @@
 
 
 <style>
+    .snd-dashboard .snd-module-grid{grid-template-columns:repeat(3,minmax(0,1fr));}
+    .snd-management-image{background:linear-gradient(135deg,#0f4d7a,#1689bc);min-height:180px;}
+    @@media(max-width:1000px){.snd-dashboard .snd-module-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+    @@media(max-width:650px){.snd-dashboard .snd-module-grid{grid-template-columns:1fr;}}
+
     .snd-dashboard .snd-brand {display:flex;align-items:center;justify-content:flex-start;min-width:0;}
     .snd-dashboard .snd-home-original-logo {display:block;width:152px;max-width:100%;height:53px;object-fit:contain;background:transparent;}
     .snd-dashboard .snd-home-team-text {font:600 13px Inter,sans-serif;color:#426078;padding:0 8px;white-space:nowrap;}
