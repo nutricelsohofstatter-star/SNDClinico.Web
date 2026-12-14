@@ -18,11 +18,11 @@
         <a class="sg-home" href="/">← Retornar à página inicial</a>
     </aside>
     <div class="sg-main">
-        <header class="sg-head"><div><h1>@(Section == "Configurações" && ConfigPage != "" ? ConfigPage : Section)</h1><p>@(Section == "Configurações" ? "Configure os turnos, os códigos da escala e os colaboradores." : "SND Gestão · Serviço de Nutrição e Dietética")</p></div><button disabled="@Busy" @onclick="Load">Recarregar</button></header>
+        <header class="sg-head"><div><h1>@(Section == "Configurações" && ConfigPage != "" ? ConfigPage : Section)</h1><p>@(Section == "Configurações" ? "Configure os turnos, os códigos da escala e os colaboradores." : "SND Gestão · Serviço de Nutrição e Dietética")</p></div></header>
         @if (!string.IsNullOrWhiteSpace(Message))
         { <div class="sg-message" role="status">@Message</div> }
         @if (!Ready)
-        { <p>Configurações indisponíveis. Utilize Recarregar antes de editar.</p> }
+        { <p>Configurações indisponíveis. Atualize a página antes de editar.</p> }
         else if (Section == "Configurações" && ConfigPage == "Colaboradores")
         {
             <div class="sg-config-back"><button @onclick="BackConfig">← Voltar às configurações</button></div>
@@ -157,9 +157,9 @@
     private static readonly string[] Tabs = { "Escalas de trabalho", "Configurações" };
     private string Section="Escalas de trabalho", Search="", Message="", Team="Geral", ConfigPage="";
     private static readonly (string Title, string Description, string Image)[] ConfigCards = {
-        ("Turnos", "Horários, cargas horárias e identificação dos turnos de trabalho.", "/images/clinico/dias-meta.png"),
-        ("Códigos da escala", "Configure folgas, descansos, férias e demais situações da escala.", "/images/clinico/icone-config-estado-nutricional.png"),
-        ("Colaboradores", "Cadastro da equipe, cargos, setores e jornadas de trabalho.", "/images/clinico/icone-triagem.png")
+        ("Turnos", "Horários, cargas horárias e identificação dos turnos de trabalho.", "/images/gestao/icone-turnos.png"),
+        ("Códigos da escala", "Configure folgas, descansos, férias e demais situações da escala.", "/images/gestao/icone-codigos-escala.png"),
+        ("Colaboradores", "Cadastro da equipe, cargos, setores e jornadas de trabalho.", "/images/gestao/icone-colaboradores.png")
     };
     private void SelectSection(string section){Section=section;ConfigPage="";Message="";}
     private void OpenConfig(string page){ConfigPage=page;Search="";Message="";}
