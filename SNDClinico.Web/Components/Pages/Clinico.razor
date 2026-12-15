@@ -2764,7 +2764,11 @@
 
     private IEnumerable<NpoRecord> FilteredNpoRecords => NpoRecordsForPeriod.Where(x =>
         (NpoFilter == "todos" || (NpoFilter == "andamento" && !x.ExitDate.HasValue) || (NpoFilter == "encerrados" && x.ExitDate.HasValue)) &&
-        (string.IsNullOrWhiteSpace(NpoSearch) || $"{x.PatientName} {x.Age} {x.Bed} {x.Unit}".Contains(NpoSearch, StringComparison.OrdinalIgnoreCase)));
+        (string.IsNullOrWhiteSpace(NpoSearch) || $"{x.PatientName} {x.Age} {x.Bed} {x.Unit}".Contains(NpoSearch, StringComparison.OrdinalIgnoreCase)))
+        .OrderBy(x => x.EntryDate?.Date)
+        .ThenBy(x => TimeOnly.TryParse(x.EntryTime, out var entryTime) ? entryTime : TimeOnly.MaxValue)
+        .ThenBy(x => x.PatientName, StringComparer.CurrentCultureIgnoreCase)
+        .ThenBy(x => x.Id);
 
     private string NpoFormDuration => GetNpoDuration(new NpoRecord
     {
