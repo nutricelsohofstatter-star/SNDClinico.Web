@@ -174,6 +174,9 @@ public class SndDbContext
                 .HasForeignKey(x => x.RefeicaoCardapioId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(x => x.FichaTecnica).WithMany()
                 .HasForeignKey(x => x.FichaTecnicaId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Alimento).WithMany()
+                .HasForeignKey(x => x.AlimentoId).OnDelete(DeleteBehavior.Restrict);
+            entity.Property(x => x.UnidadePorcao).HasMaxLength(8);
             entity.HasOne(x => x.PreparacaoOrigem).WithMany(x => x.Variacoes)
                 .HasForeignKey(x => x.PreparacaoOrigemId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(x => new { x.RefeicaoCardapioId, x.Ordem });

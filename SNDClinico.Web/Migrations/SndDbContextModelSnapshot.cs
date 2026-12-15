@@ -1149,7 +1149,10 @@ namespace SNDClinico.Web.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("FichaTecnicaId")
+                    b.Property<int?>("AlimentoId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("FichaTecnicaId")
                         .HasColumnType("integer");
 
                     b.Property<bool>("Herdada")
@@ -1176,7 +1179,13 @@ namespace SNDClinico.Web.Migrations
                     b.Property<int>("RefeicaoCardapioId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("UnidadePorcao")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("AlimentoId");
 
                     b.HasIndex("FichaTecnicaId");
 
@@ -1607,11 +1616,15 @@ namespace SNDClinico.Web.Migrations
 
             modelBuilder.Entity("SNDClinico.Web.Data.PreparacaoCardapio", b =>
                 {
+                    b.HasOne("SNDClinico.Web.Data.Alimento", "Alimento")
+                        .WithMany()
+                        .HasForeignKey("AlimentoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SNDClinico.Web.Data.FichaTecnica", "FichaTecnica")
                         .WithMany()
                         .HasForeignKey("FichaTecnicaId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SNDClinico.Web.Data.PreparacaoCardapio", "PreparacaoOrigem")
                         .WithMany("Variacoes")
@@ -1623,6 +1636,8 @@ namespace SNDClinico.Web.Migrations
                         .HasForeignKey("RefeicaoCardapioId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Alimento");
 
                     b.Navigation("FichaTecnica");
 

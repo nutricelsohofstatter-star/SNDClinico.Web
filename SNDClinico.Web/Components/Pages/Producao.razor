@@ -8357,23 +8357,16 @@ else
     @if (ModalCardapioAberto)
     {
         <div class="menu-edit-backdrop" @onclick="FecharEdicaoCardapio">
-            <section class="menu-edit-modal" @onclick:stopPropagation="true">
+            <section class="menu-edit-modal menu-edit-expanded" role="dialog" aria-modal="true" aria-labelledby="menu-edit-title" @onclick:stopPropagation="true">
                 <header class="menu-edit-header">
                     <div class="menu-edit-brand">
-                        <span class="menu-edit-brand-mark">SND</span>
-                        <div><strong>Produção</strong><span>·</span><small>Planejamento de cardápios</small></div>
+                        <img class="menu-edit-snd-logo" src="/images/clinico/snd-logo.png" alt="SND" />
+                        <h2 id="menu-edit-title">Produção - Planejamento de cardápios</h2>
                     </div>
                     <button type="button" class="menu-edit-close" aria-label="Fechar edição" @onclick="FecharEdicaoCardapio">×</button>
                 </header>
                 <div class="menu-edit-body">
-                    <section class="menu-edit-hero">
-                        <img src="images/icons/ico_cardapios.png" alt="" />
-                        <div>
-                            <span class="menu-edit-hero-kicker">EDIÇÃO DE CARDÁPIO</span>
-                            <h2>@RefeicaoEmEdicao – @ModalidadeEmEdicao</h2>
-                            <p>@DiaEmEdicao.ToString("dddd, dd 'de' MMMM", Cultura) · Ajuste as preparações, ingredientes e custo da refeição.</p>
-                        </div>
-                    </section>
+                    <div class="menu-edit-meal"><h2>@RefeicaoEmEdicao</h2><span>@DiaEmEdicao.ToString("dddd, dd/MM/yyyy", Cultura)</span></div>
                     <div class="menu-edit-context"><span>@EscopoEmEdicao</span><span>@ModalidadeEmEdicao</span></div>
                     @if (EscopoEmEdicao != "Geral")
                     {
@@ -8382,14 +8375,27 @@ else
                     <div class="menu-prep-list">
                         @if (PreparacoesEdicao.Count == 0)
                         {
-                            <div class="recipe-empty-state"><strong>Seu cardápio ainda está vazio</strong><span>Escolha uma preparação cadastrada para começar a montar esta modalidade.</span></div>
+                            <div class="recipe-empty-state"><strong>Seu cardápio ainda está vazio</strong><span>Busque uma preparação ou um alimento para montar esta refeição.</span></div>
                         }
                         @foreach (var prep in PreparacoesEdicao)
                         {
                             <div class="menu-prep-edit-row">
                                 <div class="menu-prep-main">
                                     <strong>@prep.Nome</strong>
-                                    <small>@Numero(prep.PesoPorPorcao) g por porção · custo unitário: @CustoUnitarioPreparacao(prep).ToString("C2", Cultura)</small>
+                                    @if (prep.AlimentoId is int alimentoAvulsoId)
+                                    {
+                                        <small>Alimento avulso · custo unitário: @CustoUnitarioPreparacao(prep).ToString("C2", Cultura)</small>
+                                        <div class="menu-avulso-fields">
+                                            <label>Quantidade bruta por porção (@prep.UnidadePorcao)<input type="number" min="0.001" step="0.001" @bind="prep.PesoPorPorcao" /></label>
+                                            <label class="menu-avulso-donation"><input type="checkbox" checked="@prep.IngredientesDoados.Contains(alimentoAvulsoId)" @onchange="(ChangeEventArgs e) => AlternarDoacaoIngrediente(prep, alimentoAvulsoId, e)" /> Alimento doado</label>
+                                        </div>
+                                        @if (!Alimentos.Any(a => a.Id == alimentoAvulsoId && UnidadePorcaoAlimento(a.Unidade) == prep.UnidadePorcao))
+                                        { <small class="menu-avulso-warning">Confira a unidade de preço no cadastro do alimento.</small> }
+                                    }
+                                    else
+                                    {
+                                        <small>@Numero(prep.PesoPorPorcao) g por porção · custo unitário: @CustoUnitarioPreparacao(prep).ToString("C2", Cultura)</small>
+                                    }
                                     @if (ObterFicha(prep) is FichaTecnicaVm fichaDaPreparacao)
                                     {
                                         <div class="menu-donation-panel">
@@ -8419,16 +8425,33 @@ else
                     </div>
                     <section class="menu-cost-summary">
                         <div><span>Custo unitário da refeição</span><strong>@CustoUnitarioRefeicao().ToString("C2", Cultura)</strong></div>
-                        <small>Soma do custo por porção de cada preparação vinculada às Fichas Técnicas.</small>
+                        <small>Soma dos custos por porção das preparações e dos alimentos avulsos.</small>
                     </section>
-                    <div class="menu-add-prep">
-                        <InputSelect @bind-Value="FichaParaAdicionarId">
-                            <option value="0">Selecionar preparação das fichas técnicas...</option>@foreach (var ficha in Fichas.Where(x => x.Ativa).OrderBy(x => x.Nome)) {
-                            <option value="@ficha.Id">@ficha.Nome</option>
-                        }
-                    </InputSelect><button @onclick="AdicionarPreparacao">＋ Adicionar</button>
+                    <div class="menu-add-catalog">
+                        <div class="menu-catalog-search">
+                            <label for="menu-catalog-search">Adicionar preparação ou alimento</label>
+                            <input id="menu-catalog-search" placeholder="Digite para buscar (ex.: arroz, banana...)" autocomplete="off" @bind="BuscaItemCardapio" @bind:event="oninput" @bind:after="LimparSelecaoItemCardapio" />
+                        </div>
+                        <div class="menu-catalog-selection">
+                            <select aria-label="Resultados da busca" @bind="ItemCardapioSelecionado" @bind:after="AtualizarQuantidadeItemCardapio">
+                                <option value="">Selecione um item...</option>
+                                <optgroup label="Preparações (fichas técnicas)">
+                                    @foreach (var ficha in Fichas.Where(x => x.Ativa && CorrespondeBuscaCardapio(x.Nome)).OrderBy(x => x.Nome))
+                                    { <option value="@($"f:{ficha.Id}")">@ficha.Nome</option> }
+                                </optgroup>
+                                <optgroup label="Alimentos avulsos">
+                                    @foreach (var alimento in Alimentos.Where(x => x.Ativo && UnidadePorcaoAlimento(x.Unidade) != "" && CorrespondeBuscaCardapio(x.Nome)).OrderBy(x => x.Nome))
+                                    { <option value="@($"a:{alimento.Id}")">@alimento.Nome</option> }
+                                </optgroup>
+                            </select>
+                            @if (AlimentoParaCardapio is Alimento avulso)
+                            {
+                                <label>Quantidade bruta por porção (@UnidadePorcaoAlimento(avulso.Unidade))<input type="number" min="0.001" step="0.001" @bind="QuantidadeAvulsaCardapio" /></label>
+                            }
+                            <button type="button" @onclick="AdicionarItemCardapio" disabled="@(string.IsNullOrEmpty(ItemCardapioSelecionado))">＋ Adicionar</button>
+                        </div>
+                    </div>
                 </div>
-            </div>
             @if (!string.IsNullOrWhiteSpace(ErroCardapio))
             {
                 <div class="food-form-error" role="alert">@ErroCardapio</div>
@@ -11128,6 +11151,29 @@ else
     .stock-extrato-product-balance strong.has-stock { color:#16805c; }
     .stock-extrato-product-balance strong span { font-size:13px; }
     @@media(max-width:540px) { .stock-extrato-modal .stock-extrato-product-card { flex-wrap:wrap; padding:12px; } .stock-extrato-product-balance { flex:1 1 100%; text-align:left; } }
+
+    .prod-modal-host .menu-edit-modal.menu-edit-expanded{width:min(1080px,calc(100vw - 32px))!important;max-height:94vh!important;max-height:94dvh!important;}
+    .prod-modal-host .menu-edit-expanded .menu-edit-header{flex-shrink:0;background:linear-gradient(110deg,#e3f0fc,#d7e7f7)!important;}
+    .prod-modal-host .menu-edit-snd-logo{width:100px;height:44px;object-fit:contain;flex:none;}
+    .prod-modal-host .menu-edit-brand h2{font-size:16px;font-weight:800;margin:0;color:#183b55;line-height:1.3;}
+    .prod-modal-host .menu-edit-expanded .menu-edit-body{min-height:0;overflow-y:auto!important;gap:11px!important;}
+    .prod-modal-host .menu-edit-expanded .menu-prep-list{max-height:none!important;overflow:visible!important;flex:0 0 auto!important;}
+    .prod-modal-host .menu-edit-expanded .menu-edit-footer{flex-shrink:0;}
+    .prod-modal-host .menu-edit-meal{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;padding:2px 0;}
+    .prod-modal-host .menu-edit-meal h2{font-size:23px;font-weight:850;color:#183b55;margin:0;}
+    .prod-modal-host .menu-edit-meal span{font-size:13px;color:#657c90;}
+    .prod-modal-host .menu-add-catalog{display:flex;flex-direction:column;gap:8px;}
+    .prod-modal-host .menu-catalog-search,.prod-modal-host .menu-catalog-selection label,.prod-modal-host .menu-avulso-fields label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700;color:#36536b;}
+    .prod-modal-host .menu-catalog-selection,.prod-modal-host .menu-avulso-fields{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;}
+    .prod-modal-host .menu-catalog-search input,.prod-modal-host .menu-catalog-selection select,.prod-modal-host .menu-catalog-selection input,.prod-modal-host .menu-avulso-fields input:not([type=checkbox]){min-height:39px;border:1px solid #ccdeeb;border-radius:9px;background:#fff;color:#183b55;padding:8px 12px;font:inherit;box-sizing:border-box;}
+    .prod-modal-host .menu-catalog-selection select{flex:1;min-width:180px;font-size:13px;}
+    .prod-modal-host .menu-catalog-selection input,.prod-modal-host .menu-avulso-fields input:not([type=checkbox]){width:145px;}
+    .prod-modal-host .menu-catalog-selection button{min-height:39px;background:#0875cf;color:#fff;border:0;border-radius:9px;padding:0 16px;font-weight:750;cursor:pointer;}
+    .prod-modal-host .menu-catalog-selection button:disabled{opacity:.5;cursor:default;}
+    .prod-modal-host .menu-avulso-fields{margin-top:9px;}
+    .prod-modal-host .menu-avulso-fields .menu-avulso-donation{flex-direction:row;align-items:center;align-self:center;}
+    .prod-modal-host .menu-avulso-warning{color:#9a4d17!important;}
+    @@media(max-width:600px){.prod-modal-host .menu-edit-snd-logo{width:78px}.prod-modal-host .menu-edit-brand h2{font-size:13px}.prod-modal-host .menu-edit-meal h2{font-size:20px}}
 </style>
 
 @code {
@@ -11468,6 +11514,12 @@ else
                             continue;
 
                         nomesPreparacoes.Add(nomePreparacao);
+                        if(preparacao.AlimentoId is int avulsoId)
+                        {
+                            if(!preparacao.IngredientesDoados.Any(i=>i.AlimentoId==avulsoId))
+                                custoUnitario += CustoAvulso(avulsoId,preparacao.PesoPorPorcao,preparacao.UnidadePorcao??"",refeicao.Data.ToDateTime(TimeOnly.MinValue));
+                            continue;
+                        }
                         var ficha = Fichas.FirstOrDefault(f => f.Id == preparacao.FichaTecnicaId);
                         if (ficha is null || ficha.Porcoes <= 0) continue;
                         var ingredientesDoados = preparacao.IngredientesDoados.Select(i => i.AlimentoId).ToHashSet();
@@ -11682,7 +11734,16 @@ else
     private DateTime DiaEmEdicao = DateTime.Today;
     private string EscopoEmEdicao = "Geral";
     private int QuantidadeGeralEdicao = 100;
-    private int FichaParaAdicionarId;
+    private string BuscaItemCardapio = "";
+    private string ItemCardapioSelecionado = "";
+    private decimal QuantidadeAvulsaCardapio;
+    private bool CorrespondeBuscaCardapio(string nome) => NormalizarNomeAlimento(nome).Contains(NormalizarNomeAlimento(BuscaItemCardapio));
+    private int IdItemCardapio(string prefixo) => ItemCardapioSelecionado.StartsWith(prefixo,StringComparison.Ordinal) && int.TryParse(ItemCardapioSelecionado.Substring(prefixo.Length),out var id) ? id : 0;
+    private Alimento? AlimentoParaCardapio => Alimentos.FirstOrDefault(x => x.Id == IdItemCardapio("a:") && x.Ativo);
+    private static string UnidadePorcaoAlimento(string unidade) => (unidade ?? "").Trim().ToLowerInvariant() switch { "kg" or "g" => "g", "l" or "ml" => "ml", "un" => "un", _ => "" };
+    private void LimparSelecaoItemCardapio(){ ItemCardapioSelecionado=""; QuantidadeAvulsaCardapio=0; }
+    private void AtualizarQuantidadeItemCardapio(){ QuantidadeAvulsaCardapio=AlimentoParaCardapio is Alimento a && UnidadePorcaoAlimento(a.Unidade)=="un" ? 1m : 0m; }
+
     private bool UsarBaseGeral = true;
     private List<PreparacaoPlanejada> PreparacoesEdicao = new();
     private Dictionary<string, PlanoRefeicao> PlanosCardapio = new();
@@ -11822,21 +11883,45 @@ else
         PreparacoesEdicao = plano.Preparacoes.Select(x => x.Clone()).ToList();
         QuantidadeGeralEdicao = plano.QuantidadeGeral;
         UsarBaseGeral = plano.Herdado;
-        FichaParaAdicionarId = 0;
+        BuscaItemCardapio = ""; LimparSelecaoItemCardapio(); ErroCardapio = "";
         ModalCardapioAberto = true;
     }
 
     private void AbrirEdicaoRapida() => AbrirEdicaoCardapio(InicioSemana, RefeicaoSelecionada == "Dia todo" ? (RefeicoesPlanejamento.FirstOrDefault() ?? "Almoço") : RefeicaoSelecionada, ModalidadesAtivas.FirstOrDefault() ?? "SUS");
 
-    private void AdicionarPreparacao()
+    private void AdicionarItemCardapio()
     {
-        var ficha = Fichas.FirstOrDefault(f => f.Id == FichaParaAdicionarId && f.Ativa);
-        if (ficha is null || PreparacoesEdicao.Any(x => x.FichaId == ficha.Id)) return;
-        PreparacoesEdicao.Add(new PreparacaoPlanejada { FichaId = ficha.Id, Nome = ficha.Nome, Porcoes = 0, PesoPorPorcao = PesoPorPorcao(ficha), Herdada = false });
-        FichaParaAdicionarId = 0;
+        ErroCardapio="";
+        if (AlimentoParaCardapio is Alimento alimento)
+        {
+            var unidade=UnidadePorcaoAlimento(alimento.Unidade);
+            if (unidade=="" || QuantidadeAvulsaCardapio<=0 || QuantidadeAvulsaCardapio>999999999m){ ErroCardapio="Informe uma quantidade por porção válida."; return; }
+            if(PreparacoesEdicao.Any(x=>x.AlimentoId==alimento.Id)){ErroCardapio="Alimento já incluído. Ajuste a quantidade na linha existente.";return;}
+            PreparacoesEdicao.Add(new PreparacaoPlanejada { AlimentoId=alimento.Id, Nome=alimento.Nome, Porcoes=0, PesoPorPorcao=QuantidadeAvulsaCardapio, UnidadePorcao=unidade, Herdada=false });
+        }
+        else
+        {
+            var ficha=Fichas.FirstOrDefault(f=>f.Id==IdItemCardapio("f:")&&f.Ativa);
+            if(ficha==null)return;
+            if(PreparacoesEdicao.Any(x=>x.FichaId==ficha.Id)){ErroCardapio="Preparação já incluída.";return;}
+            PreparacoesEdicao.Add(new PreparacaoPlanejada { FichaId=ficha.Id, Nome=ficha.Nome, Porcoes=0, PesoPorPorcao=PesoPorPorcao(ficha), Herdada=false });
+        }
+        UsarBaseGeral=false;
+        BuscaItemCardapio=""; LimparSelecaoItemCardapio();
     }
-
-    private FichaTecnicaVm? ObterFicha(PreparacaoPlanejada prep) => Fichas.FirstOrDefault(x => x.Id == prep.FichaId);
+    private FichaTecnicaVm? ObterFicha(PreparacaoPlanejada prep) => prep.FichaId.HasValue ? Fichas.FirstOrDefault(x => x.Id == prep.FichaId.Value) : null;
+    private decimal CustoAvulso(int alimentoId, decimal quantidade, string unidade, DateTime? data=null)
+    {
+        var a=Alimentos.FirstOrDefault(x=>x.Id==alimentoId);
+        if(a==null||quantidade<=0||UnidadePorcaoAlimento(a.Unidade)!=unidade)return 0m;
+        var preco=a.Preco;
+        if(data.HasValue)
+        {
+            var posterior=HistoricoPrecos.Where(x=>x.AlimentoId==alimentoId&&x.Unidade==a.Unidade).OrderBy(x=>x.Data).FirstOrDefault(x=>x.Data.AddHours(-3).Date>data.Value.Date);
+            preco=posterior?.Anterior??preco;
+        }
+        return quantidade * preco / (a.Unidade.Trim().ToLowerInvariant() is "kg" or "l" ? 1000m : 1m);
+    }
 
     private void AlternarDoacaoIngrediente(PreparacaoPlanejada prep, int alimentoId, ChangeEventArgs e)
     {
@@ -11847,6 +11932,7 @@ else
 
     private decimal CustoUnitarioPreparacao(PreparacaoPlanejada prep)
     {
+        if(prep.AlimentoId is int id) return prep.IngredientesDoados.Contains(id)?0m:CustoAvulso(id,prep.PesoPorPorcao,prep.UnidadePorcao);
         var ficha = ObterFicha(prep);
         if (ficha is null || ficha.Porcoes <= 0) return 0m;
         var custo = ficha.Ingredientes.Where(i => !prep.IngredientesDoados.Contains(i.AlimentoId)).Sum(CustoIngredienteReferencia);
@@ -11859,6 +11945,8 @@ else
 
     private async Task SalvarEdicaoCardapio()
     {
+        if(PreparacoesEdicao.Any(x=>x.AlimentoId.HasValue && (x.PesoPorPorcao<=0 || x.PesoPorPorcao>999999999m || !Alimentos.Any(a=>a.Id==x.AlimentoId.Value && UnidadePorcaoAlimento(a.Unidade)==x.UnidadePorcao))))
+        { ErroCardapio="Confira as quantidades e unidades dos alimentos avulsos antes de salvar."; return; }
         var chave = ChavePlano(DiaEmEdicao, RefeicaoEmEdicao, ModalidadeEmEdicao, EscopoEmEdicao);
         var herdarBase = AmbienteCardapio == "Hospital" && EscopoEmEdicao != "Geral" && UsarBaseGeral;
         var plano = new PlanoRefeicao
@@ -11924,6 +12012,8 @@ else
                     Preparacoes = refeicaoAnterior.Preparacoes.OrderBy(p => p.Ordem).Select(p => new PreparacaoPlanejada
                     {
                         FichaId = p.FichaTecnicaId,
+                        AlimentoId = p.AlimentoId,
+                        UnidadePorcao = p.UnidadePorcao ?? "",
                         Nome = p.NomeSnapshot,
                         Porcoes = p.Porcoes,
                         PesoPorPorcao = p.PesoPorPorcao,
@@ -12015,6 +12105,8 @@ else
                     Preparacoes = refeicao.Preparacoes.OrderBy(p => p.Ordem).Select(p => new PreparacaoPlanejada
                     {
                         FichaId = p.FichaTecnicaId,
+                        AlimentoId = p.AlimentoId,
+                        UnidadePorcao = p.UnidadePorcao ?? "",
                         Nome = p.NomeSnapshot,
                         Porcoes = p.Porcoes,
                         PesoPorPorcao = p.PesoPorPorcao,
@@ -12104,6 +12196,8 @@ else
                 Preparacoes = plano.Preparacoes.Select((prep, index) => new SNDClinico.Web.Data.PreparacaoCardapio
                 {
                     FichaTecnicaId = prep.FichaId,
+                    AlimentoId = prep.AlimentoId,
+                    UnidadePorcao = prep.AlimentoId.HasValue ? prep.UnidadePorcao : null,
                     NomeSnapshot = prep.Nome,
                     Porcoes = Math.Max(0, prep.Porcoes),
                     PesoPorPorcao = prep.PesoPorPorcao,
@@ -12123,6 +12217,7 @@ else
     private int QuantidadeRelatorio(PlanoRefeicao plano) => QuantidadesProduzidas.TryGetValue(ChaveQuantidadeRelatorio(plano.Dia, plano.Refeicao, plano.Modalidade, plano.Escopo), out var qtd) ? qtd : 0;
     private decimal CustoDoadoPreparacao(PreparacaoPlanejada prep)
     {
+        if(prep.AlimentoId is int id)return prep.IngredientesDoados.Contains(id)?CustoAvulso(id,prep.PesoPorPorcao,prep.UnidadePorcao):0m;
         var ficha = ObterFicha(prep);
         if (ficha is null || ficha.Porcoes <= 0) return 0m;
         return ficha.Ingredientes.Where(i => prep.IngredientesDoados.Contains(i.AlimentoId)).Sum(CustoIngredienteReferencia) / ficha.Porcoes;
@@ -12183,6 +12278,8 @@ else
     private IEnumerable<(string Ingrediente, int Utilizacoes, decimal Economia)> ResumoDoacoesIngredientes =>
         PlanosSemanaRelatorio.SelectMany(p => p.Preparacoes.SelectMany(prep =>
         {
+            if(prep.AlimentoId is int id && prep.IngredientesDoados.Contains(id))
+                return new[]{(Ingrediente:prep.Nome, Utilizacoes:QuantidadeRelatorio(p), Economia:CustoAvulso(id,prep.PesoPorPorcao,prep.UnidadePorcao)*QuantidadeRelatorio(p))};
             var ficha = ObterFicha(prep);
             if (ficha is null || ficha.Porcoes <= 0) return Enumerable.Empty<(string Ingrediente, int Utilizacoes, decimal Economia)>();
             return ficha.Ingredientes.Where(i => prep.IngredientesDoados.Contains(i.AlimentoId))
@@ -12220,13 +12317,15 @@ else
 
     private class PreparacaoPlanejada
     {
-        public int FichaId { get; set; }
+        public int? FichaId { get; set; }
+        public int? AlimentoId { get; set; }
+        public string UnidadePorcao { get; set; } = "";
         public string Nome { get; set; } = "";
         public int Porcoes { get; set; } = 100;
         public decimal PesoPorPorcao { get; set; }
         public bool Herdada { get; set; }
         public List<int> IngredientesDoados { get; set; } = new();
-        public PreparacaoPlanejada Clone() => new() { FichaId = FichaId, Nome = Nome, Porcoes = Porcoes, PesoPorPorcao = PesoPorPorcao, Herdada = Herdada, IngredientesDoados = IngredientesDoados.ToList() };
+        public PreparacaoPlanejada Clone() => new() { FichaId = FichaId, AlimentoId = AlimentoId, UnidadePorcao = UnidadePorcao, Nome = Nome, Porcoes = Porcoes, PesoPorPorcao = PesoPorPorcao, Herdada = Herdada, IngredientesDoados = IngredientesDoados.ToList() };
     }
 
     private void CarregarFichasExemplo()
