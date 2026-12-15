@@ -2460,7 +2460,7 @@
                 @if(ClinicalReportPreview is { } preview)
                 {
                     <div class="clinical-report-preview">
-                        <article class="clinical-report-print @(ClinicalReportOrientation=="retrato"?"clinical-report-portrait":"clinical-report-landscape")">
+                        <article class="clinical-report-print @(ClinicalReportOrientation=="retrato"?"clinical-report-portrait":"clinical-report-landscape") @(ClinicalReportKey=="triagem"?"clinical-report-triage":"")">
                             <div class="clinical-report-paper-header"><img src="/images/clinico/snd-logo.png" alt="SND" /><div><strong>HOSPITAL SÃO SEBASTIÃO MÁRTIR</strong><small>Serviço de Nutrição e Dietética — SND Clínico</small></div></div>
                             <h2>@preview.Title.ToUpper(CultureInfo.GetCultureInfo("pt-BR"))</h2>
                             <p class="clinical-report-meta">Período: @preview.Start.ToString("dd/MM/yyyy") a @preview.End.ToString("dd/MM/yyyy") · @preview.Rows.Count registro(s)</p>
@@ -2580,7 +2580,7 @@
                     await LoadNpoRecordsAsync();
                     columns=new[]{"Paciente","Idade","Leito","Unidade","Entrada NPO","Hora","Saída NPO","Hora","Total de horas","Situação"};
                     rows=NpoRecords.Where(x=>ClinicalReportInPeriod(x.EntryDate)&&ClinicalReportMatches(x.PatientName,x.Bed)&&ClinicalReportOption(ClinicalReportUnit,x.Unit)&&ClinicalReportOption(ClinicalReportStatus,x.ExitDate.HasValue?"encerrado":"andamento"))
-                        .OrderBy(x=>x.EntryDate).ThenBy(x=>x.EntryTime).ThenBy(x=>x.PatientName)
+                        .OrderBy(x=>x.EntryDate?.Date).ThenBy(x=>TimeOnly.TryParse(x.EntryTime,out var entryTime)?entryTime:TimeOnly.MaxValue).ThenBy(x=>x.PatientName,StringComparer.CurrentCultureIgnoreCase)
                         .Select(x=>new[]{x.PatientName,x.Age,x.Bed,x.Unit,ReportDate(x.EntryDate),x.EntryTime,ReportDate(x.ExitDate),x.ExitTime,x.ExitDate.HasValue&&BuildNpoDateTime(x.ExitDate,x.ExitTime)==null?"Verificar horários":GetNpoDuration(x),x.ExitDate.HasValue?"Encerrado":"Em andamento"}).ToList();
                     break;
                 case "jejum":
@@ -14354,4 +14354,24 @@
  .clinical-report-paper-footer,.clinical-report-paper-header{break-inside:avoid}
 }
 @@media(max-width:650px){.clinical-report-header{padding:10px;gap:8px}.clinical-report-header img{width:75px}.clinical-report-header h2{font-size:14px}.clinical-report-body{padding:10px}.clinical-report-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Relatório de triagem: datas completas e distribuição estável das colunas,
+   sem alterar os demais relatórios. */
+.clinical-report-triage table{table-layout:fixed;width:100%;font-size:10px;line-height:1.35}
+.clinical-report-triage th,.clinical-report-triage td{box-sizing:border-box;padding:5px 4px!important;white-space:normal;overflow-wrap:break-word;word-break:normal;letter-spacing:normal}
+.clinical-report-triage th{font-size:inherit;line-height:1.25}
+.clinical-report-triage th:nth-child(1),.clinical-report-triage th:nth-child(2),.clinical-report-triage th:nth-child(10),.clinical-report-triage th:nth-child(11),.clinical-report-triage th:nth-child(13){width:7.2%}
+.clinical-report-triage th:nth-child(3),.clinical-report-triage th:nth-child(5){width:4.5%}
+.clinical-report-triage th:nth-child(4){width:16%}
+.clinical-report-triage th:nth-child(6){width:8%}
+.clinical-report-triage th:nth-child(7),.clinical-report-triage th:nth-child(9),.clinical-report-triage th:nth-child(12),.clinical-report-triage th:nth-child(14){width:6%}
+.clinical-report-triage th:nth-child(8){width:7%}
+.clinical-report-triage tbody td:not([colspan]):is(:nth-child(1),:nth-child(2),:nth-child(10),:nth-child(11),:nth-child(13)){white-space:nowrap;overflow-wrap:normal;font-variant-numeric:tabular-nums}
+.clinical-report-triage tbody td:not([colspan]):is(:nth-child(3),:nth-child(5)){white-space:normal;overflow-wrap:normal}
+@@media print{
+ .clinical-report-triage table{table-layout:fixed;font-size:7.5pt;line-height:1.25}
+ .clinical-report-triage th,.clinical-report-triage td{padding:3px 2px!important}
+ .clinical-report-triage.clinical-report-portrait table{font-size:6.5pt}
+ .clinical-report-triage.clinical-report-portrait th,.clinical-report-triage.clinical-report-portrait td{padding:2px 1px!important}
+}
 </style>
