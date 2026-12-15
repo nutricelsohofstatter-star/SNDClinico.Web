@@ -2510,12 +2510,12 @@
     private sealed record ClinicalReportCard(string Key,string Title,string Description,string Icon);
     private readonly ClinicalReportCard[] ClinicalReportCards =
     {
-        new("triagem","Triagem nutricional","Triagens, retriagens e classificações nutricionais.","images/clinico/icone-triagem.png?v=99445c5"),
-        new("mapa-adulto","Mapa de dietas adulto","Registros da terapia nutricional dos pacientes adultos.","images/clinico/icone-mapa-adulto.png?v=563fb921"),
-        new("mapa-pediatrico","Mapa de dietas pediátrico","Registros da terapia nutricional pediátrica.","images/clinico/icone-mapa-pediatria.png?v=295654a1"),
-        new("npo","NPO","Períodos de jejum e tempo de permanência em NPO.","images/clinico/icone-npo.png"),
-        new("jejum","Abreviação de jejum","Procedimentos, maltodextrina e êmese.","images/clinico/icone-jejum.png"),
-        new("aceitacao","Aceitação alimentar","Consumo registrado por refeição e média diária.","images/clinico/icone-aceitacao.png?v=ccf90408")
+        new("triagem","Triagem nutricional","Triagens, retriagens e classificações nutricionais.","images/clinico/icone-relatorio-triagem.png?v=949c514e"),
+        new("mapa-adulto","Mapa de dietas adulto","Registros da terapia nutricional dos pacientes adultos.","images/clinico/icone-relatorio-mapa-adulto.png?v=949c514e"),
+        new("mapa-pediatrico","Mapa de dietas pediátrico","Registros da terapia nutricional pediátrica.","images/clinico/icone-relatorio-mapa-pediatrico.png?v=949c514e"),
+        new("npo","NPO","Períodos de jejum e tempo de permanência em NPO.","images/clinico/icone-relatorio-npo.png?v=949c514e"),
+        new("jejum","Abreviação de jejum","Procedimentos, maltodextrina e êmese.","images/clinico/icone-relatorio-abreviacao-jejum.png?v=949c514e"),
+        new("aceitacao","Aceitação alimentar","Consumo registrado por refeição e média diária.","images/clinico/icone-relatorio-aceitacao.png?v=949c514e")
     };
     private sealed record ClinicalReportData(string Title,DateTime Start,DateTime End,DateTime Issued,string Criteria,string[] Columns,List<string[]> Rows);
     private string? ClinicalReportKey;
