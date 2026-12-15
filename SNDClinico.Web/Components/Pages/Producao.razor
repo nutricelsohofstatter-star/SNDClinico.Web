@@ -7125,8 +7125,8 @@
                         </div>
                     }
                     <div class="reports-filter-field">
-                        <label>Preparação</label><select @bind="PreparacaoFiltroRelatorio">
-                        <option>Todas</option>@foreach (var item in Fichas.Select(x => x.Nome).Distinct().OrderBy(x => x)) {
+                        <label>Preparação ou alimento</label><select @bind="PreparacaoFiltroRelatorio">
+                        <option>Todas</option>@foreach (var item in Fichas.Select(x => x.Nome).Concat(Alimentos.Select(x => x.Nome)).Distinct().OrderBy(x => x)) {
                         <option value="@item">@item</option>
                     }
                 </select>
@@ -7153,8 +7153,8 @@
 </select>
 </div>
 <div class="reports-filter-field">
-    <label>Preparação</label><select @bind="PreparacaoFiltroRelatorio">
-    <option>Todas</option>@foreach (var item in Fichas.Select(x => x.Nome).Distinct().OrderBy(x => x)) {
+    <label>Preparação ou alimento</label><select @bind="PreparacaoFiltroRelatorio">
+    <option>Todas</option>@foreach (var item in Fichas.Select(x => x.Nome).Concat(Alimentos.Select(x => x.Nome)).Distinct().OrderBy(x => x)) {
     <option value="@item">@item</option>
 }
 </select>
