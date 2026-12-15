@@ -523,6 +523,19 @@
 
                 <div class="demo-note">Os indicadores são calculados a partir dos registros disponíveis no banco de dados.</div>
             }
+            else if (ActiveSection == "relatorios")
+            {
+                <div class="page-heading indicators-heading"><div><h1>Relatórios</h1><p>Consulte, imprima e salve os registros da assistência nutricional em PDF.</p></div></div>
+                <section class="clinical-cards" aria-label="Relatórios da assistência nutricional">
+                    @foreach (var report in ClinicalReportCards)
+                    {
+                        <article class="clinical-card" role="button" tabindex="0" @onclick="() => OpenClinicalReport(report.Key)" @onkeydown="e => HandleClinicalReportKey(e, report.Key)">
+                            <div class="clinical-card-top"><div class="clinical-symbol"><img src="@report.Icon" alt="" /></div><div class="clinical-card-copy"><h2>@report.Title</h2><p>@report.Description</p></div></div>
+                            <div class="clinical-card-action"><span class="indicator-card-link">Gerar relatório <span>→</span></span></div>
+                        </article>
+                    }
+                </section>
+            }
             else if (ActiveSection == "triagem")
             {
                 <div class="triage-page">
@@ -2408,6 +2421,66 @@
         </section></div>
     }
 }
+@if (ClinicalReportKey != null)
+{
+    <div class="clinical-report-overlay">
+        <section class="clinical-report-modal" role="dialog" aria-modal="true" aria-labelledby="clinical-report-title">
+            <header class="clinical-report-header"><img src="/images/clinico/snd-logo.png" alt="SND" /><h2 id="clinical-report-title">Clínico - Relatório de @ClinicalReportCards.First(x => x.Key == ClinicalReportKey).Title</h2><button type="button" aria-label="Fechar" disabled="@ClinicalReportBusy" @onclick="CloseClinicalReport">×</button></header>
+            <div class="clinical-report-body">
+                <div class="clinical-report-filters">
+                    <label>Data inicial<input type="date" @bind="ClinicalReportStart" @bind:after="InvalidateClinicalReport" /></label>
+                    <label>Data final<input type="date" @bind="ClinicalReportEnd" @bind:after="InvalidateClinicalReport" /></label>
+                    <label>Buscar paciente ou leito<input placeholder="Todos" @bind="ClinicalReportSearch" @bind:event="oninput" @bind:after="InvalidateClinicalReport" /></label>
+                    @if (ClinicalReportKey == "mapa-adulto" || ClinicalReportKey == "mapa-pediatrico")
+                    {
+                        <label>Dieta<select @bind="ClinicalReportDiet" @bind:after="InvalidateClinicalReport"><option value="">Todas</option>@foreach(var diet in ClinicalReportDiets()){<option value="@diet">@diet</option>}</select></label>
+                    }
+                    @if (ClinicalReportKey == "npo" || ClinicalReportKey == "mapa-adulto")
+                    {
+                        <label>Unidade<select @bind="ClinicalReportUnit" @bind:after="InvalidateClinicalReport"><option value="">Todas</option>@foreach(var unit in ClinicalReportUnits()){<option value="@unit">@unit</option>}</select></label>
+                    }
+                    @if (ClinicalReportKey == "npo" || ClinicalReportKey == "jejum")
+                    {
+                        <label>Situação<select @bind="ClinicalReportStatus" @bind:after="InvalidateClinicalReport"><option value="">Todas</option><option value="andamento">Em andamento</option><option value="encerrado">Encerrados</option></select></label>
+                    }
+                    @if (ClinicalReportKey == "triagem")
+                    {
+                        <label>Situação<select @bind="ClinicalReportStatus" @bind:after="InvalidateClinicalReport"><option value="">Todas</option><option value="realizada">Com triagem</option><option value="pendente">Sem triagem</option></select></label>
+                        <label>Estado nutricional<select @bind="ClinicalReportState" @bind:after="InvalidateClinicalReport"><option value="">Todos</option>@foreach(var state in TriageRows.Select(x=>x.NutritionalState).Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x=>x)){<option value="@state">@state</option>}</select></label>
+                    }
+                    @if (ClinicalReportKey == "jejum")
+                    {
+                        <label>Procedimento<select @bind="ClinicalReportProcedure" @bind:after="InvalidateClinicalReport"><option value="">Todos</option>@foreach(var proc in FastingRecords.Select(x=>x.Procedure).Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x=>x)){<option value="@proc">@proc</option>}</select></label>
+                    }
+                    <label>Orientação<select @bind="ClinicalReportOrientation"><option value="paisagem">Paisagem (A4)</option><option value="retrato">Retrato (A4)</option></select></label>
+                    <label class="clinical-report-check"><input type="checkbox" @bind="ClinicalReportSignature" /> Incluir assinatura e carimbo</label>
+                </div>
+                <div class="clinical-report-actions"><small>@ClinicalReportDateBasis</small><button type="button" class="clinical-report-primary" disabled="@ClinicalReportBusy" @onclick="GenerateClinicalReport">@(ClinicalReportBusy?"Carregando…":"Visualizar relatório")</button></div>
+                @if(!string.IsNullOrWhiteSpace(ClinicalReportError)){<p class="clinical-report-error" role="alert">@ClinicalReportError</p>}
+                @if(ClinicalReportPreview is { } preview)
+                {
+                    <div class="clinical-report-preview">
+                        <article class="clinical-report-print @(ClinicalReportOrientation=="retrato"?"clinical-report-portrait":"clinical-report-landscape")">
+                            <div class="clinical-report-paper-header"><img src="/images/clinico/snd-logo.png" alt="SND" /><div><strong>HOSPITAL SÃO SEBASTIÃO MÁRTIR</strong><small>Serviço de Nutrição e Dietética — SND Clínico</small></div></div>
+                            <h2>@preview.Title.ToUpper(CultureInfo.GetCultureInfo("pt-BR"))</h2>
+                            <p class="clinical-report-meta">Período: @preview.Start.ToString("dd/MM/yyyy") a @preview.End.ToString("dd/MM/yyyy") · @preview.Rows.Count registro(s)</p>
+                            <p class="clinical-report-meta">@preview.Criteria</p>
+                            <table><thead><tr>@foreach(var col in preview.Columns){<th scope="col">@col</th>}</tr></thead><tbody>
+                                @foreach(var row in preview.Rows)
+                                {<tr>@foreach(var cell in row){<td>@(string.IsNullOrWhiteSpace(cell)?"—":cell)</td>}</tr>}
+                                @if(preview.Rows.Count==0){<tr><td colspan="@preview.Columns.Length">Nenhum registro encontrado no período e filtros selecionados.</td></tr>}
+                            </tbody></table>
+                            @if(ClinicalReportSignature){<div class="clinical-report-signature">________________________________________<br/>Nutricionista responsável — CRN</div>}
+                            <div class="clinical-report-paper-footer">Uso interno · Documento com informações assistenciais confidenciais · Emitido em @preview.Issued.ToString("dd/MM/yyyy HH:mm")</div>
+                        </article>
+                    </div>
+                }
+            </div>
+            <footer class="clinical-report-footer"><button type="button" disabled="@ClinicalReportBusy" @onclick="CloseClinicalReport">Fechar</button><button type="button" class="clinical-report-primary" disabled="@(ClinicalReportBusy||ClinicalReportPreview==null)" @onclick="PrintClinicalReport">Imprimir / Salvar PDF</button></footer>
+        </section>
+    </div>
+}
+
 <style>
 .nutrition-settings-overlay{position:fixed;inset:0;background:#102b4666;z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px}
 .nutrition-settings-modal{display:flex;flex-direction:column;background:white;width:min(850px,100%);max-height:90vh;overflow:hidden;border-radius:14px;color:#173b5d;font-family:Inter,sans-serif;box-shadow:0 20px 70px #102b4633}
@@ -2434,6 +2507,112 @@
 </style>
 
 @code {
+    private sealed record ClinicalReportCard(string Key,string Title,string Description,string Icon);
+    private readonly ClinicalReportCard[] ClinicalReportCards =
+    {
+        new("triagem","Triagem nutricional","Triagens, retriagens e classificações nutricionais.","images/clinico/icone-triagem.png?v=99445c5"),
+        new("mapa-adulto","Mapa de dietas adulto","Registros da terapia nutricional dos pacientes adultos.","images/clinico/icone-mapa-adulto.png?v=563fb921"),
+        new("mapa-pediatrico","Mapa de dietas pediátrico","Registros da terapia nutricional pediátrica.","images/clinico/icone-mapa-pediatria.png?v=295654a1"),
+        new("npo","NPO","Períodos de jejum e tempo de permanência em NPO.","images/clinico/icone-npo.png"),
+        new("jejum","Abreviação de jejum","Procedimentos, maltodextrina e êmese.","images/clinico/icone-jejum.png"),
+        new("aceitacao","Aceitação alimentar","Consumo registrado por refeição e média diária.","images/clinico/icone-aceitacao.png?v=ccf90408")
+    };
+    private sealed record ClinicalReportData(string Title,DateTime Start,DateTime End,DateTime Issued,string Criteria,string[] Columns,List<string[]> Rows);
+    private string? ClinicalReportKey;
+    private ClinicalReportData? ClinicalReportPreview;
+    private DateTime ClinicalReportStart=DateTime.Today, ClinicalReportEnd=DateTime.Today;
+    private string ClinicalReportSearch="",ClinicalReportDiet="",ClinicalReportUnit="",ClinicalReportStatus="",ClinicalReportState="",ClinicalReportProcedure="",ClinicalReportOrientation="paisagem",ClinicalReportError="";
+    private bool ClinicalReportSignature=true,ClinicalReportBusy;
+    private string ClinicalReportDateBasis => ClinicalReportKey switch {"triagem"=>"Período pela data de internação.", "npo"=>"Período pela data de entrada em NPO.", "jejum"=>"Período pela data da abreviação.", "aceitacao"=>"Período pela data da avaliação.", _=>"Período pela data do mapa."};
+    private void OpenClinicalReport(string key)
+    {
+        if(ClinicalReportBusy)return;
+        ClinicalReportKey=key; ClinicalReportPreview=null;ClinicalReportError="";
+        ClinicalReportSearch=ClinicalReportDiet=ClinicalReportUnit=ClinicalReportStatus=ClinicalReportState=ClinicalReportProcedure="";
+        ClinicalReportStart=key is "triagem" or "npo" or "jejum"?new DateTime(DateTime.Today.Year,DateTime.Today.Month,1):DateTime.Today;
+        ClinicalReportEnd=DateTime.Today;ClinicalReportOrientation="paisagem";ClinicalReportSignature=true;
+    }
+    private void HandleClinicalReportKey(KeyboardEventArgs e,string key){if(e.Key is "Enter" or " ")OpenClinicalReport(key);}
+    private void CloseClinicalReport(){if(ClinicalReportBusy)return;ClinicalReportKey=null;ClinicalReportPreview=null;ClinicalReportError="";}
+    private void InvalidateClinicalReport(){ClinicalReportPreview=null;ClinicalReportError="";}
+    private IEnumerable<string> ClinicalReportDiets()=>(ClinicalReportKey=="mapa-adulto"?AdultMapPatients.Select(x=>x.Diet):PediatricMapPatients.Select(x=>x.Diet)).Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x=>x);
+    private IEnumerable<string> ClinicalReportUnits()=>(ClinicalReportKey=="npo"?NpoRecords.Select(x=>x.Unit):AdultMapPatients.Select(x=>FindBedUnit(x.Bed)?.Name??"Não identificada")).Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x=>x);
+    private bool ClinicalReportInPeriod(DateTime? date)=>date.HasValue&&date.Value.Date>=ClinicalReportStart.Date&&date.Value.Date<=ClinicalReportEnd.Date;
+    private bool ClinicalReportMatches(string name,string bed)=>string.IsNullOrWhiteSpace(ClinicalReportSearch)||($"{name} {bed}").Contains(ClinicalReportSearch.Trim(),StringComparison.OrdinalIgnoreCase);
+    private static bool ClinicalReportOption(string filter,string value)=>string.IsNullOrEmpty(filter)||string.Equals(filter,value,StringComparison.OrdinalIgnoreCase);
+    private static string ReportDate(DateTime? d)=>d?.ToString("dd/MM/yyyy")??"—";
+    private static string ReportYes(bool value)=>value?"Sim":"Não";
+    private static string ReportAcceptance(int? value)=>value.HasValue?value.Value+"%":"—";
+    private async Task GenerateClinicalReport()
+    {
+        if(ClinicalReportBusy||ClinicalReportKey==null)return;
+        ClinicalReportPreview=null;ClinicalReportError="";
+        if(ClinicalReportStart.Date>ClinicalReportEnd.Date){ClinicalReportError="A data inicial deve ser anterior ou igual à data final.";return;}
+        ClinicalReportBusy=true;
+        try
+        {
+            string[] columns;
+            List<string[]> rows;
+            switch(ClinicalReportKey)
+            {
+                case "triagem":
+                    await LoadCentralAdmissionsAsync();
+                    columns=new[]{"Internação","Triagem","Leito","Paciente","Idade","Estado nutricional","Método","Resultado","Nível","Retriagem prevista","Retriagem realizada","Resultado retriagem","Alta","Situação"};
+                    rows=TriageRows.Where(x=>ClinicalReportInPeriod(ParseDate(x.AdmissionDate))&&ClinicalReportMatches(x.Name,x.Bed)&&ClinicalReportOption(ClinicalReportState,x.NutritionalState)&&ClinicalReportOption(ClinicalReportStatus,ParseDate(x.TriageDate).HasValue?"realizada":"pendente"))
+                        .OrderBy(x=>ParseDate(x.AdmissionDate)).ThenBy(x=>x.Name)
+                        .Select(x=>new[]{x.AdmissionDate,x.TriageDate,x.Bed,x.Name,x.Age,x.NutritionalState,x.Method,x.Result,x.Assistance,ReportDate(x.RetriageScheduled),ReportDate(x.RetriagePerformed),x.RetriageResult,ReportDate(x.IndicatorDischargeDate),x.Status.Replace("-"," ")}).ToList();
+                    break;
+                case "mapa-adulto":
+                    await LoadAdultMapRecordsAsync();
+                    columns=new[]{"Data","Leito","Paciente","Idade","Estado nutricional","Dieta","Suplemento","VM","Diarreia","Vol. presc. (ml)","Vol. inf. (ml)","Kcal rec.","Kcal presc.","Adeq. kcal","PTN rec. (g)","PTN presc. (g)","Adeq. PTN"};
+                    rows=AdultMapPatients.Where(x=>ClinicalReportInPeriod(ParseDate(x.MapDate))&&ClinicalReportMatches(x.Name,x.Bed)&&ClinicalReportOption(ClinicalReportDiet,x.Diet)&&ClinicalReportOption(ClinicalReportUnit,FindBedUnit(x.Bed)?.Name??"Não identificada"))
+                        .OrderBy(x=>ParseDate(x.MapDate)).ThenBy(x=>MapBedGroup(x.Bed)).ThenBy(x=>MapBedSortKey(x.Bed)).ThenBy(x=>x.Name)
+                        .Select(x=>new[]{x.MapDate,x.Bed,x.Name,x.Age,x.NutritionalState,x.Diet,x.SupplementSummary,ReportYes(x.MechanicalVentilation),ReportYes(x.Diarrhea),x.VolumePrescribed,x.VolumeInfused,x.CaloriesRecommended,x.CaloriesPrescribed,x.CaloricAdequacy,x.ProteinRecommended,x.ProteinPrescribed,x.ProteinAdequacy}).ToList();
+                    break;
+                case "mapa-pediatrico":
+                    await LoadPediatricMapRecordsAsync();
+                    columns=new[]{"Data","Leito","Paciente","Idade","Estado nutricional","Dieta","VM","Diarreia","Vol. presc. (ml)","Kcal rec.","Kcal presc.","Adeq. kcal","PTN rec. (g)","PTN presc. (g)","Adeq. PTN"};
+                    rows=PediatricMapPatients.Where(x=>ClinicalReportInPeriod(ParseDate(x.MapDate))&&ClinicalReportMatches(x.Name,x.Bed)&&ClinicalReportOption(ClinicalReportDiet,x.Diet))
+                        .OrderBy(x=>ParseDate(x.MapDate)).ThenBy(x=>MapBedGroup(x.Bed)).ThenBy(x=>MapBedSortKey(x.Bed)).ThenBy(x=>x.Name)
+                        .Select(x=>new[]{x.MapDate,x.Bed,x.Name,x.Age,x.NutritionalState,x.Diet,ReportYes(x.MechanicalVentilation),ReportYes(x.Diarrhea),x.VolumePrescribed,x.CaloriesRecommended,x.CaloriesPrescribed,x.CaloricAdequacy,x.ProteinRecommended,x.ProteinPrescribed,x.ProteinAdequacy}).ToList();
+                    break;
+                case "npo":
+                    await LoadNpoRecordsAsync();
+                    columns=new[]{"Paciente","Idade","Leito","Unidade","Entrada NPO","Hora","Saída NPO","Hora","Total de horas","Situação"};
+                    rows=NpoRecords.Where(x=>ClinicalReportInPeriod(x.EntryDate)&&ClinicalReportMatches(x.PatientName,x.Bed)&&ClinicalReportOption(ClinicalReportUnit,x.Unit)&&ClinicalReportOption(ClinicalReportStatus,x.ExitDate.HasValue?"encerrado":"andamento"))
+                        .OrderBy(x=>x.EntryDate).ThenBy(x=>x.EntryTime).ThenBy(x=>x.PatientName)
+                        .Select(x=>new[]{x.PatientName,x.Age,x.Bed,x.Unit,ReportDate(x.EntryDate),x.EntryTime,ReportDate(x.ExitDate),x.ExitTime,x.ExitDate.HasValue&&BuildNpoDateTime(x.ExitDate,x.ExitTime)==null?"Verificar horários":GetNpoDuration(x),x.ExitDate.HasValue?"Encerrado":"Em andamento"}).ToList();
+                    break;
+                case "jejum":
+                    await LoadFastingRecordsAsync();
+                    columns=new[]{"Data","Hora","Leito","Paciente","Idade","Procedimento","Recebeu malto","Êmese","Situação"};
+                    rows=FastingRecords.Where(x=>ClinicalReportInPeriod(x.Date)&&ClinicalReportMatches(x.PatientName,x.Bed)&&ClinicalReportOption(ClinicalReportProcedure,x.Procedure)&&ClinicalReportOption(ClinicalReportStatus,IsFastingOngoing(x)?"andamento":"encerrado"))
+                        .OrderBy(x=>x.Date).ThenBy(x=>x.Time).ThenBy(x=>x.PatientName)
+                        .Select(x=>new[]{ReportDate(x.Date),x.Time?.ToString("HH:mm")??"—",x.Bed,x.PatientName,x.Age,x.Procedure,x.ReceivedMalto,x.Emesis,IsFastingOngoing(x)?"Em andamento":"Encerrado"}).ToList();
+                    break;
+                case "aceitacao":
+                    await LoadAcceptanceRecordsAsync();
+                    columns=new[]{"Data","Leito","Paciente","Idade","Desjejum","Almoço","Lanche da tarde","Jantar","Ceia","Média registrada","Suplemento"};
+                    rows=AcceptanceRecords.Where(x=>ClinicalReportInPeriod(x.Date)&&ClinicalReportMatches(x.PatientName,x.Bed)).OrderBy(x=>x.Date).ThenBy(x=>MapBedSortKey(x.Bed)).ThenBy(x=>x.PatientName)
+                        .Select(x=>new[]{ReportDate(x.Date),x.Bed,x.PatientName,x.Age,ReportAcceptance(x.Desjejum),ReportAcceptance(x.Almoco),ReportAcceptance(x.LancheTarde),ReportAcceptance(x.Jantar),ReportAcceptance(x.Ceia),x.MealsRegistered>0?x.AverageAcceptance+"%":"—",x.Supplement}).ToList();
+                    break;
+                default:return;
+            }
+            var criteria=new List<string>{ClinicalReportDateBasis};
+            if(ClinicalReportSearch.Trim()!="")criteria.Add("Busca: "+ClinicalReportSearch.Trim());
+            if(ClinicalReportDiet!="")criteria.Add("Dieta: "+ClinicalReportDiet);
+            if(ClinicalReportUnit!="")criteria.Add("Unidade: "+ClinicalReportUnit);
+            if(ClinicalReportState!="")criteria.Add("Estado: "+ClinicalReportState);
+            if(ClinicalReportStatus!="")criteria.Add("Situação: "+ClinicalReportStatus);
+            if(ClinicalReportProcedure!="")criteria.Add("Procedimento: "+ClinicalReportProcedure);
+            if(ClinicalReportKey=="npo")criteria.Add("NPO em andamento: duração até a emissão.");
+            ClinicalReportPreview=new(ClinicalReportCards.First(x=>x.Key==ClinicalReportKey).Title,ClinicalReportStart,ClinicalReportEnd,DateTime.Now,string.Join(" · ",criteria),columns,rows);
+        }
+        catch(Exception ex){Console.Error.WriteLine(ex.GetType().Name);ClinicalReportError="Não foi possível carregar o relatório. Tente novamente.";}
+        finally{ClinicalReportBusy=false;}
+    }
+    private async Task PrintClinicalReport(){if(ClinicalReportPreview!=null&&!ClinicalReportBusy)await JS.InvokeVoidAsync("print");}
+
     private sealed class AcceptanceMeal { public string Label { get; set; } = ""; public string Offered { get; set; } = "Não informado"; public int Percent { get; set; } = 0; }
     private sealed class AcceptanceRecord
     {
@@ -5624,11 +5803,12 @@
         new("aceitacao", "Aceitação alimentar", "images/clinico/menu/icone-menu-aceitacao-alimentar.png", "Registre e acompanhe a aceitação das refeições."),
         new("npo", "NPO", "images/clinico/menu/icone-menu-npo.png", "Monitore pacientes em jejum e o tempo de permanência em NPO."),
         new("jejum", "Abreviação de jejum", "images/clinico/menu/icone-menu-abreviacao-jejum.png", "Acompanhe a abreviação do jejum no pré-operatório."),
+        new("relatorios", "Relatórios", "images/clinico/registros-mapa.png", "Impressão dos registros da assistência nutricional."),
         new("calculadora", "Calculadora", "images/clinico/menu/icone-menu-calculadora.png", "Cálculos antropométricos e estimativas nutricionais."),
         new("configuracoes", "Configurações", "images/clinico/menu/icone-menu-configuracoes.png", "Área de configuração dos parâmetros do sistema.")
     }; private string CurrentTitle => MenuItems.FirstOrDefault(x => x.Key == ActiveSection)?.Label ?? "SND Clínico";
     private string CurrentDescription => MenuItems.FirstOrDefault(x => x.Key == ActiveSection)?.Description ?? "";
-    private void SelectSection(string key) { OpenSharedActionId = 0; ActiveSection = key; ShowCalculatorModal = false; ToastMessage = ""; }
+    private void SelectSection(string key) { CloseClinicalReport(); OpenSharedActionId = 0; ActiveSection = key; ShowCalculatorModal = false; ToastMessage = ""; }
     private void ReturnToHome() => Navigation.NavigateTo("/");
     private void SelectIndicator(string key) { NutritionEvolutionFilter = "Todos"; SelectedIndicator = key; }
     private void CloseIndicatorModal() { SelectedIndicator = null; }
@@ -14137,4 +14317,41 @@
     .unit-bed-list > div { display:flex; align-items:center; justify-content:space-between; padding:5px 8px; background:#f1f5f9; border-radius:7px; font-size:12px; }
     .unit-bed-add { display:flex; gap:8px; margin-top:12px; }
     .unit-bed-add input { min-width:0; flex:1; padding:8px; border:1px solid #cbd5e1; border-radius:7px; }
+
+.clinical-report-overlay{position:fixed;inset:0;background:#173b5b75;z-index:11000;display:flex;align-items:center;justify-content:center;padding:16px}
+.clinical-report-modal{width:min(1320px,100%);max-height:94vh;display:flex;flex-direction:column;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 20px 65px #173b5b40;font-family:Inter,sans-serif;color:#173b5b}
+.clinical-report-header{display:flex;align-items:center;gap:18px;padding:14px 22px;background:linear-gradient(110deg,#e3f0fc,#d7e7f7);flex-shrink:0}
+.clinical-report-header img{width:100px;height:42px;object-fit:contain}.clinical-report-header h2{font-size:17px;flex:1;margin:0}
+.clinical-report-modal button{border:1px solid #d1e0ed;border-radius:8px;background:#fff;color:#214e70;font:600 13px Inter,sans-serif;padding:9px 14px;cursor:pointer}
+.clinical-report-header button{font-size:22px;line-height:1;padding:6px 11px}
+.clinical-report-modal button.clinical-report-primary{background:linear-gradient(110deg,#148ac4,#096da9);color:#fff;border-color:#096da9}
+.clinical-report-modal button:disabled{opacity:.5;cursor:default}.clinical-report-body{padding:18px 22px;overflow:auto;min-height:0;background:#f5f8fb}
+.clinical-report-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;background:white;padding:14px;border:1px solid #dce6ef;border-radius:10px}
+.clinical-report-filters label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:650}
+.clinical-report-filters input:not([type=checkbox]),.clinical-report-filters select{min-width:0;border:1px solid #ccddeb;border-radius:8px;padding:9px;background:white;color:#173b5b;font:inherit;font-size:13px}
+.clinical-report-filters .clinical-report-check{flex-direction:row;align-items:center;align-self:center}
+.clinical-report-actions,.clinical-report-footer{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:12px 0}.clinical-report-actions small{margin-right:auto;color:#5f778b}
+.clinical-report-footer{padding:12px 22px;border-top:1px solid #dce6ef;flex-shrink:0}.clinical-report-error{color:#a21d2a}
+.clinical-report-preview{overflow:auto;background:#e9eff4;padding:16px;border-radius:10px}
+.clinical-report-print{box-sizing:border-box;background:#fff;color:#172b3a;padding:20px;min-width:900px;font-family:Arial,sans-serif}
+.clinical-report-paper-header{display:flex;align-items:center;gap:14px;padding-bottom:10px;border-bottom:2px solid #287cad}
+.clinical-report-paper-header img{width:94px;height:42px;object-fit:contain}.clinical-report-paper-header strong,.clinical-report-paper-header small{display:block}.clinical-report-paper-header small{font-size:11px;margin-top:4px}
+.clinical-report-print h2{text-align:center;font-size:17px;margin:14px 0 5px}.clinical-report-meta{text-align:center;font-size:11px;margin:5px 0 9px}
+.clinical-report-print table{width:100%;border-collapse:collapse;table-layout:auto;font-size:10px;line-height:1.3}
+.clinical-report-print th,.clinical-report-print td{padding:5px 4px;border:1px solid #cbd5df;text-align:left;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+.clinical-report-print th{background:#e8f1f8;color:#183b55;font-weight:700}
+.clinical-report-signature{margin:32px 0 18px;text-align:center;font-size:11px;break-inside:avoid}.clinical-report-paper-footer{border-top:1px solid #ccd9e3;padding-top:8px;margin-top:14px;font-size:10px;color:#526475}
+@@page clinical-landscape{size:A4 landscape;margin:9mm}
+@@page clinical-portrait{size:A4 portrait;margin:9mm}
+@@media print{
+ body:has(.clinical-report-print) *:not(.clinical-report-print):not(.clinical-report-print *):not(:has(.clinical-report-print)){display:none!important}
+ body:has(.clinical-report-print),body:has(.clinical-report-print) *:has(.clinical-report-print){display:block!important;position:static!important;width:auto!important;height:auto!important;min-width:0!important;min-height:0!important;max-height:none!important;max-width:none!important;overflow:visible!important;margin:0!important;padding:0!important;background:transparent!important;transform:none!important;box-shadow:none!important;border:0!important}
+ .clinical-report-print{min-width:0!important;width:100%!important;padding:0!important;font-size:9pt;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .clinical-report-landscape{page:clinical-landscape}.clinical-report-portrait{page:clinical-portrait}
+ .clinical-report-print table{font-size:8pt}.clinical-report-portrait table{font-size:7pt}
+ .clinical-report-print th,.clinical-report-print td{padding:3px 3px!important}
+ .clinical-report-print thead{display:table-header-group}.clinical-report-print tr{break-inside:avoid;page-break-inside:avoid}
+ .clinical-report-paper-footer,.clinical-report-paper-header{break-inside:avoid}
+}
+@@media(max-width:650px){.clinical-report-header{padding:10px;gap:8px}.clinical-report-header img{width:75px}.clinical-report-header h2{font-size:14px}.clinical-report-body{padding:10px}.clinical-report-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
