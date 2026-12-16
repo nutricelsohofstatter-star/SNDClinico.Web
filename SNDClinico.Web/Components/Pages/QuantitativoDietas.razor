@@ -86,7 +86,7 @@
     }
     @if(RegistroParaExcluir is { } excluir)
     {
-        <div class="qd-overlay qd-no-print" @onkeydown="e=>{if(e.Key==\"Escape\")FecharExclusao();}">
+        <div class="qd-overlay qd-no-print" @onkeydown="TeclaExclusao">
             <section class="qd-modal qd-delete-modal" role="alertdialog" aria-modal="true" aria-labelledby="qd-delete-title" aria-describedby="qd-delete-description" tabindex="-1">
                 <div class="qd-delete-hero">
                     <button type="button" class="qd-delete-close" aria-label="Fechar confirmação" disabled="@Ocupado" @onclick="FecharExclusao">×</button>
@@ -269,6 +269,10 @@ else
         if(!Pronto||Ocupado||Rascunho!=null)return;
         Mensagem="";
         RegistroParaExcluir=dia;
+    }
+    private void TeclaExclusao(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if(e.Key == "Escape")FecharExclusao();
     }
     private void FecharExclusao()
     {
