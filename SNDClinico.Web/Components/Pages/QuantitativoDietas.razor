@@ -30,10 +30,10 @@
             </div>
             @if (!string.IsNullOrWhiteSpace(Mensagem) && Rascunho==null){<p class="qd-message qd-no-print" role="status">@Mensagem</p>}
             <div class="qd-metrics qd-no-print">
-                <article><img src="/images/clinico/icone-relatorio-mapa-adulto.png" alt="" /><div><span>Dietas registradas</span><strong>@total.ToString("N0",Pt)</strong><small>Inclui NPO</small></div></article>
-                <article><img src="/images/gestao/icone-colaboradores.png" alt="" /><div><span>Acompanhantes</span><strong>@acompanhantes.ToString("N0",Pt)</strong><small>Particular + SUS</small></div></article>
-                <article><img src="/images/clinico/dias-meta.png" alt="" /><div><span>Média diária de dietas</span><strong>@(registros.Count==0?"—":((decimal)total/registros.Count).ToString("N1",Pt))</strong><small>@registros.Count dia(s) registrado(s)</small></div></article>
-                <article><img src="/images/clinico/icone-aceitacao.png" alt="" /><div><span>Previsão de alimentação</span><strong>@registros.Sum(TotalAlimentacao).ToString("N0",Pt)</strong><small>Sem NPO + acompanhantes + médicos</small></div></article>
+                <article><img src="/images/clinico/icone-dietas-registradas.png" alt="" /><div><span>Dietas registradas</span><strong>@total.ToString("N0",Pt)</strong><small>Inclui NPO</small></div></article>
+                <article><img src="/images/clinico/icone-acompanhantes.png" alt="" /><div><span>Acompanhantes</span><strong>@acompanhantes.ToString("N0",Pt)</strong><small>Particular + SUS</small></div></article>
+                <article><img src="/images/clinico/icone-media-diaria-dietas.png" alt="" /><div><span>Média diária de dietas</span><strong>@(registros.Count==0?"—":((decimal)total/registros.Count).ToString("N1",Pt))</strong><small>@registros.Count dia(s) registrado(s)</small></div></article>
+                <article><img src="/images/clinico/icone-previsao-alimentacao.png" alt="" /><div><span>Previsão de alimentação</span><strong>@registros.Sum(TotalAlimentacao).ToString("N0",Pt)</strong><small>Sem NPO + acompanhantes + médicos</small></div></article>
             </div>
             <div class="qd-paper">
                 <div class="qd-print-heading"><img src="/images/clinico/snd-logo.png" alt="SND" /><div><b>HOSPITAL SÃO SEBASTIÃO MÁRTIR</b><small>Serviço de Nutrição e Dietética — SND Produção</small></div><h2>QUANTITATIVO DE DIETAS — @Mes.ToString("MMMM yyyy",Pt).ToUpper(Pt)</h2></div>
@@ -43,7 +43,7 @@
                         <tbody>
                             @foreach(var dia in registros)
                             {
-                                <tr><td class="qd-date">@dia.Data.ToString("dd/MM/yyyy")</td>@foreach(var tipo in tipos){<td>@dia.Quantidades.GetValueOrDefault(tipo.Id)</td>}<td class="qd-total">@TotalDietas(dia)</td><td>@dia.AcompParticular</td><td>@dia.AcompSus</td><td>@dia.Medicos</td><td class="qd-no-print"><div class="qd-row-actions"><button type="button" disabled="@Ocupado" @onclick="()=>Editar(dia)">Editar</button><button type="button" disabled="@Ocupado" class="qd-danger" @onclick="()=>Excluir(dia)">Excluir</button></div></td></tr>
+                                <tr><td class="qd-date">@dia.Data.ToString("dd/MM/yyyy")</td>@foreach(var tipo in tipos){<td>@dia.Quantidades.GetValueOrDefault(tipo.Id)</td>}<td class="qd-total">@TotalDietas(dia)</td><td>@dia.AcompParticular</td><td>@dia.AcompSus</td><td>@dia.Medicos</td><td class="qd-no-print"><div class="qd-row-actions"><button type="button" disabled="@Ocupado" @onclick="()=>Editar(dia)">Editar</button><button type="button" disabled="@Ocupado" class="qd-danger" @onclick="()=>AbrirExclusao(dia)">Excluir</button></div></td></tr>
                             }
                             @if(registros.Count==0){<tr><td colspan="@(tipos.Count+6)" class="qd-empty">Nenhum registro neste mês.</td></tr>}
                             <tr class="qd-month-total"><td>Total do mês</td>@foreach(var tipo in tipos){<td>@registros.Sum(x=>(long)x.Quantidades.GetValueOrDefault(tipo.Id))</td>}<td>@total</td><td>@registros.Sum(x=>(long)x.AcompParticular)</td><td>@registros.Sum(x=>(long)x.AcompSus)</td><td>@registros.Sum(x=>(long)x.Medicos)</td><td class="qd-no-print"></td></tr>
@@ -84,6 +84,53 @@
             <footer><button type="button" disabled="@Ocupado" @onclick="FecharRegistro">Cancelar</button><button type="button" class="qd-primary" disabled="@(!Pronto||Ocupado)" @onclick="SalvarRegistro">Salvar registro</button></footer>
         </section></div>
     }
+    @if(RegistroParaExcluir is { } excluir)
+    {
+        <div class="qd-overlay qd-no-print" @onkeydown="e=>{if(e.Key==\"Escape\")FecharExclusao();}">
+            <section class="qd-modal qd-delete-modal" role="alertdialog" aria-modal="true" aria-labelledby="qd-delete-title" aria-describedby="qd-delete-description" tabindex="-1">
+                <div class="qd-delete-hero">
+                    <button type="button" class="qd-delete-close" aria-label="Fechar confirmação" disabled="@Ocupado" @onclick="FecharExclusao">×</button>
+                    <svg viewBox="0 0 160 138" class="qd-delete-illustration" aria-hidden="true">
+                        <defs>
+                            <linearGradient id="qd-bin-body" x1="0" x2="1" y1="0" y2=".7"><stop stop-color="#f8fcff"/><stop offset=".45" stop-color="#c8e0fa"/><stop offset="1" stop-color="#77a9e3"/></linearGradient>
+                            <linearGradient id="qd-bin-lid" x1="0" y1="0" x2=".25" y2="1"><stop stop-color="#6ec6ff"/><stop offset=".5" stop-color="#287cde"/><stop offset="1" stop-color="#1456aa"/></linearGradient>
+                            <linearGradient id="qd-bin-slot" x1="0" x2="1"><stop stop-color="#1756a9"/><stop offset="1" stop-color="#559ce9"/></linearGradient>
+                            <linearGradient id="qd-bin-alert" x1="0" y1="0" x2=".7" y2="1"><stop stop-color="#fff0a9"/><stop offset="1" stop-color="#f7aa39"/></linearGradient>
+                        </defs>
+                        <ellipse cx="79" cy="121" rx="60" ry="10" fill="#2165a9" opacity=".12"/>
+                        <path d="M34 44h71l-5 61q-1 10-12 12H52q-11-1-13-12z" fill="url(#qd-bin-body)" stroke="#8cb8e9" stroke-width="1.5"/>
+                        <rect x="48" y="57" width="9" height="44" rx="4.5" fill="url(#qd-bin-slot)"/>
+                        <rect x="65" y="57" width="9" height="44" rx="4.5" fill="url(#qd-bin-slot)"/>
+                        <rect x="82" y="57" width="9" height="44" rx="4.5" fill="url(#qd-bin-slot)"/>
+                        <path d="M57 30v-7q0-7 7-7h12q7 0 7 7v7" stroke="#267cda" stroke-width="8" fill="none" stroke-linejoin="round"/>
+                        <rect x="27" y="30" width="84" height="19" rx="9" fill="url(#qd-bin-lid)"/>
+                        <path d="M37 34h61" stroke="#c2e9ff" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+                        <path d="M117 67q4-7 8 0l24 41q4 8-5 8h-46q-9 0-5-8z" fill="#c67a1a" transform="translate(1 3)"/>
+                        <path d="M117 67q4-7 8 0l24 41q4 8-5 8h-46q-9 0-5-8z" fill="url(#qd-bin-alert)" stroke="#f0a234" stroke-width="2"/>
+                        <path d="M121 81v15" stroke="#8e4a19" stroke-width="5" stroke-linecap="round"/>
+                        <circle cx="121" cy="104" r="2.8" fill="#8e4a19"/>
+                        <path d="M118 25l4-8m5 15l9-3m-6 13h10" stroke="#368fe5" stroke-width="4" stroke-linecap="round"/>
+                    </svg>
+                </div>
+                <div class="qd-delete-body">
+                    <h2 id="qd-delete-title">Excluir lançamento</h2>
+                    <p id="qd-delete-description">Deseja excluir o lançamento de <strong>@excluir.Data.ToString("dd/MM/yyyy")</strong>?</p>
+                    <div class="qd-delete-warning"><span aria-hidden="true">ⓘ</span> Esta ação não poderá ser desfeita.</div>
+                    @if(!string.IsNullOrWhiteSpace(Mensagem))
+                    {
+                        <p class="qd-message" role="alert">@Mensagem</p>
+                    }
+                </div>
+                <footer>
+                    <button type="button" class="qd-delete-cancel" disabled="@Ocupado" @onclick="FecharExclusao">Cancelar</button>
+                    <button type="button" class="qd-delete-confirm" disabled="@(!Pronto||Ocupado)" @onclick="ConfirmarExclusao">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>
+                        @(Ocupado?"Excluindo...":"Excluir")
+                    </button>
+                </footer>
+            </section>
+        </div>
+    }
 }
 else
 {
@@ -121,6 +168,7 @@ else
     private string Mensagem="";
     private Dados Estado=new();
     private Registro? Rascunho;
+    private Registro? RegistroParaExcluir;
     private TipoDieta TipoRascunho=new();
     private sealed class TipoDieta
     {
@@ -216,12 +264,32 @@ else
         if(index<0)novo.Registros.Add(Clone(r));else novo.Registros[index]=Clone(r);
         if(await Persistir(novo)){Mes=new DateTime(r.Data.Year,r.Data.Month,1);Rascunho=null;}
     }
-    private async Task Excluir(Registro dia)
+    private void AbrirExclusao(Registro dia)
     {
-        if(!Pronto||Ocupado)return;
-        if(!await JS.InvokeAsync<bool>("confirm",$"Excluir o lançamento de {dia.Data:dd/MM/yyyy}?"))return;
-        var novo=Clone(Estado);novo.Registros.RemoveAll(x=>x.Data.Date==dia.Data.Date);
-        if(await Persistir(novo))Mensagem="Registro excluído.";
+        if(!Pronto||Ocupado||Rascunho!=null)return;
+        Mensagem="";
+        RegistroParaExcluir=dia;
+    }
+    private void FecharExclusao()
+    {
+        if(Ocupado)return;
+        RegistroParaExcluir=null;
+        if(Pronto)Mensagem="";
+    }
+    private async Task ConfirmarExclusao()
+    {
+        if(!Pronto||Ocupado||RegistroParaExcluir is not {} dia)return;
+        var novo=Clone(Estado);
+        if(novo.Registros.RemoveAll(x=>x.Data.Date==dia.Data.Date)!=1)
+        {
+            Mensagem="Registro não encontrado ou inconsistente. Nenhum lançamento foi excluído.";
+            return;
+        }
+        if(await Persistir(novo))
+        {
+            RegistroParaExcluir=null;
+            Mensagem="Registro excluído.";
+        }
     }
     private void LimparTipo(){TipoRascunho=new TipoDieta{Ordem=Math.Min(999,Estado.Tipos.Select(t=>t.Ordem).DefaultIfEmpty(0).Max()+1)};}
     private void EditarTipo(TipoDieta tipo){TipoRascunho=Clone(tipo);Mensagem="";}
@@ -236,7 +304,7 @@ else
         if(await Persistir(novo)){Mensagem="Dieta salva.";LimparTipo();}
     }
     private async Task FecharConfig(){if(!Ocupado)await FecharConfiguracao.InvokeAsync();}
-    private async Task Imprimir(){if(Pronto&&!Ocupado&&Rascunho==null)await JS.InvokeVoidAsync("print");}
+    private async Task Imprimir(){if(Pronto&&!Ocupado&&Rascunho==null&&RegistroParaExcluir==null)await JS.InvokeVoidAsync("print");}
     private string Csv(List<Registro> registros,List<TipoDieta> tipos)
     {
         static string Esc(string v){if(v.Length>0&&"=+-@\t\r".Contains(v[0]))v="'"+v;return "\""+v.Replace("\"","\"\"")+"\"";}
@@ -272,4 +340,22 @@ else
  .qd-paper .qd-no-print{display:none!important}.qd-print-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid #287bad}.qd-print-heading img{width:80px;height:40px;object-fit:contain}.qd-print-heading small{display:block;font-size:10px;margin-top:3px}.qd-print-heading h2{flex:0 0 100%;font-size:15px;text-align:center;margin:6px 0}
  .qd-table-wrap{overflow:visible!important}.qd-table{font-size:8pt;white-space:normal;width:100%!important}.qd-table th,.qd-table td{font-size:inherit;padding:3px 2px!important;border:1px solid #cad5df;overflow-wrap:normal}.qd-table td.qd-date{white-space:nowrap}.qd-table thead{display:table-header-group}.qd-table tr{break-inside:avoid}.qd-paper{print-color-adjust:exact;-webkit-print-color-adjust:exact}.qd-print-signature{display:block;text-align:center;font-size:10pt;margin-top:28px;break-inside:avoid}
 }
+
+/* Indicadores e confirmação de exclusão — identidade visual SND. */
+.qd-metrics img{width:76px;height:76px;flex:0 0 76px;object-fit:contain}
+.qd-delete-modal{width:min(460px,100%);border:1px solid #dce6f0;border-radius:17px}
+.qd-delete-hero{position:relative;display:flex;justify-content:center;align-items:center;min-height:146px;background:radial-gradient(ellipse at 50% 100%,#bcd6fa 0%,#e7f2ff 68%,#edf5ff 100%);padding:8px 0;border-bottom:1px solid #d8e6f5}
+.qd-delete-illustration{width:148px;height:128px;filter:drop-shadow(0 4px 4px #3a73aa20)}
+.qd-delete-modal .qd-delete-close{position:absolute;right:13px;top:12px;width:33px;height:33px;padding:0;font-size:23px;background:#fff;color:#365a7c;border:1px solid #d7e5f4;border-radius:9px}
+.qd-delete-body{padding:20px 24px 22px;text-align:center;overflow:auto}
+.qd-delete-body h2{margin:0 0 10px;color:#173b60;font-size:22px;font-weight:750;letter-spacing:-.35px}
+.qd-delete-body p{margin:0 0 15px;color:#39566e;font-size:14px;line-height:1.6}
+.qd-delete-warning{display:inline-flex;align-items:center;gap:8px;background:#edf4fd;color:#315e8e;border-radius:9px;padding:10px 13px;font-size:12px;font-weight:600}
+.qd-delete-warning span{font-size:17px}
+.qd-delete-modal footer{background:#fff;gap:9px;padding:15px 20px;border-top:1px solid #e4ecf3}
+.qd-delete-modal button.qd-delete-cancel{background:#f1f5fa;color:#315775;border-color:#dce7f2;min-width:106px}
+.qd-delete-modal button.qd-delete-confirm{background:linear-gradient(115deg,#eb5458,#cc3239);color:#fff;border-color:#ce343b;min-width:112px;box-shadow:0 3px 8px #c4313920}
+.qd-delete-modal button.qd-delete-confirm:not(:disabled):hover{background:#bc2932}
+.qd-delete-modal .qd-message{margin-top:12px;color:#a33339}
+@@media(max-width:650px){.qd-metrics img{width:45px;height:45px;flex-basis:45px}.qd-delete-body{padding:18px 14px}}
 </style>
