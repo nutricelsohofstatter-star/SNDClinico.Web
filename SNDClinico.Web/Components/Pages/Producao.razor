@@ -6409,6 +6409,11 @@
                 <span>Planejamento de cardápios</span>
             </button>
 
+            <button class="@MenuClass("quantitativo-dietas")" title="Quantitativo de dietas" @onclick="AbrirQuantitativoDietas">
+                <span class="prod-nav-icon"><img src="/images/clinico/icone-relatorio-mapa-adulto.png" alt="" /></span>
+                <span>Quantitativo de dietas</span>
+            </button>
+
             <button class="@MenuClass("relatorios")" title="Relatórios" @onclick="AbrirRelatorios">
                 <span class="prod-nav-icon"><img src="/images/relatorios/relatorio-producao.png" alt="" /></span>
                 <span>Relatórios</span>
@@ -7005,6 +7010,10 @@
                 </footer>
             </section>
         }
+            else if (secaoSelecionada == "quantitativo-dietas")
+            {
+                <QuantitativoDietas />
+            }
             else if (secaoSelecionada == "relatorios")
         {
             <section class="reports-page">
@@ -7016,6 +7025,10 @@
                 </header>
 
                 <div class="reports-category-grid">
+                    <button type="button" class="reports-category-card" @onclick="AbrirQuantitativoDietas">
+                        <span class="reports-category-top"><span class="reports-category-icon" aria-hidden="true"><img src="/images/clinico/icone-relatorio-mapa-adulto.png" alt="" /></span><span class="reports-category-copy"><strong>Quantitativo de dietas</strong><small>Consolidado mensal de dietas, acompanhantes e médicos.</small></span></span>
+                        <span class="reports-category-action">Abrir relatório mensal <b>→</b></span>
+                    </button>
                     @foreach (var categoria in CategoriasRelatorio)
                     {
                         <button type="button" class="reports-category-card" @onclick="() => AbrirSeletorRelatorio(categoria.Key)">
@@ -8231,10 +8244,17 @@ else if (secao == "configuracoes")
             <button type="button" class="settings-card settings-card-button" @onclick='() => AbrirModalConfiguracao("categorias")'>
                 <span class="settings-card-icon"><img src="images/icons/ico_tipos_preparacao_3d.png" alt="" /></span><span class="settings-card-copy"><strong>Tipos de preparação</strong><small>Categorias utilizadas nas fichas técnicas.</small></span><b>@CategoriasPreparacao.Count</b><span class="settings-card-action">Configurar →</span>
             </button>
+            <button type="button" class="settings-card settings-card-button" @onclick="() => MostrarConfigQuantitativo=true">
+                <span class="settings-card-icon"><img src="/images/clinico/icone-relatorio-mapa-adulto.png" alt="" /></span><span class="settings-card-copy"><strong>Tipos de dietas hospitalares</strong><small>Gerencie as categorias do quantitativo diário.</small></span><span class="settings-card-action">Configurar →</span>
+            </button>
             <button type="button" class="settings-card settings-card-button" @onclick='() => AbrirModalConfiguracao("unidades")'>
                 <span class="settings-card-icon"><img src="images/icons/ico_unidades_medida_3d.png" alt="" /></span><span class="settings-card-copy"><strong>Unidades de medida</strong><small>Unidades padronizadas no cadastro de alimentos.</small></span><b>@UnidadesMedida.Count</b><span class="settings-card-action">Configurar →</span>
             </button>
         </div>
+        @if (MostrarConfigQuantitativo)
+        {
+            <QuantitativoDietas Configuracao="true" FecharConfiguracao="() => MostrarConfigQuantitativo=false" />
+        }
     </section>
 }
 
@@ -12410,6 +12430,7 @@ else
     {
         "fichas" => "Fichas técnicas",
         "cardapios" => "Planejamento de cardápios",
+        "quantitativo-dietas" => "Quantitativo de dietas",
         "relatorios" => "Relatórios",
         "estoque" => "Estoque Interno do SND",
         "configuracoes" => "Configurações",
@@ -12441,8 +12462,10 @@ else
     private void AbrirFichas() => secaoSelecionada = "fichas";
     private void AbrirCardapios() => secaoSelecionada = "cardapios";
     private void AbrirRelatorios() => secaoSelecionada = "relatorios";
+    private void AbrirQuantitativoDietas() { MostrarConfigQuantitativo=false; secaoSelecionada = "quantitativo-dietas"; }
+    private bool MostrarConfigQuantitativo;
     private void AbrirEstoque() => secaoSelecionada = "estoque";
-    private void AbrirConfiguracoes() => secaoSelecionada = "configuracoes";
+    private void AbrirConfiguracoes() { MostrarConfigQuantitativo=false; secaoSelecionada = "configuracoes"; }
     private string TituloModalConfiguracao => ModalConfiguracaoTipo switch { "refeicoes" => "Refeições por ambiente", "modalidades" => "Modalidades", "responsaveis" => "Responsáveis pelo recebimento", "turmas" => "Turmas da Escolinha", "categorias" => "Tipos de preparação", "unidades" => "Unidades de medida", _ => "Configurações" };
     private string DescricaoModalConfiguracao => ModalConfiguracaoTipo switch { "refeicoes" => "Mantenha os horários e etapas de alimentação separados por ambiente.", "responsaveis" => "Cadastre os nomes que serão selecionados na conferência de recebimentos.", "turmas" => "Gerencie as turmas, faixas etárias e quantidades de crianças.", "categorias" => "Organize as categorias utilizadas nas fichas técnicas.", "unidades" => "Defina as unidades utilizadas no cadastro de alimentos.", _ => "Gerencie as opções disponíveis no SND Produção." };
     private void AbrirModalConfiguracao(string tipo) { ModalConfiguracaoTipo = tipo; ModalConfiguracaoAberto = true; }

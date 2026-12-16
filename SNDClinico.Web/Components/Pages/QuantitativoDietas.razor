@@ -1,0 +1,274 @@
+@using Microsoft.EntityFrameworkCore
+@using SNDClinico.Web.Data
+@using System.Globalization
+@using System.Text.Json
+@using System.Text
+@using Microsoft.AspNetCore.Components
+@inject SndDbContext Db
+@inject IJSRuntime JS
+
+@if (!Configuracao)
+{
+    <section class="qd-page">
+        <header class="qd-heading qd-no-print">
+            <div><h1>Quantitativo de dietas</h1><p>Controle diário das dietas hospitalares, acompanhantes e médicos.</p></div>
+            <button type="button" class="qd-primary" disabled="@(!Pronto || Ocupado)" @onclick="Novo"><img src="/images/clinico/triagem/btn-nova-triagem.png" alt="" /> Novo registro</button>
+        </header>
+        @if (!Pronto)
+        {
+            <div class="qd-panel qd-no-print"><p>@(Ocupado?"Carregando registros…":Mensagem)</p><button type="button" disabled="@Ocupado" @onclick="Carregar">Tentar novamente</button></div>
+        }
+        else
+        {
+            var registros = RegistrosMes;
+            var tipos = TiposMes;
+            var total = registros.Sum(TotalDietas);
+            var acompanhantes = registros.Sum(x => (long)x.AcompParticular + x.AcompSus);
+            <div class="qd-toolbar qd-no-print">
+                <div class="qd-period"><button type="button" aria-label="Mês anterior" @onclick="()=>MoverMes(-1)">‹</button><strong>@Mes.ToString("MMMM yyyy",Pt)</strong><button type="button" aria-label="Próximo mês" @onclick="()=>MoverMes(1)">›</button><button type="button" @onclick="MesAtual">Mês atual</button></div>
+                <div class="qd-actions"><button type="button" @onclick="Imprimir">Imprimir / PDF</button><a class="qd-button" download="@($"quantitativo-dietas-{Mes:yyyy-MM}.csv")" href="@Csv(registros,tipos)">Exportar CSV</a></div>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Mensagem) && Rascunho==null){<p class="qd-message qd-no-print" role="status">@Mensagem</p>}
+            <div class="qd-metrics qd-no-print">
+                <article><img src="/images/clinico/icone-relatorio-mapa-adulto.png" alt="" /><div><span>Dietas registradas</span><strong>@total.ToString("N0",Pt)</strong><small>Inclui NPO</small></div></article>
+                <article><img src="/images/gestao/icone-colaboradores.png" alt="" /><div><span>Acompanhantes</span><strong>@acompanhantes.ToString("N0",Pt)</strong><small>Particular + SUS</small></div></article>
+                <article><img src="/images/clinico/dias-meta.png" alt="" /><div><span>Média diária de dietas</span><strong>@(registros.Count==0?"—":((decimal)total/registros.Count).ToString("N1",Pt))</strong><small>@registros.Count dia(s) registrado(s)</small></div></article>
+                <article><img src="/images/clinico/icone-aceitacao.png" alt="" /><div><span>Previsão de alimentação</span><strong>@registros.Sum(TotalAlimentacao).ToString("N0",Pt)</strong><small>Sem NPO + acompanhantes + médicos</small></div></article>
+            </div>
+            <div class="qd-paper">
+                <div class="qd-print-heading"><img src="/images/clinico/snd-logo.png" alt="SND" /><div><b>HOSPITAL SÃO SEBASTIÃO MÁRTIR</b><small>Serviço de Nutrição e Dietética — SND Produção</small></div><h2>QUANTITATIVO DE DIETAS — @Mes.ToString("MMMM yyyy",Pt).ToUpper(Pt)</h2></div>
+                <div class="qd-table-wrap">
+                    <table class="qd-table">
+                        <thead><tr><th>Data</th>@foreach(var tipo in tipos){<th>@tipo.Nome</th>}<th class="qd-total">Total/dia</th><th>Acomp. part.</th><th>Acomp. SUS</th><th>Médicos</th><th class="qd-no-print">Ações</th></tr></thead>
+                        <tbody>
+                            @foreach(var dia in registros)
+                            {
+                                <tr><td class="qd-date">@dia.Data.ToString("dd/MM/yyyy")</td>@foreach(var tipo in tipos){<td>@dia.Quantidades.GetValueOrDefault(tipo.Id)</td>}<td class="qd-total">@TotalDietas(dia)</td><td>@dia.AcompParticular</td><td>@dia.AcompSus</td><td>@dia.Medicos</td><td class="qd-no-print"><div class="qd-row-actions"><button type="button" disabled="@Ocupado" @onclick="()=>Editar(dia)">Editar</button><button type="button" disabled="@Ocupado" class="qd-danger" @onclick="()=>Excluir(dia)">Excluir</button></div></td></tr>
+                            }
+                            @if(registros.Count==0){<tr><td colspan="@(tipos.Count+6)" class="qd-empty">Nenhum registro neste mês.</td></tr>}
+                            <tr class="qd-month-total"><td>Total do mês</td>@foreach(var tipo in tipos){<td>@registros.Sum(x=>(long)x.Quantidades.GetValueOrDefault(tipo.Id))</td>}<td>@total</td><td>@registros.Sum(x=>(long)x.AcompParticular)</td><td>@registros.Sum(x=>(long)x.AcompSus)</td><td>@registros.Sum(x=>(long)x.Medicos)</td><td class="qd-no-print"></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="qd-note">Total/dia inclui NPO. Acompanhantes e médicos são registrados à parte. Dias não lançados não entram na média.</p>
+                <div class="qd-print-signature">________________________________________<br/>Nutricionista responsável — CRN</div>
+            </div>
+            @if(registros.Count>0)
+            {
+                <section class="qd-panel qd-distribution qd-no-print"><h2>Distribuição mensal das dietas</h2>
+                    @foreach(var item in tipos.Select(t=>new{Tipo=t,Total=registros.Sum(x=>(long)x.Quantidades.GetValueOrDefault(t.Id))}).OrderByDescending(x=>x.Total))
+                    {
+                        var pct=total>0?100m*item.Total/total:0m;
+                        <div class="qd-bar-row"><span>@item.Tipo.Nome</span><div class="qd-track"><div style="@($"width:{pct.ToString("0.##",CultureInfo.InvariantCulture)}%")"></div></div><b>@item.Total</b></div>
+                    }
+                </section>
+            }
+        }
+    </section>
+    @if(Rascunho is { } form)
+    {
+        <div class="qd-overlay"><section class="qd-modal" role="dialog" aria-modal="true" aria-labelledby="qd-title">
+            <header><img src="/images/clinico/snd-logo.png" alt="SND" /><h2 id="qd-title">Produção - @(Editando?"Editar quantitativo":"Registrar quantitativo de dietas")</h2><button type="button" aria-label="Fechar" disabled="@Ocupado" @onclick="FecharRegistro">×</button></header>
+            <div class="qd-modal-body">
+                <div class="qd-form-top"><label>Data do registro<input type="date" @bind="form.Data" disabled="@Editando" /></label><button type="button" disabled="@Ocupado" @onclick="CopiarAnterior">Copiar registro anterior</button></div>
+                <div class="qd-form-panel"><h3>01 · Dietas hospitalares</h3><div class="qd-fields">
+                    @foreach(var tipo in Estado.Tipos.Where(t=>t.Ativo||form.Quantidades.ContainsKey(t.Id)).OrderBy(t=>t.Ordem).ThenBy(t=>t.Nome))
+                    {
+                        <label>@tipo.Nome @if(!tipo.Ativo){<small>(Inativo)</small>}<input type="number" min="0" max="100000" step="1" value="@form.Quantidades.GetValueOrDefault(tipo.Id)" @onchange="e=>AlterarQuantidade(form,tipo.Id,e.Value?.ToString())" /></label>
+                    }
+                </div></div>
+                <div class="qd-form-panel"><h3>02 · Acompanhantes e médicos</h3><div class="qd-fields"><label>Acomp. particular<input type="number" min="0" max="100000" @bind="form.AcompParticular" /></label><label>Acomp. SUS<input type="number" min="0" max="100000" @bind="form.AcompSus" /></label><label>Médicos<input type="number" min="0" max="100000" @bind="form.Medicos" /></label></div></div>
+                <div class="qd-form-summary"><div><small>Total de dietas</small><strong>@TotalDietas(form)</strong></div><div><small>Acompanhantes</small><strong>@((long)form.AcompParticular+form.AcompSus)</strong></div><div><small>Médicos</small><strong>@form.Medicos</strong></div><div><small>Previsão de alimentação</small><strong>@TotalAlimentacao(form)</strong></div></div>
+                @if(!string.IsNullOrWhiteSpace(Mensagem)){<p class="qd-message" role="status">@Mensagem</p>}
+            </div>
+            <footer><button type="button" disabled="@Ocupado" @onclick="FecharRegistro">Cancelar</button><button type="button" class="qd-primary" disabled="@(!Pronto||Ocupado)" @onclick="SalvarRegistro">Salvar registro</button></footer>
+        </section></div>
+    }
+}
+else
+{
+    <div class="qd-overlay"><section class="qd-modal qd-config" role="dialog" aria-modal="true" aria-labelledby="qd-config-title">
+        <header><img src="/images/clinico/snd-logo.png" alt="SND" /><h2 id="qd-config-title">Produção - Tipos de dietas hospitalares</h2><button type="button" aria-label="Fechar" disabled="@Ocupado" @onclick="FecharConfig">×</button></header>
+        <div class="qd-modal-body">
+            @if(Pronto)
+            {
+                <p class="qd-note">Inative tipos que não são mais utilizados. Os lançamentos históricos serão preservados.</p>
+                <div class="qd-form-panel"><h3>@(TipoRascunho.Id==""?"Nova dieta":"Editar dieta")</h3><div class="qd-fields">
+                    <label>Nome<input maxlength="60" @bind="TipoRascunho.Nome" /></label><label>Ordem<input type="number" min="1" max="999" @bind="TipoRascunho.Ordem" /></label>
+                    <label class="qd-check"><input type="checkbox" @bind="TipoRascunho.Ativo" /> Ativa</label>
+                    <label class="qd-check"><input type="checkbox" @bind="TipoRascunho.GeraAlimentacao" disabled="@TipoUsado(TipoRascunho.Id)" /> Gera alimentação</label>
+                </div><div class="qd-actions"><button type="button" @onclick="LimparTipo">Limpar</button><button type="button" class="qd-primary" disabled="@Ocupado" @onclick="SalvarTipo">Salvar dieta</button></div></div>
+                <div class="qd-table-wrap"><table class="qd-table"><thead><tr><th>Ordem</th><th>Dieta</th><th>Gera alimentação</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
+                    @foreach(var tipo in Estado.Tipos.OrderBy(t=>t.Ordem).ThenBy(t=>t.Nome))
+                    {<tr><td>@tipo.Ordem</td><td>@tipo.Nome</td><td>@(tipo.GeraAlimentacao?"Sim":"Não")</td><td>@(tipo.Ativo?"Ativa":"Inativa")</td><td><button type="button" disabled="@Ocupado" @onclick="()=>EditarTipo(tipo)">Editar</button></td></tr>}
+                </tbody></table></div>
+            }
+            else {<button type="button" disabled="@Ocupado" @onclick="Carregar">Tentar carregar novamente</button>}
+            @if(!string.IsNullOrWhiteSpace(Mensagem)){<p class="qd-message" role="status">@Mensagem</p>}
+        </div><footer><button type="button" disabled="@Ocupado" @onclick="FecharConfig">Fechar</button></footer>
+    </section></div>
+}
+@code {
+    [Parameter] public bool Configuracao {get;set;}
+    [Parameter] public EventCallback FecharConfiguracao {get;set;}
+    private static readonly CultureInfo Pt=CultureInfo.GetCultureInfo("pt-BR");
+    private const string Chave="quantitativo-dietas:v1";
+    private static DateTime Hoje=>DateTime.UtcNow.AddHours(-3).Date;
+    private DateTime Mes=new(Hoje.Year,Hoje.Month,1);
+    private bool Pronto,Ocupado,Editando;
+    private string? Versao;
+    private string Mensagem="";
+    private Dados Estado=new();
+    private Registro? Rascunho;
+    private TipoDieta TipoRascunho=new();
+    private sealed class TipoDieta
+    {
+        public string Id {get;set;}="";
+        public string Nome {get;set;}="";
+        public int Ordem {get;set;}=1;
+        public bool Ativo {get;set;}=true;
+        public bool GeraAlimentacao {get;set;}=true;
+    }
+    private sealed class Registro
+    {
+        public DateTime Data {get;set;}=Hoje;
+        public Dictionary<string,int> Quantidades {get;set;}=new();
+        public int AcompParticular {get;set;}
+        public int AcompSus {get;set;}
+        public int Medicos {get;set;}
+    }
+    private sealed class Dados
+    {
+        public List<TipoDieta> Tipos {get;set;}=TiposPadrao();
+        public List<Registro> Registros {get;set;}=new();
+    }
+    private static List<TipoDieta> TiposPadrao()=>new[]{"Livre","Branda","Pastosa","Líquida","Hipossódica","Hiperproteica","DM","IRC","Especial","NPO","Sem glúten","Sem lactose"}.Select((nome,i)=>new TipoDieta{Id="d"+(i+1),Nome=nome,Ordem=i+1,GeraAlimentacao=nome!="NPO"}).ToList();
+    private static T Clone<T>(T value)=>JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value))!;
+    private List<Registro> RegistrosMes=>Estado.Registros.Where(x=>x.Data.Year==Mes.Year&&x.Data.Month==Mes.Month).OrderBy(x=>x.Data).ToList();
+    private List<TipoDieta> TiposMes=>Estado.Tipos.Where(t=>t.Ativo||RegistrosMes.Any(r=>r.Quantidades.ContainsKey(t.Id))).OrderBy(t=>t.Ordem).ThenBy(t=>t.Nome).ToList();
+    private long TotalDietas(Registro r)=>r.Quantidades.Values.Sum(x=>(long)x);
+    private long TotalAlimentacao(Registro r)=>Estado.Tipos.Where(t=>t.GeraAlimentacao).Sum(t=>(long)r.Quantidades.GetValueOrDefault(t.Id))+r.AcompParticular+r.AcompSus+r.Medicos;
+    private bool TipoUsado(string id)=>id!=""&&Estado.Registros.Any(r=>r.Quantidades.ContainsKey(id));
+    protected override async Task OnInitializedAsync()=>await Carregar();
+    private async Task Carregar()
+    {
+        if(Ocupado)return;Ocupado=true;Pronto=false;
+        try
+        {
+            await Db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS snd_production_state (chave text PRIMARY KEY, payload text NOT NULL)");
+            Versao=(await Db.Database.SqlQuery<string>($"SELECT payload AS \"Value\" FROM snd_production_state WHERE chave = {Chave}").ToListAsync()).SingleOrDefault();
+            Estado=Versao==null?new Dados():JsonSerializer.Deserialize<Dados>(Versao)??throw new InvalidOperationException();
+            Pronto=true;Mensagem="";Rascunho=null;LimparTipo();
+        }
+        catch(Exception ex){Console.Error.WriteLine(ex.GetType().Name);Mensagem="Não foi possível carregar o quantitativo. Tente novamente.";}
+        finally{Ocupado=false;}
+    }
+    private async Task<bool> Persistir(Dados novo)
+    {
+        if(!Pronto||Ocupado)return false;Ocupado=true;
+        try
+        {
+            var payload=JsonSerializer.Serialize(novo);
+            var afetadas=Versao==null
+                ?await Db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO snd_production_state (chave,payload) VALUES ({Chave},{payload}) ON CONFLICT (chave) DO NOTHING")
+                :await Db.Database.ExecuteSqlInterpolatedAsync($"UPDATE snd_production_state SET payload={payload} WHERE chave={Chave} AND payload={Versao}");
+            if(afetadas!=1){Pronto=false;Mensagem="Outra sessão alterou os dados. Feche o formulário e recarregue antes de salvar.";return false;}
+            Estado=novo;Versao=payload;Mensagem="Registro salvo.";return true;
+        }
+        catch(Exception ex){Console.Error.WriteLine(ex.GetType().Name);Pronto=false;Mensagem="Não foi possível confirmar a gravação. Recarregue e confira os dados antes de repetir.";return false;}
+        finally{Ocupado=false;}
+    }
+    private void MoverMes(int n){Mes=Mes.AddMonths(n);Mensagem="";}
+    private void MesAtual(){Mes=new DateTime(Hoje.Year,Hoje.Month,1);Mensagem="";}
+    private void Novo()
+    {
+        if(!Pronto||Ocupado)return;
+        Editando=false;Mensagem="";
+        var data=Mes.Year==Hoje.Year&&Mes.Month==Hoje.Month?Hoje:Mes;
+        Rascunho=new Registro{Data=data,Quantidades=Estado.Tipos.Where(t=>t.Ativo).ToDictionary(t=>t.Id,t=>0)};
+    }
+    private void Editar(Registro dia){if(!Pronto||Ocupado)return;Editando=true;Mensagem="";Rascunho=Clone(dia);}
+    private void FecharRegistro(){if(Ocupado)return;Rascunho=null;Mensagem=Pronto?"":Mensagem;}
+    private void AlterarQuantidade(Registro r,string id,string? valor)
+    {
+        if(int.TryParse(valor,out var n)&&n>=0&&n<=100000){r.Quantidades[id]=n;Mensagem="";}
+        else Mensagem="Informe uma quantidade inteira entre 0 e 100.000.";
+    }
+    private void CopiarAnterior()
+    {
+        if(Rascunho is not {} r)return;
+        var anterior=Estado.Registros.Where(x=>x.Data.Date<r.Data.Date).OrderByDescending(x=>x.Data).FirstOrDefault();
+        if(anterior==null){Mensagem="Não há registro anterior à data selecionada.";return;}
+        foreach(var t in Estado.Tipos.Where(t=>t.Ativo))r.Quantidades[t.Id]=anterior.Quantidades.GetValueOrDefault(t.Id);
+        r.AcompParticular=anterior.AcompParticular;r.AcompSus=anterior.AcompSus;r.Medicos=anterior.Medicos;
+        Mensagem=$"Valores de {anterior.Data:dd/MM/yyyy} copiados. Confira antes de salvar.";
+    }
+    private async Task SalvarRegistro()
+    {
+        if(!Pronto||Ocupado||Rascunho is not {} r)return;
+        if(r.Data.Year<1900||r.Data.Date>Hoje||r.Quantidades.Any(x=>x.Value<0||x.Value>100000)||new[]{r.AcompParticular,r.AcompSus,r.Medicos}.Any(x=>x<0||x>100000)){Mensagem="Confira a data (não pode ser futura) e as quantidades inteiras não negativas.";return;}
+        var novo=Clone(Estado);
+        var index=novo.Registros.FindIndex(x=>x.Data.Date==r.Data.Date);
+        if(!Editando&&index>=0){Mensagem="Já existe lançamento nesta data. Feche e utilize Editar na tabela.";return;}
+        if(Editando&&index<0){Mensagem="Registro não encontrado. Recarregue.";return;}
+        r.Data=r.Data.Date;
+        if(index<0)novo.Registros.Add(Clone(r));else novo.Registros[index]=Clone(r);
+        if(await Persistir(novo)){Mes=new DateTime(r.Data.Year,r.Data.Month,1);Rascunho=null;}
+    }
+    private async Task Excluir(Registro dia)
+    {
+        if(!Pronto||Ocupado)return;
+        if(!await JS.InvokeAsync<bool>("confirm",$"Excluir o lançamento de {dia.Data:dd/MM/yyyy}?"))return;
+        var novo=Clone(Estado);novo.Registros.RemoveAll(x=>x.Data.Date==dia.Data.Date);
+        if(await Persistir(novo))Mensagem="Registro excluído.";
+    }
+    private void LimparTipo(){TipoRascunho=new TipoDieta{Ordem=Math.Min(999,Estado.Tipos.Select(t=>t.Ordem).DefaultIfEmpty(0).Max()+1)};}
+    private void EditarTipo(TipoDieta tipo){TipoRascunho=Clone(tipo);Mensagem="";}
+    private async Task SalvarTipo()
+    {
+        if(!Pronto||Ocupado)return;
+        var t=Clone(TipoRascunho);t.Nome=t.Nome.Trim();
+        if(t.Nome.Length==0||t.Nome.Length>60||t.Ordem<1||t.Ordem>999||Estado.Tipos.Any(x=>x.Id!=t.Id&&string.Equals(x.Nome,t.Nome,StringComparison.OrdinalIgnoreCase))){Mensagem="Informe nome único e ordem válida.";return;}
+        var novo=Clone(Estado);var index=novo.Tipos.FindIndex(x=>x.Id==t.Id);
+        if(index<0){t.Id=Guid.NewGuid().ToString("N");novo.Tipos.Add(t);}
+        else {if(TipoUsado(t.Id))t.GeraAlimentacao=novo.Tipos[index].GeraAlimentacao;novo.Tipos[index]=t;}
+        if(await Persistir(novo)){Mensagem="Dieta salva.";LimparTipo();}
+    }
+    private async Task FecharConfig(){if(!Ocupado)await FecharConfiguracao.InvokeAsync();}
+    private async Task Imprimir(){if(Pronto&&!Ocupado&&Rascunho==null)await JS.InvokeVoidAsync("print");}
+    private string Csv(List<Registro> registros,List<TipoDieta> tipos)
+    {
+        static string Esc(string v){if(v.Length>0&&"=+-@\t\r".Contains(v[0]))v="'"+v;return "\""+v.Replace("\"","\"\"")+"\"";}
+        string Linha(IEnumerable<string> v)=>string.Join(";",v.Select(Esc));
+        var linhas=new List<string>{Linha(new[]{"Data"}.Concat(tipos.Select(t=>t.Nome)).Concat(new[]{"Total/dia","Acomp. particular","Acomp. SUS","Médicos"}))};
+        foreach(var r in registros)linhas.Add(Linha(new[]{r.Data.ToString("dd/MM/yyyy")}.Concat(tipos.Select(t=>r.Quantidades.GetValueOrDefault(t.Id).ToString(Pt))).Concat(new[]{TotalDietas(r).ToString(Pt),r.AcompParticular.ToString(Pt),r.AcompSus.ToString(Pt),r.Medicos.ToString(Pt)})));
+        linhas.Add(Linha(new[]{"Total do mês"}.Concat(tipos.Select(t=>registros.Sum(r=>(long)r.Quantidades.GetValueOrDefault(t.Id)).ToString(Pt))).Concat(new[]{registros.Sum(TotalDietas).ToString(Pt),registros.Sum(r=>(long)r.AcompParticular).ToString(Pt),registros.Sum(r=>(long)r.AcompSus).ToString(Pt),registros.Sum(r=>(long)r.Medicos).ToString(Pt)})));
+        return "data:text/csv;charset=utf-8;base64,"+Convert.ToBase64String(Encoding.UTF8.GetBytes("\uFEFF"+string.Join("\r\n",linhas)));
+    }
+}
+<style>
+.qd-page,.qd-modal{font-family:Inter,system-ui,sans-serif;color:#193c57;font-size:13px}
+.qd-page{min-width:0}.qd-page *,.qd-modal *{box-sizing:border-box}
+.qd-heading,.qd-toolbar,.qd-period,.qd-actions,.qd-row-actions,.qd-form-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.qd-heading,.qd-toolbar{justify-content:space-between}
+.qd-heading h1{font-size:30px;letter-spacing:-.6px;margin:0;font-weight:750}.qd-heading p,.qd-note{color:#6c8193;font-size:12px;margin:7px 0 12px}
+.qd-page button,.qd-button,.qd-modal button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #d6e3ee;background:white;border-radius:9px;padding:9px 12px;font:650 12px Inter,system-ui,sans-serif;color:#22618f;cursor:pointer;text-decoration:none;white-space:nowrap}
+.qd-page button.qd-primary,.qd-modal button.qd-primary{background:linear-gradient(110deg,#198bc7,#116baa);border-color:#116baa;color:white}.qd-heading button img{width:24px;height:24px;object-fit:contain}.qd-page button:disabled,.qd-modal button:disabled{opacity:.5;cursor:default}
+.qd-toolbar,.qd-panel,.qd-paper{background:#fff;border:1px solid #dce6ef;border-radius:13px;padding:15px;margin-top:16px}.qd-period strong{min-width:132px;text-align:center;text-transform:capitalize;font-size:15px}.qd-period button{min-height:35px}
+.qd-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}.qd-metrics article{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #dce6ef;border-radius:13px;padding:13px;min-height:105px}.qd-metrics img{width:68px;height:68px;object-fit:contain}.qd-metrics article div{min-width:0}.qd-metrics span,.qd-metrics small{display:block}.qd-metrics span{font-size:12px;font-weight:650}.qd-metrics small{color:#74899a;font-size:10px;margin-top:4px}.qd-metrics strong{font-size:25px;color:#165a85;display:block;margin-top:5px}
+.qd-table-wrap{overflow:auto;max-width:100%;border-radius:9px}.qd-table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}.qd-table th,.qd-table td{padding:10px 7px;border-bottom:1px solid #e0e8ef;text-align:center}.qd-table th{background:#e8f1f8;color:#31536d;font-size:11px;font-weight:700;white-space:normal;line-height:1.3}.qd-table .qd-date{font-weight:650;text-align:left}.qd-table .qd-total{background:#eaf5fc;color:#165a85;font-weight:750}.qd-table tr.qd-month-total td{background:#e4f0fa;color:#174d71;font-weight:750}.qd-row-actions{justify-content:center;gap:5px;flex-wrap:nowrap}.qd-row-actions button{font-size:11px;padding:6px 8px}.qd-page button.qd-danger{color:#a33339;border-color:#f0d8dc}.qd-empty{padding:25px!important;color:#718699}
+.qd-panel h2{font-size:17px;margin:0 0 14px}.qd-distribution{max-width:900px}.qd-bar-row{display:grid;grid-template-columns:115px minmax(0,1fr) 65px;align-items:center;gap:10px;margin:8px 0}.qd-track{height:8px;border-radius:10px;background:#e7edf2;overflow:hidden}.qd-track div{height:100%;background:#2587be;border-radius:10px}.qd-bar-row b{text-align:right}
+.qd-overlay{position:fixed;inset:0;z-index:12000;background:#183b5a77;display:flex;align-items:center;justify-content:center;padding:14px}.qd-modal{background:#fff;width:min(840px,100%);max-height:92vh;border-radius:15px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 60px #173b5540}.qd-modal header{background:linear-gradient(110deg,#e4f0fb,#d8e8f7);display:flex;align-items:center;gap:14px;padding:14px 20px;flex-shrink:0}.qd-modal header img{width:100px;height:42px;object-fit:contain}.qd-modal header h2{flex:1;margin:0;font-size:17px;font-weight:750}.qd-modal header button{font-size:23px;line-height:1;padding:6px 10px}.qd-modal-body{overflow:auto;min-height:0;padding:16px 20px;background:#f5f8fb}.qd-modal footer{padding:12px 20px;display:flex;justify-content:flex-end;gap:8px;border-top:1px solid #dce5ed;flex-shrink:0}
+.qd-form-panel{background:#fff;border:1px solid #dce6ef;border-radius:10px;padding:14px;margin-top:12px}.qd-form-panel h3{font-size:14px;margin:0 0 12px}.qd-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.qd-modal label{display:flex;flex-direction:column;gap:5px;font-weight:650;font-size:12px}.qd-modal label input:not([type=checkbox]){width:100%;min-width:0;padding:9px 10px;border:1px solid #ccdeec;border-radius:8px;background:#fff;color:#183b55;font:inherit;font-size:14px}.qd-modal .qd-check{flex-direction:row;align-items:center;align-self:center}.qd-form-top{align-items:flex-end}.qd-form-top label{min-width:180px}
+.qd-form-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;background:#e7f2fb;padding:15px;border-radius:10px;margin-top:12px}.qd-form-summary small{display:block;font-size:11px;color:#52718a}.qd-form-summary strong{font-size:23px;color:#185b87}.qd-message{padding:10px;background:#edf4fb;border:1px solid #d0e3f1;border-radius:8px;color:#275474;margin:10px 0}.qd-config .qd-actions{justify-content:flex-end;margin-top:12px}.qd-config .qd-table-wrap{margin-top:14px;background:#fff}
+.qd-print-heading,.qd-print-signature{display:none}
+@@media(max-width:1100px){.qd-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@@media(max-width:650px){.qd-fields,.qd-form-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.qd-metrics img{width:45px;height:45px}.qd-metrics article{padding:8px}.qd-modal header img{width:75px}.qd-modal header h2{font-size:14px}.qd-heading h1{font-size:24px}}
+@@page qd-landscape{size:A4 landscape;margin:9mm}
+@@media print{
+ body:has(.qd-paper) *:not(.qd-paper):not(.qd-paper *):not(:has(.qd-paper)){display:none!important}
+ body:has(.qd-paper),body:has(.qd-paper) *:has(.qd-paper){display:block!important;position:static!important;min-width:0!important;min-height:0!important;width:auto!important;height:auto!important;max-width:none!important;max-height:none!important;overflow:visible!important;padding:0!important;margin:0!important;background:white!important;border:0!important;box-shadow:none!important;transform:none!important}
+ .qd-paper{page:qd-landscape;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;font-family:Arial,sans-serif;color:#173b55}
+ .qd-paper .qd-no-print{display:none!important}.qd-print-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid #287bad}.qd-print-heading img{width:80px;height:40px;object-fit:contain}.qd-print-heading small{display:block;font-size:10px;margin-top:3px}.qd-print-heading h2{flex:0 0 100%;font-size:15px;text-align:center;margin:6px 0}
+ .qd-table-wrap{overflow:visible!important}.qd-table{font-size:8pt;white-space:normal;width:100%!important}.qd-table th,.qd-table td{font-size:inherit;padding:3px 2px!important;border:1px solid #cad5df;overflow-wrap:normal}.qd-table td.qd-date{white-space:nowrap}.qd-table thead{display:table-header-group}.qd-table tr{break-inside:avoid}.qd-paper{print-color-adjust:exact;-webkit-print-color-adjust:exact}.qd-print-signature{display:block;text-align:center;font-size:10pt;margin-top:28px;break-inside:avoid}
+}
+</style>
