@@ -121,6 +121,10 @@
                         </div>
                     </article>
 
+                    <article class="clinical-card " role="button" tabindex="0" @onclick='() => OpenRestoView("indicadores")' @onkeydown='e => HandleRestoKey(e, "indicadores")'>
+                        <div class="clinical-card-top"><div class="clinical-symbol"><img src="images/clinico/icone-dietas-registradas.png" alt="" /></div><div class="clinical-card-copy"><h2>Resto-ingesta</h2><p>Desperdício alimentar por unidade, refeição e intervenção.</p></div></div>
+                        <div class="clinical-card-action"><span class="indicator-card-link">Ver indicadores gerais <span>→</span></span></div>
+                    </article>
                     <article class="clinical-card @(SelectedIndicator == "npo" ? "selected" : "")"
                              role="button" tabindex="0"
                              @onclick='() => SelectIndicator("npo")'
@@ -527,6 +531,10 @@
             {
                 <div class="page-heading indicators-heading"><div><h1>Relatórios</h1><p>Consulte, imprima e salve os registros da assistência nutricional em PDF.</p></div></div>
                 <section class="clinical-cards" aria-label="Relatórios da assistência nutricional">
+                    <article class="clinical-card " role="button" tabindex="0" @onclick='() => OpenRestoView("relatorios")' @onkeydown='e => HandleRestoKey(e, "relatorios")'>
+                        <div class="clinical-card-top"><div class="clinical-symbol"><img src="images/clinico/icone-dietas-registradas.png" alt="" /></div><div class="clinical-card-copy"><h2>Resto-ingesta</h2><p>Avaliações de resto-ingesta e histórico de pesagens por leito.</p></div></div>
+                        <div class="clinical-card-action"><span class="indicator-card-link">Gerar relatório <span>→</span></span></div>
+                    </article>
                     @foreach (var report in ClinicalReportCards)
                     {
                         <article class="clinical-card" role="button" tabindex="0" @onclick="() => OpenClinicalReport(report.Key)" @onkeydown="e => HandleClinicalReportKey(e, report.Key)">
@@ -1179,6 +1187,10 @@
                     <div class="fasting-note">Os registros exibidos são demonstrativos. A integração com a triagem e os dados de internação será realizada posteriormente.</div>
                 </div>
             }
+            else if (ActiveSection == "resto-ingesta")
+            {
+                <RestoIngesta @key="RestoView" View="@RestoView" Unidades="@BedUnits.Where(u=>u.Active).Select(u=>u.Name).ToArray()" />
+            }
             else if (ActiveSection == "aceitacao")
             {
                 <div class="acceptance-page">
@@ -1265,6 +1277,10 @@
                         </div>
                     </div>
                     <section class="clinical-cards settings-cards" aria-label="Categorias de configurações clínicas">
+                    <article class="clinical-card settings-category-card" role="button" tabindex="0" @onclick='() => OpenRestoView("configuracoes")' @onkeydown='e => HandleRestoKey(e, "configuracoes")'>
+                        <div class="clinical-card-top"><div class="clinical-symbol"><img src="images/clinico/icone-dietas-registradas.png" alt="" /></div><div class="clinical-card-copy"><h2>Resto-ingesta</h2><p>Meta institucional, tara padrão e opções de avaliação.</p></div></div>
+                        <div class="clinical-card-action"><span class="indicator-card-link">Gerenciar opções <span>→</span></span></div>
+                    </article>
                         @foreach (var group in ClinicalSettingGroups.Where(x =>
                             x.Title != "Métodos de triagem" &&
                             x.Title != "Nível de assistência" &&
@@ -5805,6 +5821,7 @@
         new("mapa-adulto", "Mapa de dietas adulto", "images/clinico/menu/icone-menu-mapa-dietas-adulto.png", "Consulte a distribuição de dietas dos pacientes adultos."),
         new("mapa-pediatrico", "Mapa de dietas pediátrico", "images/clinico/menu/icone-menu-mapa-dietas-pediatrico.png", "Consulte a distribuição de dietas dos pacientes pediátricos."),
         new("aceitacao", "Aceitação alimentar", "images/clinico/menu/icone-menu-aceitacao-alimentar.png", "Registre e acompanhe a aceitação das refeições."),
+        new("resto-ingesta", "Resto-ingesta", "images/clinico/icone-dietas-registradas.png", "Avalie o desperdício alimentar por unidade e leito."),
         new("npo", "NPO", "images/clinico/menu/icone-menu-npo.png", "Monitore pacientes em jejum e o tempo de permanência em NPO."),
         new("jejum", "Abreviação de jejum", "images/clinico/menu/icone-menu-abreviacao-jejum.png", "Acompanhe a abreviação do jejum no pré-operatório."),
         new("relatorios", "Relatórios", "images/clinico/registros-mapa.png", "Impressão dos registros da assistência nutricional."),
@@ -5812,7 +5829,10 @@
         new("configuracoes", "Configurações", "images/clinico/menu/icone-menu-configuracoes.png", "Área de configuração dos parâmetros do sistema.")
     }; private string CurrentTitle => MenuItems.FirstOrDefault(x => x.Key == ActiveSection)?.Label ?? "SND Clínico";
     private string CurrentDescription => MenuItems.FirstOrDefault(x => x.Key == ActiveSection)?.Description ?? "";
-    private void SelectSection(string key) { CloseClinicalReport(); OpenSharedActionId = 0; ActiveSection = key; ShowCalculatorModal = false; ToastMessage = ""; }
+    private string RestoView = "registros";
+    private void OpenRestoView(string view) { SelectSection("resto-ingesta"); RestoView=view; }
+    private void HandleRestoKey(KeyboardEventArgs e,string view) { if(e.Key is "Enter" or " ")OpenRestoView(view); }
+    private void SelectSection(string key) { CloseClinicalReport(); CloseIndicatorModal(); OpenSharedActionId = 0; ActiveSection = key; RestoView="registros"; ShowCalculatorModal = false; ToastMessage = ""; }
     private void ReturnToHome() => Navigation.NavigateTo("/");
     private void SelectIndicator(string key) { NutritionEvolutionFilter = "Todos"; SelectedIndicator = key; }
     private void CloseIndicatorModal() { SelectedIndicator = null; }

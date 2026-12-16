@@ -1,0 +1,373 @@
+@using System.Globalization
+@using System.Text
+@using System.Text.Json
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components
+@using Microsoft.JSInterop
+@using SNDClinico.Web.Data
+@inject SndDbContext Db
+@inject IJSRuntime JS
+
+<section class="ri-page">
+    <div class="ri-heading ri-screen">
+        <div><h1>Resto-ingesta</h1><p>Monitoramento do desperdício alimentar dos pacientes internados.</p></div>
+        @if(Pronto && Modo!="configuracoes")
+        {
+            <button type="button" class="ri-primary" disabled="@Ocupado" @onclick="Novo"><img src="/images/clinico/triagem/btn-nova-triagem.png" alt="" /> Nova avaliação</button>
+        }
+    </div>
+    <div class="ri-tabs ri-screen">
+        @foreach(var tab in Tabs)
+        {
+            <button type="button" class="@(Modo==tab.Key?"ri-active":"")" disabled="@(Ocupado||Edicao!=null||Exclusao!=null)" @onclick="()=>TrocarModo(tab.Key)">@tab.Value</button>
+        }
+    </div>
+    @if(!Pronto)
+    {
+        <div class="ri-panel ri-screen"><p>@(Ocupado?"Carregando avaliações…":Mensagem)</p><button type="button" disabled="@Ocupado" @onclick="Carregar">Recarregar</button></div>
+    }
+    else if(Modo=="configuracoes")
+    {
+        <div class="ri-panel ri-screen">
+            <h2>Parâmetros de resto-ingesta</h2>
+            <p>As unidades de internação utilizam o cadastro de Unidades e leitos do Clínico. Também é possível informar uma unidade manualmente.</p>
+            <div class="ri-fields">
+                <label>Meta institucional máxima (%)<input type="number" min="0" max="100" step="0.1" @bind="Config.Meta" /><small>Deixe em branco se não houver meta definida.</small></label>
+                <label>Tara padrão do recipiente (g)<input type="number" min="0" max="5000" step="1" @bind="Config.Tara" /><small>Pode ser alterada em cada avaliação.</small></label>
+                <label>Método padrão<select @bind="Config.Metodo"><option value="individual">Peso inicial individual</option><option value="padrao">Peso inicial padrão</option></select></label>
+            </div>
+            <label>Refeições disponíveis (uma por linha)<textarea rows="5" @bind="Config.Refeicoes"></textarea></label>
+            <label>Intervenções sugeridas (uma por linha)<textarea rows="5" @bind="Config.Intervencoes"></textarea></label>
+            <label>Motivos de desperdício sugeridos (um por linha)<textarea rows="5" @bind="Config.Motivos"></textarea></label>
+            <div class="ri-actions"><button type="button" class="ri-primary" disabled="@Ocupado" @onclick="SalvarConfig">Salvar configurações</button></div>
+        </div>
+    }
+    else
+    {
+        var lista=Filtradas;
+        var servido=lista.Sum(Servido);
+        var resto=lista.Sum(Resto);
+        var leitos=lista.Sum(x=>x.Leitos.Count);
+        var indice=Percentual(resto,servido);
+        <div class="ri-panel ri-filter ri-screen">
+            <label>Data inicial<input type="date" @bind="Inicio" /></label>
+            <label>Data final<input type="date" @bind="Fim" /></label>
+            <label>Unidade<select @bind="FiltroUnidade"><option value="">Todas</option>@foreach(var u in UnidadesDisponiveis){<option value="@u">@u</option>}</select></label>
+            <label>Refeição<select @bind="FiltroRefeicao"><option value="">Todas</option>@foreach(var f in RefeicoesDisponiveis){<option value="@f">@f</option>}</select></label>
+            <button type="button" @onclick="MesAtual">Mês atual</button>
+            <button type="button" disabled="@Ocupado" @onclick="Carregar">Atualizar</button>
+        </div>
+        @if(Inicio.Date>Fim.Date){<p class="ri-message ri-screen" role="alert">A data inicial deve ser anterior ou igual à data final.</p>}
+        <div class="ri-metrics ri-screen">
+            <article><img src="/images/clinico/icone-relatorio-triagem.png" alt="" /><div><span>Avaliações realizadas</span><strong>@lista.Count</strong><small>@leitos pesagens por leito</small></div></article>
+            <article><img src="/images/clinico/icone-dietas-registradas.png" alt="" /><div><span>Alimentos servidos</span><strong>@Kg(servido)</strong></div></article>
+            <article><img src="/images/clinico/triagem/icone-excluir-registro-3d.svg" alt="" /><div><span>Resto alimentar</span><strong>@Kg(resto)</strong><small>@(leitos>0?Gramas(resto/leitos)+" por leito":"—")</small></div></article>
+            <article><img src="/images/clinico/icone-media-diaria-dietas.png" alt="" /><div><span>Índice de resto-ingesta</span><strong class="@CorMeta(indice)">@Pct(indice)</strong><small>@TextoMeta(indice)</small></div></article>
+        </div>
+        @if(Modo=="registros")
+        {
+            <div class="ri-panel ri-screen">
+                <h2>Histórico de avaliações</h2>
+                <div class="ri-table-wrap"><table class="ri-table"><thead><tr><th>Data</th><th>Unidade</th><th>Refeição</th><th>Leitos</th><th>Servido (g)</th><th>Resto (g)</th><th>Resto-ingesta</th><th>Intervenção</th><th>Ações</th></tr></thead><tbody>
+                    @foreach(var a in lista)
+                    {
+                        <tr><td class="ri-nowrap">@a.Data.ToString("dd/MM/yyyy")</td><td>@a.Unidade</td><td>@a.Refeicao</td><td>@a.Leitos.Count</td><td>@Num(Servido(a))</td><td>@Num(Resto(a))</td><td><b class="@CorMeta(Percentual(Resto(a),Servido(a)))">@Pct(Percentual(Resto(a),Servido(a)))</b></td><td>@Etapa(a)</td><td><div class="ri-actions"><button type="button" @onclick="()=>Visualizar(a)">Ver</button><button type="button" @onclick="()=>Editar(a)">Editar</button><button type="button" class="ri-danger" @onclick="()=>AbrirExclusao(a)">Excluir</button></div></td></tr>
+                    }
+                    @if(lista.Count==0){<tr><td colspan="9" class="ri-empty">Nenhuma avaliação no período selecionado.</td></tr>}
+                </tbody></table></div>
+            </div>
+        }
+        else if(Modo=="indicadores")
+        {
+            <div class="ri-grid ri-screen">
+                <div class="ri-panel"><h2>Resto-ingesta por unidade</h2>
+                    @foreach(var g in lista.GroupBy(x=>x.Unidade).OrderBy(x=>x.Key))
+                    {
+                        var p=Percentual(g.Sum(Resto),g.Sum(Servido));
+                        <div class="ri-bar"><span>@g.Key</span><div class="ri-track"><i class="@CorMeta(p)" style="@Largura(p)"></i></div><b>@Pct(p)</b></div>
+                    }
+                    @if(lista.Count==0){<p>Nenhuma avaliação registrada.</p>}
+                </div>
+                <div class="ri-panel"><h2>Resto-ingesta por refeição</h2>
+                    @foreach(var g in lista.GroupBy(x=>x.Refeicao).OrderBy(x=>x.Key))
+                    {
+                        var p=Percentual(g.Sum(Resto),g.Sum(Servido));
+                        <div class="ri-bar"><span>@g.Key</span><div class="ri-track"><i class="@CorMeta(p)" style="@Largura(p)"></i></div><b>@Pct(p)</b></div>
+                    }
+                </div>
+                <div class="ri-panel"><h2>Evolução mensal</h2>
+                    @foreach(var g in lista.GroupBy(x=>new DateTime(x.Data.Year,x.Data.Month,1)).OrderBy(x=>x.Key))
+                    {
+                        var p=Percentual(g.Sum(Resto),g.Sum(Servido));
+                        <div class="ri-bar"><span>@g.Key.ToString("MMM yyyy",Pt)</span><div class="ri-track"><i class="@CorMeta(p)" style="@Largura(p)"></i></div><b>@Pct(p)</b></div>
+                    }
+                    <small>Percentuais calculados pela soma dos pesos, não pela média simples.</small>
+                </div>
+                <div class="ri-panel"><h2>Aceitação e desperdício</h2><div class="ri-summary">
+                    <div><small>Consumido</small><strong>@Kg(servido-resto)</strong></div>
+                    <div><small>Aceitação por peso</small><strong>@Pct(servido>0&&indice.HasValue?100m-indice.Value:null)</strong></div>
+                    <div><small>Avaliações na meta</small><strong>@(Estado.Config.Meta.HasValue?lista.Count(x=>Percentual(Resto(x),Servido(x)) is decimal p&&p<=Estado.Config.Meta.Value).ToString():"—")</strong></div>
+                </div></div>
+            </div>
+            <div class="ri-panel ri-screen"><h2>Evolução das intervenções</h2><p>Compare avaliações da mesma unidade, refeição e identificação de acompanhamento.</p>
+                @foreach(var grupo in lista.Where(x=>x.Campanha.Trim()!=""&&x.Etapa>0).GroupBy(x=>new{x.Unidade,x.Refeicao,x.Campanha}).OrderBy(x=>x.Key.Unidade).ThenBy(x=>x.Key.Campanha))
+                {
+                    var fases=grupo.GroupBy(x=>x.Etapa).OrderBy(x=>x.Key).ToList();
+                    var primeiro=Percentual(fases[0].Sum(Resto),fases[0].Sum(Servido));
+                    var ultimo=Percentual(fases[^1].Sum(Resto),fases[^1].Sum(Servido));
+                    <div class="ri-interv"><h3>@grupo.Key.Unidade · @grupo.Key.Refeicao · @grupo.Key.Campanha</h3>
+                        @foreach(var fase in fases)
+                        {
+                            var p=Percentual(fase.Sum(Resto),fase.Sum(Servido));
+                            <div class="ri-bar"><span>@(fase.Key)ª avaliação</span><div class="ri-track"><i class="@CorMeta(p)" style="@Largura(p)"></i></div><b>@Pct(p)</b></div>
+                        }
+                        @if(fases.Count>1 && primeiro.HasValue && ultimo.HasValue){<small>Variação: @((ultimo.Value-primeiro.Value).ToString("0.00",Pt)) pontos percentuais. @(primeiro.Value>0?"Redução relativa: "+((primeiro.Value-ultimo.Value)/primeiro.Value*100m).ToString("0.0",Pt)+"%.":"")</small>}
+                    </div>
+                }
+                @if(!lista.Any(x=>x.Campanha.Trim()!=""&&x.Etapa>0)){<p>Informe uma identificação de acompanhamento e a etapa ao registrar as avaliações para comparar intervenções.</p>}
+            </div>
+        }
+        else if(Modo=="relatorios")
+        {
+            <div class="ri-panel ri-screen ri-report-actions"><label>Detalhamento<select @bind="Detalhar"><option value="false">Consolidado por avaliação</option><option value="true">Pesagens por leito</option></select></label><button type="button" @onclick="Imprimir">Imprimir / Salvar PDF</button><a class="ri-button" download="resto-ingesta.csv" href="@Csv(lista)">Exportar CSV</a></div>
+            <article class="ri-paper">
+                <header class="ri-report-head"><img src="/images/clinico/snd-logo.png" alt="SND" /><div><h2>Relatório de resto-ingesta</h2><p>@Inicio.ToString("dd/MM/yyyy") a @Fim.ToString("dd/MM/yyyy") · @(FiltroUnidade==""?"Todas as unidades":FiltroUnidade) · @(FiltroRefeicao==""?"Todas as refeições":FiltroRefeicao)</p></div></header>
+                <p>@lista.Count avaliações · @leitos pesagens · Servido: @Kg(servido) · Resto: @Kg(resto) · Índice: @Pct(indice)</p>
+                <div class="ri-table-wrap"><table class="ri-table"><thead><tr><th>Data</th><th>Unidade</th><th>Refeição</th><th>@(Detalhar?"Leito":"Leitos")</th><th>Servido (g)</th><th>Resto (g)</th><th>Consumido (g)</th><th>Resto-ingesta</th><th>Intervenção</th></tr></thead><tbody>
+                    @foreach(var a in lista)
+                    {
+                        @if(Detalhar)
+                        {
+                            @foreach(var l in a.Leitos){<tr><td>@a.Data.ToString("dd/MM/yyyy")</td><td>@a.Unidade</td><td>@a.Refeicao</td><td>@l.Leito</td><td>@Num(ServidoLeito(a,l))</td><td>@Num(RestoLeito(a,l))</td><td>@Num(ServidoLeito(a,l)-RestoLeito(a,l))</td><td>@Pct(Percentual(RestoLeito(a,l),ServidoLeito(a,l)))</td><td>@Etapa(a)</td></tr>}
+                        }
+                        else {<tr><td>@a.Data.ToString("dd/MM/yyyy")</td><td>@a.Unidade</td><td>@a.Refeicao</td><td>@a.Leitos.Count</td><td>@Num(Servido(a))</td><td>@Num(Resto(a))</td><td>@Num(Servido(a)-Resto(a))</td><td>@Pct(Percentual(Resto(a),Servido(a)))</td><td>@Etapa(a)</td></tr>}
+                    }
+                    @if(lista.Count==0){<tr><td colspan="9">Nenhum registro encontrado.</td></tr>}
+                    <tr class="ri-total"><td colspan="3">Total</td><td>@leitos</td><td>@Num(servido)</td><td>@Num(resto)</td><td>@Num(servido-resto)</td><td>@Pct(indice)</td><td></td></tr>
+                </tbody></table></div>
+                <p class="ri-signature">____________________________________<br/>Nutricionista responsável — CRN</p>
+            </article>
+        }
+    }
+    @if(!string.IsNullOrWhiteSpace(Mensagem)&&Pronto&&Edicao==null&&Exclusao==null){<p class="ri-message ri-screen" role="status">@Mensagem</p>}
+</section>
+
+@if(Edicao is { } aForm)
+{
+    <div class="ri-overlay ri-screen"><section class="ri-modal" role="dialog" aria-modal="true" aria-labelledby="ri-form-title">
+        <header><img src="/images/clinico/snd-logo.png" alt="SND"/><h2 id="ri-form-title">Clínico - @(SomenteVer?"Avaliação de resto-ingesta":Editando?"Editar avaliação":"Nova avaliação de resto-ingesta")</h2><button type="button" disabled="@Ocupado" @onclick="FecharForm" aria-label="Fechar">×</button></header>
+        <div class="ri-modal-body">
+            <fieldset disabled="@(SomenteVer||Ocupado)">
+                <div class="ri-form-panel"><h3>Identificação da avaliação</h3>
+                    <div class="ri-fields">
+                        <label>Data<input type="date" @bind="aForm.Data"/></label>
+                        <label>Unidade<input list="ri-unidades" maxlength="100" @bind="aForm.Unidade"/><datalist id="ri-unidades">@foreach(var u in UnidadesDisponiveis){<option value="@u"></option>}</datalist></label>
+                        <label>Refeição<select @bind="aForm.Refeicao"><option value="">Selecione</option>@foreach(var f in RefeicoesDisponiveis.Append(aForm.Refeicao).Where(x=>x!="").Distinct(StringComparer.OrdinalIgnoreCase)){<option value="@f">@f</option>}</select></label>
+                        <label>Método de pesagem<select @bind="aForm.Metodo"><option value="individual">Peso inicial por leito</option><option value="padrao">Peso inicial padrão</option></select></label>
+                        <label>Tara comum (g)<input type="number" min="0" max="5000" step="0.1" @bind="aForm.Tara"/></label>
+                        @if(aForm.Metodo=="padrao"){<label>Peso bruto inicial padrão (g)<input type="number" min="0" max="20000" step="0.1" @bind="aForm.PesoPadrao"/></label>}
+                    </div>
+                    <small>Informe pesos brutos, incluindo o recipiente. A tara será descontada automaticamente. Se houver recipientes diferentes, utilize avaliações separadas.</small>
+                </div>
+                <div class="ri-form-panel">
+                    <div class="ri-heading"><h3>Pesagens por leito</h3><button type="button" @onclick="AdicionarLeito">+ Adicionar leito</button></div>
+                    <div class="ri-table-wrap"><table class="ri-table ri-input-table"><thead><tr><th>Leito</th><th>Peso inicial (g)</th><th>Peso final (g)</th><th>Servido (g)</th><th>Resto (g)</th><th>Resto (%)</th><th>Ações</th></tr></thead><tbody>
+                        @foreach(var l in aForm.Leitos)
+                        {
+                            <tr @key="l.Id"><td><input maxlength="40" aria-label="Leito" @bind="l.Leito"/></td>
+                                <td>@if(aForm.Metodo=="padrao"){<span>@(aForm.PesoPadrao.HasValue?Num(aForm.PesoPadrao.Value):"—")</span>}else{<input type="number" min="0" max="20000" step="0.1" aria-label="Peso inicial" @bind="l.Inicial"/>}</td>
+                                <td><input type="number" min="0" max="20000" step="0.1" aria-label="Peso final" @bind="l.Final"/></td>
+                                <td>@(PesoValido(aForm,l)?Num(ServidoLeito(aForm,l)):"—")</td><td>@(PesoValido(aForm,l)?Num(RestoLeito(aForm,l)):"—")</td><td>@(PesoValido(aForm,l)?Pct(Percentual(RestoLeito(aForm,l),ServidoLeito(aForm,l))):"—")</td>
+                                <td><button type="button" class="ri-danger" @onclick="()=>RemoverLeito(l)">Remover</button></td>
+                            </tr>
+                        }
+                    </tbody></table></div>
+                </div>
+                <div class="ri-form-panel">
+                    <h3>Intervenção e observações</h3><div class="ri-fields">
+                        <label>Identificação do acompanhamento<input maxlength="100" @bind="aForm.Campanha" placeholder="Ex.: Adequação de porções"/></label>
+                        <label>Etapa<select @bind="aForm.Etapa"><option value="0">Sem comparação</option>@for(int i=1;i<=10;i++){<option value="@i">@(i)ª avaliação</option>}</select></label>
+                        <label>Intervenção realizada<input maxlength="200" list="ri-intervencoes" @bind="aForm.Intervencao"/><datalist id="ri-intervencoes">@foreach(var v in Linhas(Estado.Config.Intervencoes)){<option value="@v"></option>}</datalist></label>
+                        <label>Motivo observado<input maxlength="200" list="ri-motivos" @bind="aForm.Motivo"/><datalist id="ri-motivos">@foreach(var v in Linhas(Estado.Config.Motivos)){<option value="@v"></option>}</datalist></label>
+                    </div><label>Observações<textarea maxlength="2000" rows="3" @bind="aForm.Observacoes"></textarea></label>
+                </div>
+            </fieldset>
+            @{
+                var validos=aForm.Leitos.Where(l=>PesoValido(aForm,l)).ToList();
+                var s=validos.Sum(l=>ServidoLeito(aForm,l));
+                var r=validos.Sum(l=>RestoLeito(aForm,l));
+            }
+            <div class="ri-summary"><div><small>Leitos com pesos válidos</small><strong>@validos.Count / @aForm.Leitos.Count</strong></div><div><small>Servido</small><strong>@Gramas(s)</strong></div><div><small>Resto</small><strong>@Gramas(r)</strong></div><div><small>Consumido</small><strong>@Gramas(s-r)</strong></div><div><small>Resto-ingesta</small><strong class="@CorMeta(Percentual(r,s))">@Pct(Percentual(r,s))</strong></div></div>
+            @if(!string.IsNullOrWhiteSpace(Mensagem)){<p class="ri-message" role="alert">@Mensagem</p>}
+        </div>
+        <footer><button type="button" disabled="@Ocupado" @onclick="FecharForm">@(SomenteVer?"Fechar":"Cancelar")</button>@if(!SomenteVer){<button type="button" class="ri-primary" disabled="@(!Pronto||Ocupado)" @onclick="Salvar">Salvar avaliação</button>}</footer>
+    </section></div>
+}
+@if(Exclusao is { } apagar)
+{
+    <div class="ri-overlay ri-screen"><section class="ri-modal ri-delete" role="alertdialog" aria-modal="true" aria-labelledby="ri-delete-title">
+        <div class="ri-delete-hero"><img src="/images/clinico/triagem/icone-excluir-registro-3d.svg" alt=""/></div>
+        <div class="ri-delete-copy"><h2 id="ri-delete-title">Excluir avaliação</h2><p>Deseja excluir a avaliação de <b>@apagar.Unidade</b>, realizada em <b>@apagar.Data.ToString("dd/MM/yyyy")</b>?</p><p>Esta ação não poderá ser desfeita.</p>@if(!string.IsNullOrWhiteSpace(Mensagem)){<p class="ri-message" role="alert">@Mensagem</p>}</div>
+        <footer><button type="button" disabled="@Ocupado" @onclick="FecharExclusao">Cancelar</button><button type="button" class="ri-delete-button" disabled="@(!Pronto||Ocupado)" @onclick="ConfirmarExclusao">Excluir avaliação</button></footer>
+    </section></div>
+}
+
+@code {
+    [Parameter] public string View {get;set;}="registros";
+    [Parameter] public string[] Unidades {get;set;}=Array.Empty<string>();
+    private static readonly CultureInfo Pt=CultureInfo.GetCultureInfo("pt-BR");
+    private static DateTime Hoje=>DateTime.UtcNow.AddHours(-3).Date;
+    private static readonly KeyValuePair<string,string>[] Tabs=new[]{new KeyValuePair<string,string>("registros","Avaliações"),new("indicadores","Indicadores"),new("relatorios","Relatórios"),new("configuracoes","Configurações")};
+    private const string Chave="resto-ingesta:v1";
+    private string Modo="registros",Mensagem="",FiltroUnidade="",FiltroRefeicao="";
+    private bool Pronto,Ocupado,SomenteVer,Editando,Detalhar;
+    private string? Versao;
+    private DateTime Inicio=new(Hoje.Year,Hoje.Month,1),Fim=Hoje;
+    private EstadoResto Estado=new();
+    private Parametros Config=new();
+    private Avaliacao? Edicao,Exclusao;
+    private sealed class Parametros
+    {
+        public decimal? Meta {get;set;}
+        public decimal Tara {get;set;}
+        public string Metodo {get;set;}="individual";
+        public string Refeicoes {get;set;}="Desjejum\nAlmoço\nLanche da tarde\nJantar\nCeia";
+        public string Intervencoes {get;set;}="Adequação das porções\nAlteração do cardápio\nAdequação da temperatura\nApresentação dos alimentos";
+        public string Motivos {get;set;}="Baixa aceitação\nPorção excessiva\nTemperatura inadequada\nPreferência alimentar";
+    }
+    private sealed class Avaliacao
+    {
+        public string Id {get;set;}=Guid.NewGuid().ToString("N");
+        public DateTime Data {get;set;}=Hoje;
+        public string Unidade {get;set;}="";
+        public string Refeicao {get;set;}="";
+        public string Metodo {get;set;}="individual";
+        public decimal Tara {get;set;}
+        public decimal? PesoPadrao {get;set;}
+        public string Campanha {get;set;}="";
+        public string Intervencao {get;set;}="";
+        public string Motivo {get;set;}="";
+        public string Observacoes {get;set;}="";
+        public int Etapa {get;set;}
+        public List<Pesagem> Leitos {get;set;}=new();
+    }
+    private sealed class Pesagem
+    {
+        public string Id {get;set;}=Guid.NewGuid().ToString("N");
+        public string Leito {get;set;}="";
+        public decimal? Inicial {get;set;}
+        public decimal? Final {get;set;}
+    }
+    private sealed class EstadoResto
+    {
+        public Parametros Config {get;set;}=new();
+        public List<Avaliacao> Avaliacoes {get;set;}=new();
+    }
+    private static T Clone<T>(T x)=>JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(x))!;
+    private static IEnumerable<string> Linhas(string texto)=>texto.Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.OrdinalIgnoreCase);
+    private IEnumerable<string> UnidadesDisponiveis=>Unidades.Concat(Estado.Avaliacoes.Select(x=>x.Unidade)).Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x=>x);
+    private IEnumerable<string> RefeicoesDisponiveis=>Linhas(Estado.Config.Refeicoes).Concat(Estado.Avaliacoes.Select(x=>x.Refeicao)).Distinct(StringComparer.OrdinalIgnoreCase);
+    private List<Avaliacao> Filtradas=>Estado.Avaliacoes.Where(x=>x.Data.Date>=Inicio.Date&&x.Data.Date<=Fim.Date&&(FiltroUnidade==""||string.Equals(x.Unidade,FiltroUnidade,StringComparison.OrdinalIgnoreCase))&&(FiltroRefeicao==""||string.Equals(x.Refeicao,FiltroRefeicao,StringComparison.OrdinalIgnoreCase))).OrderBy(x=>x.Data).ThenBy(x=>x.Unidade).ThenBy(x=>x.Refeicao).ToList();
+    private static decimal? Inicial(Avaliacao a,Pesagem l)=>a.Metodo=="padrao"?a.PesoPadrao:l.Inicial;
+    private static bool PesoValido(Avaliacao a,Pesagem l)=>a.Tara>=0&&a.Tara<=5000&&Inicial(a,l) is decimal i&&l.Final is decimal f&&i>a.Tara&&i<=20000&&f>=a.Tara&&f<=i;
+    private static decimal ServidoLeito(Avaliacao a,Pesagem l)=>(Inicial(a,l)??0)-a.Tara;
+    private static decimal RestoLeito(Avaliacao a,Pesagem l)=>(l.Final??0)-a.Tara;
+    private static decimal Servido(Avaliacao a)=>a.Leitos.Sum(l=>ServidoLeito(a,l));
+    private static decimal Resto(Avaliacao a)=>a.Leitos.Sum(l=>RestoLeito(a,l));
+    private static decimal? Percentual(decimal r,decimal s)=>s>0?r/s*100m:null;
+    private static string Num(decimal v)=>v.ToString("N1",Pt);
+    private static string Gramas(decimal v)=>Num(v)+" g";
+    private static string Kg(decimal v)=>(v/1000m).ToString("N2",Pt)+" kg";
+    private static string Pct(decimal? p)=>p.HasValue?p.Value.ToString("0.00",Pt)+"%":"—";
+    private static string Largura(decimal? p)=>"width:"+Math.Clamp(p??0,0,100).ToString("0.##",CultureInfo.InvariantCulture)+"%";
+    private string CorMeta(decimal? p)=>!p.HasValue||!Estado.Config.Meta.HasValue?"":p.Value<=Estado.Config.Meta.Value?"ri-good":"ri-bad";
+    private string TextoMeta(decimal? p)=>!Estado.Config.Meta.HasValue?"Meta não configurada":!p.HasValue?"Meta: ≤ "+Pct(Estado.Config.Meta): (p.Value<=Estado.Config.Meta.Value?"Na meta":"Acima da meta")+" · ≤ "+Pct(Estado.Config.Meta);
+    private static string Etapa(Avaliacao a)=>a.Etapa>0?a.Etapa+"ª avaliação"+(a.Campanha==""?"":" · "+a.Campanha):"—";
+    protected override async Task OnInitializedAsync(){Modo=Tabs.Any(x=>x.Key==View)?View:"registros";await Carregar();}
+    private async Task Carregar()
+    {
+        if(Ocupado)return;Ocupado=true;Pronto=false;
+        try{
+            await Db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS snd_clinical_resto_state (chave text PRIMARY KEY, payload text NOT NULL)");
+            Versao=(await Db.Database.SqlQuery<string>($"SELECT payload AS \"Value\" FROM snd_clinical_resto_state WHERE chave = {Chave}").ToListAsync()).SingleOrDefault();
+            Estado=Versao==null?new EstadoResto():JsonSerializer.Deserialize<EstadoResto>(Versao)??throw new InvalidOperationException();
+            Config=Clone(Estado.Config);Edicao=null;Exclusao=null;Pronto=true;Mensagem="";
+        }catch(Exception ex){Console.Error.WriteLine(ex.GetType().Name);Mensagem="Não foi possível carregar as avaliações. Tente novamente.";}
+        finally{Ocupado=false;}
+    }
+    private async Task<bool> Persistir(EstadoResto novo)
+    {
+        if(!Pronto||Ocupado)return false;Ocupado=true;
+        try{
+            var payload=JsonSerializer.Serialize(novo);
+            int n=Versao==null?await Db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO snd_clinical_resto_state (chave,payload) VALUES ({Chave},{payload}) ON CONFLICT (chave) DO NOTHING"):await Db.Database.ExecuteSqlInterpolatedAsync($"UPDATE snd_clinical_resto_state SET payload={payload} WHERE chave={Chave} AND payload={Versao}");
+            if(n!=1){Pronto=false;Mensagem="Outra sessão alterou os dados. Feche e recarregue antes de repetir.";return false;}
+            Estado=novo;Versao=payload;Mensagem="Dados salvos.";return true;
+        }catch(Exception ex){Console.Error.WriteLine(ex.GetType().Name);Pronto=false;Mensagem="Não foi possível confirmar a gravação. Recarregue e confira os dados antes de repetir.";return false;}
+        finally{Ocupado=false;}
+    }
+    private void TrocarModo(string modo){if(Ocupado)return;Modo=modo;Mensagem="";if(modo=="configuracoes")Config=Clone(Estado.Config);}
+    private void MesAtual(){Inicio=new DateTime(Hoje.Year,Hoje.Month,1);Fim=Hoje;}
+    private void Novo(){if(!Pronto||Ocupado)return;SomenteVer=false;Editando=false;Mensagem="";Edicao=new Avaliacao{Tara=Estado.Config.Tara,Metodo=Estado.Config.Metodo,Refeicao=FiltroRefeicao==""?"Almoço":FiltroRefeicao,Unidade=FiltroUnidade,Leitos=new(){new Pesagem()}};}
+    private void Visualizar(Avaliacao a){SomenteVer=true;Editando=true;Mensagem="";Edicao=Clone(a);}
+    private void Editar(Avaliacao a){if(!Pronto||Ocupado)return;SomenteVer=false;Editando=true;Mensagem="";Edicao=Clone(a);}
+    private void FecharForm(){if(Ocupado)return;Edicao=null;if(Pronto)Mensagem="";}
+    private void AdicionarLeito(){if(Edicao!=null&&Edicao.Leitos.Count<300)Edicao.Leitos.Add(new Pesagem());}
+    private void RemoverLeito(Pesagem l){Edicao?.Leitos.Remove(l);}
+    private async Task Salvar()
+    {
+        if(!Pronto||Ocupado||SomenteVer||Edicao is not {} a)return;
+        a.Unidade=a.Unidade.Trim();a.Refeicao=a.Refeicao.Trim();a.Campanha=a.Campanha.Trim();
+        foreach(var l in a.Leitos)l.Leito=l.Leito.Trim();
+        if(a.Data.Year<1900||a.Data.Date>Hoje||a.Unidade.Length==0||a.Unidade.Length>100||a.Refeicao.Length==0||a.Leitos.Count==0||a.Leitos.Count>300||a.Leitos.Any(l=>l.Leito.Length==0||l.Leito.Length>40||!PesoValido(a,l))||a.Leitos.Select(l=>l.Leito).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=a.Leitos.Count){Mensagem="Confira data, unidade, refeição, leitos únicos e pesos. O peso inicial deve superar a tara; o final deve ficar entre a tara e o inicial.";return;}
+        if(a.Etapa>0&&a.Campanha==""){Mensagem="Informe a identificação do acompanhamento para comparar as etapas.";return;}
+        var novo=Clone(Estado);
+        var i=novo.Avaliacoes.FindIndex(x=>x.Id==a.Id);
+        if(Editando&&i<0){Mensagem="Avaliação não encontrada. Recarregue.";return;}
+        a.Data=a.Data.Date;
+        if(i<0)novo.Avaliacoes.Add(Clone(a));else novo.Avaliacoes[i]=Clone(a);
+        if(await Persistir(novo)){if(a.Data<Inicio)Inicio=a.Data;if(a.Data>Fim)Fim=a.Data;FiltroUnidade="";FiltroRefeicao="";Edicao=null;Mensagem="Avaliação salva.";}
+    }
+    private void AbrirExclusao(Avaliacao a){if(!Pronto||Ocupado)return;Exclusao=a;Mensagem="";}
+    private void FecharExclusao(){if(Ocupado)return;Exclusao=null;if(Pronto)Mensagem="";}
+    private async Task ConfirmarExclusao(){if(!Pronto||Ocupado||Exclusao is not {} a)return;var novo=Clone(Estado);if(novo.Avaliacoes.RemoveAll(x=>x.Id==a.Id)!=1){Mensagem="Avaliação não encontrada.";return;}if(await Persistir(novo)){Exclusao=null;Mensagem="Avaliação excluída.";}}
+    private async Task SalvarConfig()
+    {
+        if(!Pronto||Ocupado)return;
+        if(Config.Meta is decimal meta&&(meta<0||meta>100)||Config.Tara<0||Config.Tara>5000||!Linhas(Config.Refeicoes).Any()){Mensagem="Informe uma meta entre 0 e 100%, tara válida e pelo menos uma refeição.";return;}
+        var novo=Clone(Estado);novo.Config=Clone(Config);if(await Persistir(novo))Mensagem="Configurações salvas.";
+    }
+    private async Task Imprimir(){if(Pronto&&!Ocupado&&Modo=="relatorios")await JS.InvokeVoidAsync("print");}
+    private string Csv(List<Avaliacao> lista)
+    {
+        static string Esc(string v){if(v.Length>0&&"=+-@\t\r".Contains(v[0]))v="'"+v;return "\""+v.Replace("\"","\"\"")+"\"";}
+        string Linha(IEnumerable<string> campos)=>string.Join(";",campos.Select(Esc));
+        var linhas=new List<string>{Linha(new[]{"Data","Unidade","Refeição",Detalhar?"Leito":"Leitos","Servido (g)","Resto (g)","Consumido (g)","Resto-ingesta (%)","Acompanhamento","Etapa","Intervenção","Motivo","Observações"})};
+        foreach(var a in lista){
+            if(Detalhar){foreach(var l in a.Leitos){var s=ServidoLeito(a,l);var r=RestoLeito(a,l);linhas.Add(Linha(new[]{a.Data.ToString("dd/MM/yyyy"),a.Unidade,a.Refeicao,l.Leito,Num(s),Num(r),Num(s-r),Pct(Percentual(r,s)),a.Campanha,a.Etapa.ToString(),a.Intervencao,a.Motivo,a.Observacoes}));}}
+            else{var s=Servido(a);var r=Resto(a);linhas.Add(Linha(new[]{a.Data.ToString("dd/MM/yyyy"),a.Unidade,a.Refeicao,a.Leitos.Count.ToString(),Num(s),Num(r),Num(s-r),Pct(Percentual(r,s)),a.Campanha,a.Etapa.ToString(),a.Intervencao,a.Motivo,a.Observacoes}));}
+        }
+        return "data:text/csv;charset=utf-8;base64,"+Convert.ToBase64String(Encoding.UTF8.GetBytes("\uFEFF"+string.Join("\r\n",linhas)));
+    }
+}
+<style>
+.ri-page,.ri-modal{font-family:Inter,system-ui,sans-serif;color:#1d3e59;font-size:13px;min-width:0}.ri-page *,.ri-modal *{box-sizing:border-box}
+.ri-heading,.ri-tabs,.ri-actions,.ri-filter{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ri-heading{justify-content:space-between}.ri-heading h1{font-size:29px;font-weight:750;letter-spacing:-.6px;margin:0}.ri-heading p,.ri-panel p,.ri-panel small,.ri-form-panel small{color:#71869a}.ri-heading p{margin:5px 0 12px}
+.ri-page button,.ri-modal button,.ri-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #d8e4ef;background:#fff;color:#285e88;border-radius:9px;padding:9px 13px;font:650 12px Inter,system-ui,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
+.ri-page button.ri-primary,.ri-modal button.ri-primary{background:linear-gradient(115deg,#278ed0,#1269a8);color:white;border-color:#1269a8}.ri-heading button img{width:23px;height:23px;object-fit:contain}.ri-page button:disabled,.ri-modal button:disabled{opacity:.55;cursor:default}.ri-tabs{margin:12px 0}.ri-tabs button.ri-active{background:#e5f0fa;color:#195a8e;border-color:#b9d5ed}
+.ri-panel,.ri-paper{background:#fff;border:1px solid #d9e5ef;border-radius:13px;margin-top:14px;padding:16px;min-width:0}.ri-panel h2{font-size:17px;margin:0 0 12px}.ri-panel h3,.ri-modal h3{font-size:14px;margin:0 0 9px}.ri-filter{align-items:flex-end}.ri-filter label{flex:1;min-width:140px}
+.ri-page label,.ri-modal label{display:flex;flex-direction:column;gap:5px;color:#3d5b72;font-weight:650;font-size:12px}.ri-page input,.ri-page select,.ri-page textarea,.ri-modal input,.ri-modal select,.ri-modal textarea{border:1px solid #d2e0eb;border-radius:8px;padding:9px;color:#203f56;background:white;width:100%;min-width:0;font:inherit}.ri-page textarea,.ri-modal textarea{resize:vertical}.ri-page .ri-panel>label,.ri-modal .ri-form-panel>label{margin-top:10px}.ri-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.ri-panel>.ri-actions{justify-content:flex-end;margin-top:12px}
+.ri-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px}.ri-metrics article{background:white;border:1px solid #d9e5ef;border-radius:12px;display:flex;gap:12px;align-items:center;padding:12px;min-height:100px}.ri-metrics img{width:65px;height:65px;object-fit:contain;flex:0 0 65px}.ri-metrics span,.ri-metrics small,.ri-summary small{display:block;font-size:11px}.ri-metrics small{color:#788da0;margin-top:5px}.ri-metrics strong,.ri-summary strong{display:block;font-size:24px;font-weight:750;color:#185c89;margin:5px 0 0}.ri-good{color:#178044!important}.ri-bad{color:#b7453e!important}
+.ri-table-wrap{overflow:auto;max-width:100%}.ri-table{border-collapse:collapse;width:100%;font-size:12px}.ri-table th,.ri-table td{padding:10px 8px;text-align:left;border-bottom:1px solid #e0e9f1;vertical-align:middle}.ri-table th{background:#e8f1f9;color:#37566e;font-size:11px;font-weight:750}.ri-nowrap{white-space:nowrap}.ri-table .ri-actions{gap:5px;flex-wrap:nowrap}.ri-table button{padding:6px 8px;font-size:11px}.ri-danger{color:#b53840!important;border-color:#edd5d8!important}.ri-empty{text-align:center!important;padding:22px!important;color:#74899a}.ri-total td{background:#e8f1f9;font-weight:700}
+.ri-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ri-bar{display:grid;grid-template-columns:minmax(90px,145px) minmax(0,1fr) 62px;align-items:center;gap:9px;margin:12px 0}.ri-track{height:11px;border-radius:20px;background:#e8eff5;overflow:hidden}.ri-track i{display:block;height:100%;background:#2788c5;border-radius:20px}.ri-track i.ri-good{background:#329660}.ri-track i.ri-bad{background:#d47064}.ri-bar b{text-align:right}.ri-interv{border-top:1px solid #e4ebf2;padding:12px 0}.ri-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px;padding:14px;background:#eaf3fb;border-radius:10px;margin-top:12px}.ri-summary strong{font-size:19px}.ri-summary small{color:#55718a}
+.ri-overlay{position:fixed;inset:0;background:#173b586e;z-index:15000;display:flex;align-items:center;justify-content:center;padding:14px}.ri-modal{background:white;border-radius:15px;box-shadow:0 20px 65px #19385144;width:min(980px,100%);max-height:92vh;display:flex;flex-direction:column;overflow:hidden}.ri-modal header{display:flex;align-items:center;gap:14px;background:linear-gradient(110deg,#e5f1fb,#d8eafa);padding:14px 19px;flex-shrink:0}.ri-modal header img{width:100px;height:42px;object-fit:contain}.ri-modal header h2{flex:1;font-size:17px;margin:0}.ri-modal header button{font-size:22px;padding:4px 10px}.ri-modal-body{padding:15px 20px;overflow:auto;background:#f5f8fb;min-height:0}.ri-modal fieldset{border:0;padding:0;margin:0;min-width:0}.ri-form-panel{padding:14px;background:white;border:1px solid #dce7ef;border-radius:10px;margin-bottom:12px}.ri-form-panel .ri-heading{margin-bottom:9px}.ri-input-table input{min-width:90px;padding:7px}.ri-modal footer{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid #e0e9f0;padding:13px 20px;flex-shrink:0}.ri-message{border:1px solid #d4e3ef;background:#eef5fb;padding:10px;border-radius:8px;color:#315b7b;margin:10px 0}.ri-delete{width:min(440px,100%)}.ri-delete-hero{background:#e2effc;text-align:center;padding:16px}.ri-delete-hero img{width:100px;height:100px;object-fit:contain}.ri-delete-copy{text-align:center;padding:14px 20px}.ri-delete-copy h2{font-size:20px;margin:0 0 10px}.ri-delete-copy p{line-height:1.5}.ri-modal button.ri-delete-button{background:#cf3941;color:#fff;border-color:#c2323b}
+.ri-report-actions{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}.ri-report-head{display:flex;gap:12px;align-items:center;border-bottom:1px solid #d5e5f1;margin-bottom:12px;padding-bottom:12px}.ri-report-head img{width:105px;height:45px;object-fit:contain}.ri-report-head h2{margin:0;font-size:18px}.ri-report-head p{margin:4px 0;font-size:11px}.ri-signature{display:none}
+@@media(max-width:1100px){.ri-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@@media(max-width:650px){.ri-grid,.ri-fields{grid-template-columns:1fr}.ri-metrics img{width:42px;height:42px;flex-basis:42px}.ri-metrics article{padding:8px}.ri-metrics strong{font-size:19px}.ri-modal header img{width:70px}.ri-modal header h2{font-size:14px}}
+@@page ri-landscape{size:A4 landscape;margin:10mm}
+@@media print{
+ body:has(.ri-paper) *:not(.ri-paper):not(.ri-paper *):not(:has(.ri-paper)){display:none!important}
+ body:has(.ri-paper),body:has(.ri-paper) *:has(.ri-paper){display:block!important;position:static!important;min-width:0!important;min-height:0!important;width:auto!important;height:auto!important;max-width:none!important;max-height:none!important;overflow:visible!important;padding:0!important;margin:0!important;background:white!important;border:0!important;box-shadow:none!important;transform:none!important}
+ .ri-paper{page:ri-landscape;padding:0!important;margin:0!important;border:0!important;print-color-adjust:exact;-webkit-print-color-adjust:exact;color:#193d58;font-family:Arial,sans-serif}.ri-paper .ri-table-wrap{overflow:visible!important}.ri-paper .ri-table{width:100%;font-size:9pt}.ri-paper .ri-table th,.ri-paper .ri-table td{font-size:inherit;padding:4px 5px;border:1px solid #cbd8e4}.ri-paper .ri-table td:first-child{white-space:nowrap}.ri-paper thead{display:table-header-group}.ri-paper tr{break-inside:avoid}.ri-signature{display:block;text-align:center;margin-top:30px;break-inside:avoid}
+}
+</style>
