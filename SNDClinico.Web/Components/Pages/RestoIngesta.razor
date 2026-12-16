@@ -28,19 +28,32 @@
     }
     else if(Modo=="configuracoes")
     {
-        <div class="ri-panel ri-screen">
-            <h2>Parâmetros de resto-ingesta</h2>
+        <div class="ri-panel ri-screen ri-settings-general">
+            <div class="ri-section-title"><img src="/images/clinico/menu/icone-menu-configuracoes.png" alt="" /><div><h2>Parâmetros gerais</h2><small>Referências para as avaliações.</small></div></div>
             <p>As unidades de internação utilizam o cadastro de Unidades e leitos do Clínico. Também é possível informar uma unidade manualmente.</p>
             <div class="ri-fields">
                 <label>Meta institucional máxima (%)<input type="number" min="0" max="100" step="0.1" @bind="Config.Meta" /><small>Deixe em branco se não houver meta definida.</small></label>
                 <label>Tara padrão do recipiente (g)<input type="number" min="0" max="5000" step="1" @bind="Config.Tara" /><small>Pode ser alterada em cada avaliação.</small></label>
                 <label>Método padrão<select @bind="Config.Metodo"><option value="individual">Peso inicial individual</option><option value="padrao">Peso inicial padrão</option></select></label>
             </div>
-            <label>Refeições disponíveis (uma por linha)<textarea rows="5" @bind="Config.Refeicoes"></textarea></label>
-            <label>Intervenções sugeridas (uma por linha)<textarea rows="5" @bind="Config.Intervencoes"></textarea></label>
-            <label>Motivos de desperdício sugeridos (um por linha)<textarea rows="5" @bind="Config.Motivos"></textarea></label>
-            <div class="ri-actions"><button type="button" class="ri-primary" disabled="@Ocupado" @onclick="SalvarConfig">Salvar configurações</button></div>
         </div>
+        <div class="ri-config-grid ri-screen">
+            @foreach(var categoria in CategoriasConfig)
+            {
+                <section class="ri-panel ri-config-card">
+                    <div class="ri-section-title"><img src="@categoria.Icone" alt="" /><div><h2>@categoria.Titulo</h2><small>@categoria.Descricao</small></div></div>
+                    <div class="ri-config-list">
+                        @foreach(var item in Linhas(TextoConfig(categoria.Chave)))
+                        {
+                            <div class="ri-config-item" @key="item"><span><i></i>@item</span><button type="button" disabled="@Ocupado" aria-label="@($"Remover {item}")" @onclick="()=>RemoverConfig(categoria.Chave,item)">×</button></div>
+                        }
+                        @if(!Linhas(TextoConfig(categoria.Chave)).Any()){<p>Nenhuma opção cadastrada.</p>}
+                    </div>
+                    <div class="ri-add-config"><input maxlength="100" aria-label="@categoria.Titulo" placeholder="Nova opção" value="@NovasOpcoes.GetValueOrDefault(categoria.Chave)" @oninput="e=>AlterarNovaOpcao(categoria.Chave,e)" /><button type="button" disabled="@Ocupado" @onclick="()=>AdicionarConfig(categoria.Chave)">+ Adicionar</button></div>
+                </section>
+            }
+        </div>
+        <div class="ri-settings-footer ri-screen"><small>O histórico será preservado. Salve para confirmar as alterações.</small><button type="button" class="ri-primary" disabled="@Ocupado" @onclick="SalvarConfig">Salvar configurações</button></div>
     }
     else
     {
@@ -66,9 +79,9 @@
         </div>
         @if(Modo=="registros")
         {
-            <div class="ri-panel ri-screen">
-                <h2>Histórico de avaliações</h2>
-                <div class="ri-table-wrap"><table class="ri-table"><thead><tr><th>Data</th><th>Unidade</th><th>Refeição</th><th>Leitos</th><th>Servido (g)</th><th>Resto (g)</th><th>Resto-ingesta</th><th>Intervenção</th><th>Ações</th></tr></thead><tbody>
+            <div class="ri-panel ri-history ri-screen">
+                <div class="ri-history-heading"><h2>Histórico de avaliações</h2><span>@lista.Count registro(s)</span></div>
+                <div class="ri-table-wrap"><table class="ri-table"><thead><tr><th>Data da avaliação</th><th>Unidade</th><th>Refeição</th><th>Leitos avaliados</th><th>Servido (g)</th><th>Resto (g)</th><th>Resto-ingesta (%)</th><th>Intervenção</th><th>Ações</th></tr></thead><tbody>
                     @foreach(var a in lista)
                     {
                         <tr><td class="ri-nowrap">@a.Data.ToString("dd/MM/yyyy")</td><td>@a.Unidade</td><td>@a.Refeicao</td><td>@a.Leitos.Count</td><td>@Num(Servido(a))</td><td>@Num(Resto(a))</td><td><b class="@CorMeta(Percentual(Resto(a),Servido(a)))">@Pct(Percentual(Resto(a),Servido(a)))</b></td><td>@Etapa(a)</td><td><div class="ri-actions"><button type="button" @onclick="()=>Visualizar(a)">Ver</button><button type="button" @onclick="()=>Editar(a)">Editar</button><button type="button" class="ri-danger" @onclick="()=>AbrirExclusao(a)">Excluir</button></div></td></tr>
@@ -86,7 +99,7 @@
                         var p=Percentual(g.Sum(Resto),g.Sum(Servido));
                         <div class="ri-bar"><span>@g.Key</span><div class="ri-track"><i class="@CorMeta(p)" style="@Largura(p)"></i></div><b>@Pct(p)</b></div>
                     }
-                    @if(lista.Count==0){<p>Nenhuma avaliação registrada.</p>}
+                    @if(lista.Count==0){<div class="ri-chart-empty"><img src="/images/clinico/icone-relatorio-triagem.png" alt="" /><span>Nenhuma avaliação no período.</span></div>}
                 </div>
                 <div class="ri-panel"><h2>Resto-ingesta por refeição</h2>
                     @foreach(var g in lista.GroupBy(x=>x.Refeicao).OrderBy(x=>x.Key))
@@ -94,6 +107,7 @@
                         var p=Percentual(g.Sum(Resto),g.Sum(Servido));
                         <div class="ri-bar"><span>@g.Key</span><div class="ri-track"><i class="@CorMeta(p)" style="@Largura(p)"></i></div><b>@Pct(p)</b></div>
                     }
+                    @if(lista.Count==0){<div class="ri-chart-empty"><img src="/images/clinico/icone-dietas-registradas.png" alt="" /><span>Nenhum dado por refeição.</span></div>}
                 </div>
                 <div class="ri-panel"><h2>Evolução mensal</h2>
                     @foreach(var g in lista.GroupBy(x=>new DateTime(x.Data.Year,x.Data.Month,1)).OrderBy(x=>x.Key))
@@ -101,7 +115,7 @@
                         var p=Percentual(g.Sum(Resto),g.Sum(Servido));
                         <div class="ri-bar"><span>@g.Key.ToString("MMM yyyy",Pt)</span><div class="ri-track"><i class="@CorMeta(p)" style="@Largura(p)"></i></div><b>@Pct(p)</b></div>
                     }
-                    <small>Percentuais calculados pela soma dos pesos, não pela média simples.</small>
+                    @if(lista.Count==0){<div class="ri-chart-empty"><img src="/images/clinico/icone-media-diaria-dietas.png" alt="" /><span>Sem histórico para o período.</span></div>}<small>Percentuais calculados pela soma dos pesos.</small>
                 </div>
                 <div class="ri-panel"><h2>Aceitação e desperdício</h2><div class="ri-summary">
                     <div><small>Consumido</small><strong>@Kg(servido-resto)</strong></div>
@@ -124,7 +138,7 @@
                         @if(fases.Count>1 && primeiro.HasValue && ultimo.HasValue){<small>Variação: @((ultimo.Value-primeiro.Value).ToString("0.00",Pt)) pontos percentuais. @(primeiro.Value>0?"Redução relativa: "+((primeiro.Value-ultimo.Value)/primeiro.Value*100m).ToString("0.0",Pt)+"%.":"")</small>}
                     </div>
                 }
-                @if(!lista.Any(x=>x.Campanha.Trim()!=""&&x.Etapa>0)){<p>Informe uma identificação de acompanhamento e a etapa ao registrar as avaliações para comparar intervenções.</p>}
+                @if(!lista.Any(x=>x.Campanha.Trim()!=""&&x.Etapa>0)){<div class="ri-chart-empty"><img src="/images/clinico/icone-media-diaria-dietas.png" alt="" /><span>Registre avaliações por etapa para acompanhar as intervenções.</span></div>}
             </div>
         }
         else if(Modo=="relatorios")
@@ -132,7 +146,7 @@
             <div class="ri-panel ri-screen ri-report-actions"><label>Detalhamento<select @bind="Detalhar"><option value="false">Consolidado por avaliação</option><option value="true">Pesagens por leito</option></select></label><button type="button" @onclick="Imprimir">Imprimir / Salvar PDF</button><a class="ri-button" download="resto-ingesta.csv" href="@Csv(lista)">Exportar CSV</a></div>
             <article class="ri-paper">
                 <header class="ri-report-head"><img src="/images/clinico/snd-logo.png" alt="SND" /><div><h2>Relatório de resto-ingesta</h2><p>@Inicio.ToString("dd/MM/yyyy") a @Fim.ToString("dd/MM/yyyy") · @(FiltroUnidade==""?"Todas as unidades":FiltroUnidade) · @(FiltroRefeicao==""?"Todas as refeições":FiltroRefeicao)</p></div></header>
-                <p>@lista.Count avaliações · @leitos pesagens · Servido: @Kg(servido) · Resto: @Kg(resto) · Índice: @Pct(indice)</p>
+                <div class="ri-report-totals"><div><small>Avaliações</small><strong>@lista.Count</strong></div><div><small>Pesagens</small><strong>@leitos</strong></div><div><small>Servido</small><strong>@Kg(servido)</strong></div><div><small>Resto alimentar</small><strong>@Kg(resto)</strong></div><div><small>Resto-ingesta</small><strong class="@CorMeta(indice)">@Pct(indice)</strong></div></div>
                 <div class="ri-table-wrap"><table class="ri-table"><thead><tr><th>Data</th><th>Unidade</th><th>Refeição</th><th>@(Detalhar?"Leito":"Leitos")</th><th>Servido (g)</th><th>Resto (g)</th><th>Consumido (g)</th><th>Resto-ingesta</th><th>Intervenção</th></tr></thead><tbody>
                     @foreach(var a in lista)
                     {
@@ -142,7 +156,7 @@
                         }
                         else {<tr><td>@a.Data.ToString("dd/MM/yyyy")</td><td>@a.Unidade</td><td>@a.Refeicao</td><td>@a.Leitos.Count</td><td>@Num(Servido(a))</td><td>@Num(Resto(a))</td><td>@Num(Servido(a)-Resto(a))</td><td>@Pct(Percentual(Resto(a),Servido(a)))</td><td>@Etapa(a)</td></tr>}
                     }
-                    @if(lista.Count==0){<tr><td colspan="9">Nenhum registro encontrado.</td></tr>}
+                    @if(lista.Count==0){<tr><td colspan="9" class="ri-empty">Nenhuma avaliação encontrada para os filtros selecionados.</td></tr>}
                     <tr class="ri-total"><td colspan="3">Total</td><td>@leitos</td><td>@Num(servido)</td><td>@Num(resto)</td><td>@Num(servido-resto)</td><td>@Pct(indice)</td><td></td></tr>
                 </tbody></table></div>
                 <p class="ri-signature">____________________________________<br/>Nutricionista responsável — CRN</p>
@@ -162,7 +176,7 @@
                     <div class="ri-fields">
                         <label>Data<input type="date" @bind="aForm.Data"/></label>
                         <label>Unidade<input list="ri-unidades" maxlength="100" @bind="aForm.Unidade"/><datalist id="ri-unidades">@foreach(var u in UnidadesDisponiveis){<option value="@u"></option>}</datalist></label>
-                        <label>Refeição<select @bind="aForm.Refeicao"><option value="">Selecione</option>@foreach(var f in RefeicoesDisponiveis.Append(aForm.Refeicao).Where(x=>x!="").Distinct(StringComparer.OrdinalIgnoreCase)){<option value="@f">@f</option>}</select></label>
+                        <label>Refeição<select @bind="aForm.Refeicao"><option value="">Selecione</option>@foreach(var f in Linhas(Estado.Config.Refeicoes).Append(aForm.Refeicao).Where(x=>x!="").Distinct(StringComparer.OrdinalIgnoreCase)){<option value="@f">@f</option>}</select></label>
                         <label>Método de pesagem<select @bind="aForm.Metodo"><option value="individual">Peso inicial por leito</option><option value="padrao">Peso inicial padrão</option></select></label>
                         <label>Tara comum (g)<input type="number" min="0" max="5000" step="0.1" @bind="aForm.Tara"/></label>
                         @if(aForm.Metodo=="padrao"){<label>Peso bruto inicial padrão (g)<input type="number" min="0" max="20000" step="0.1" @bind="aForm.PesoPadrao"/></label>}
@@ -185,7 +199,7 @@
                 </div>
                 <div class="ri-form-panel">
                     <h3>Intervenção e observações</h3><div class="ri-fields">
-                        <label>Identificação do acompanhamento<input maxlength="100" @bind="aForm.Campanha" placeholder="Ex.: Adequação de porções"/></label>
+                        <label>Identificação do acompanhamento<input maxlength="100" list="ri-campanhas" @bind="aForm.Campanha" placeholder="Gerada automaticamente se vazia"/><datalist id="ri-campanhas">@foreach(var nome in Estado.Avaliacoes.Where(x=>string.Equals(x.Unidade,aForm.Unidade,StringComparison.OrdinalIgnoreCase)&&string.Equals(x.Refeicao,aForm.Refeicao,StringComparison.OrdinalIgnoreCase)&&x.Campanha!="").Select(x=>x.Campanha).Distinct()){<option value="@nome"></option>}</datalist><small>Use o mesmo acompanhamento para comparar etapas.</small></label>
                         <label>Etapa<select @bind="aForm.Etapa"><option value="0">Sem comparação</option>@for(int i=1;i<=10;i++){<option value="@i">@(i)ª avaliação</option>}</select></label>
                         <label>Intervenção realizada<input maxlength="200" list="ri-intervencoes" @bind="aForm.Intervencao"/><datalist id="ri-intervencoes">@foreach(var v in Linhas(Estado.Config.Intervencoes)){<option value="@v"></option>}</datalist></label>
                         <label>Motivo observado<input maxlength="200" list="ri-motivos" @bind="aForm.Motivo"/><datalist id="ri-motivos">@foreach(var v in Linhas(Estado.Config.Motivos)){<option value="@v"></option>}</datalist></label>
@@ -198,9 +212,9 @@
                 var r=validos.Sum(l=>RestoLeito(aForm,l));
             }
             <div class="ri-summary"><div><small>Leitos com pesos válidos</small><strong>@validos.Count / @aForm.Leitos.Count</strong></div><div><small>Servido</small><strong>@Gramas(s)</strong></div><div><small>Resto</small><strong>@Gramas(r)</strong></div><div><small>Consumido</small><strong>@Gramas(s-r)</strong></div><div><small>Resto-ingesta</small><strong class="@CorMeta(Percentual(r,s))">@Pct(Percentual(r,s))</strong></div></div>
-            @if(!string.IsNullOrWhiteSpace(Mensagem)){<p class="ri-message" role="alert">@Mensagem</p>}
         </div>
-        <footer><button type="button" disabled="@Ocupado" @onclick="FecharForm">@(SomenteVer?"Fechar":"Cancelar")</button>@if(!SomenteVer){<button type="button" class="ri-primary" disabled="@(!Pronto||Ocupado)" @onclick="Salvar">Salvar avaliação</button>}</footer>
+        @if(!string.IsNullOrWhiteSpace(Mensagem)){<div class="ri-form-feedback" role="alert">@Mensagem</div>}
+        <footer><button type="button" disabled="@Ocupado" @onclick="FecharForm">@(SomenteVer?"Fechar":"Cancelar")</button>@if(!SomenteVer){<button type="button" class="ri-primary" disabled="@(!Pronto||Ocupado)" @onclick="Salvar">@(Ocupado?"Salvando...":"Salvar avaliação")</button>}</footer>
     </section></div>
 }
 @if(Exclusao is { } apagar)
@@ -225,6 +239,38 @@
     private DateTime Inicio=new(Hoje.Year,Hoje.Month,1),Fim=Hoje;
     private EstadoResto Estado=new();
     private Parametros Config=new();
+    private sealed record CategoriaConfig(string Chave,string Titulo,string Descricao,string Icone);
+    private static readonly CategoriaConfig[] CategoriasConfig={
+        new("refeicoes","Refeições disponíveis","Opções para novas avaliações.","/images/clinico/icone-dietas-registradas.png"),
+        new("intervencoes","Intervenções sugeridas","Ações de melhoria nutricional.","/images/clinico/icone-relatorio-triagem.png"),
+        new("motivos","Motivos de desperdício","Causas observadas nas avaliações.","/images/clinico/triagem/icone-excluir-registro-3d.svg")
+    };
+    private readonly Dictionary<string,string> NovasOpcoes=new();
+    private void AlterarNovaOpcao(string chave,ChangeEventArgs e)=>NovasOpcoes[chave]=e.Value?.ToString()??"";
+    private string TextoConfig(string chave)=>chave switch{"refeicoes"=>Config.Refeicoes,"intervencoes"=>Config.Intervencoes,_=>Config.Motivos};
+    private void AtualizarOpcoes(string chave,IEnumerable<string> itens)
+    {
+        var texto=string.Join("\n",itens);
+        if(chave=="refeicoes")Config.Refeicoes=texto;
+        else if(chave=="intervencoes")Config.Intervencoes=texto;
+        else Config.Motivos=texto;
+    }
+    private void AdicionarConfig(string chave)
+    {
+        if(Ocupado)return;
+        var nome=(NovasOpcoes.GetValueOrDefault(chave)??"").Trim();
+        var itens=Linhas(TextoConfig(chave)).ToList();
+        if(nome.Length==0||nome.Length>100||nome.Contains('\n')||nome.Contains('\r')){Mensagem="Informe uma opção válida.";return;}
+        if(itens.Contains(nome,StringComparer.OrdinalIgnoreCase)){Mensagem="Esta opção já está cadastrada.";return;}
+        itens.Add(nome);AtualizarOpcoes(chave,itens);NovasOpcoes[chave]="";Mensagem="";
+    }
+    private void RemoverConfig(string chave,string item)
+    {
+        if(Ocupado)return;
+        var itens=Linhas(TextoConfig(chave)).ToList();
+        if(chave=="refeicoes"&&itens.Count<=1){Mensagem="Mantenha pelo menos uma refeição.";return;}
+        AtualizarOpcoes(chave,itens.Where(x=>!string.Equals(x,item,StringComparison.OrdinalIgnoreCase)));Mensagem="";
+    }
     private Avaliacao? Edicao,Exclusao;
     private sealed class Parametros
     {
@@ -291,7 +337,7 @@
             await Db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS snd_clinical_resto_state (chave text PRIMARY KEY, payload text NOT NULL)");
             Versao=(await Db.Database.SqlQuery<string>($"SELECT payload AS \"Value\" FROM snd_clinical_resto_state WHERE chave = {Chave}").ToListAsync()).SingleOrDefault();
             Estado=Versao==null?new EstadoResto():JsonSerializer.Deserialize<EstadoResto>(Versao)??throw new InvalidOperationException();
-            Config=Clone(Estado.Config);Edicao=null;Exclusao=null;Pronto=true;Mensagem="";
+            Config=Clone(Estado.Config);NovasOpcoes.Clear();Edicao=null;Exclusao=null;Pronto=true;Mensagem="";
         }catch(Exception ex){Console.Error.WriteLine(ex.GetType().Name);Mensagem="Não foi possível carregar as avaliações. Tente novamente.";}
         finally{Ocupado=false;}
     }
@@ -306,9 +352,9 @@
         }catch(Exception ex){Console.Error.WriteLine(ex.GetType().Name);Pronto=false;Mensagem="Não foi possível confirmar a gravação. Recarregue e confira os dados antes de repetir.";return false;}
         finally{Ocupado=false;}
     }
-    private void TrocarModo(string modo){if(Ocupado)return;Modo=modo;Mensagem="";if(modo=="configuracoes")Config=Clone(Estado.Config);}
+    private void TrocarModo(string modo){if(Ocupado)return;Modo=modo;Mensagem="";if(modo=="configuracoes"){Config=Clone(Estado.Config);NovasOpcoes.Clear();}}
     private void MesAtual(){Inicio=new DateTime(Hoje.Year,Hoje.Month,1);Fim=Hoje;}
-    private void Novo(){if(!Pronto||Ocupado)return;SomenteVer=false;Editando=false;Mensagem="";Edicao=new Avaliacao{Tara=Estado.Config.Tara,Metodo=Estado.Config.Metodo,Refeicao=FiltroRefeicao==""?"Almoço":FiltroRefeicao,Unidade=FiltroUnidade,Leitos=new(){new Pesagem()}};}
+    private void Novo(){if(!Pronto||Ocupado)return;SomenteVer=false;Editando=false;Mensagem="";Edicao=new Avaliacao{Tara=Estado.Config.Tara,Metodo=Estado.Config.Metodo,Refeicao=FiltroRefeicao==""?(Linhas(Estado.Config.Refeicoes).FirstOrDefault(x=>x=="Almoço")??Linhas(Estado.Config.Refeicoes).FirstOrDefault()??""):FiltroRefeicao,Unidade=FiltroUnidade,Leitos=new(){new Pesagem()}};}
     private void Visualizar(Avaliacao a){SomenteVer=true;Editando=true;Mensagem="";Edicao=Clone(a);}
     private void Editar(Avaliacao a){if(!Pronto||Ocupado)return;SomenteVer=false;Editando=true;Mensagem="";Edicao=Clone(a);}
     private void FecharForm(){if(Ocupado)return;Edicao=null;if(Pronto)Mensagem="";}
@@ -320,7 +366,12 @@
         a.Unidade=a.Unidade.Trim();a.Refeicao=a.Refeicao.Trim();a.Campanha=a.Campanha.Trim();
         foreach(var l in a.Leitos)l.Leito=l.Leito.Trim();
         if(a.Data.Year<1900||a.Data.Date>Hoje||a.Unidade.Length==0||a.Unidade.Length>100||a.Refeicao.Length==0||a.Leitos.Count==0||a.Leitos.Count>300||a.Leitos.Any(l=>l.Leito.Length==0||l.Leito.Length>40||!PesoValido(a,l))||a.Leitos.Select(l=>l.Leito).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=a.Leitos.Count){Mensagem="Confira data, unidade, refeição, leitos únicos e pesos. O peso inicial deve superar a tara; o final deve ficar entre a tara e o inicial.";return;}
-        if(a.Etapa>0&&a.Campanha==""){Mensagem="Informe a identificação do acompanhamento para comparar as etapas.";return;}
+        if(a.Etapa>0&&a.Campanha=="")
+        {
+            var anteriores=Estado.Avaliacoes.Where(x=>x.Id!=a.Id&&x.Data.Date<=a.Data.Date&&x.Etapa==a.Etapa-1&&x.Etapa>0&&string.Equals(x.Unidade,a.Unidade,StringComparison.OrdinalIgnoreCase)&&string.Equals(x.Refeicao,a.Refeicao,StringComparison.OrdinalIgnoreCase)&&!string.IsNullOrWhiteSpace(x.Campanha)).Select(x=>x.Campanha).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var nome=$"{a.Unidade} - {a.Refeicao} - {a.Data:dd/MM/yyyy}";
+            a.Campanha=a.Etapa>1&&anteriores.Count==1?anteriores[0]:nome.Length<=100?nome:nome[..100];
+        }
         var novo=Clone(Estado);
         var i=novo.Avaliacoes.FindIndex(x=>x.Id==a.Id);
         if(Editando&&i<0){Mensagem="Avaliação não encontrada. Recarregue.";return;}
@@ -370,4 +421,21 @@
  body:has(.ri-paper),body:has(.ri-paper) *:has(.ri-paper){display:block!important;position:static!important;min-width:0!important;min-height:0!important;width:auto!important;height:auto!important;max-width:none!important;max-height:none!important;overflow:visible!important;padding:0!important;margin:0!important;background:white!important;border:0!important;box-shadow:none!important;transform:none!important}
  .ri-paper{page:ri-landscape;padding:0!important;margin:0!important;border:0!important;print-color-adjust:exact;-webkit-print-color-adjust:exact;color:#193d58;font-family:Arial,sans-serif}.ri-paper .ri-table-wrap{overflow:visible!important}.ri-paper .ri-table{width:100%;font-size:9pt}.ri-paper .ri-table th,.ri-paper .ri-table td{font-size:inherit;padding:4px 5px;border:1px solid #cbd8e4}.ri-paper .ri-table td:first-child{white-space:nowrap}.ri-paper thead{display:table-header-group}.ri-paper tr{break-inside:avoid}.ri-signature{display:block;text-align:center;margin-top:30px;break-inside:avoid}
 }
+
+/* Padronização com as tabelas e modais clínicos */
+.ri-page .ri-table th,.ri-modal .ri-table th{font-size:10px;font-weight:750;letter-spacing:.01em;text-transform:uppercase;color:#48627a;background:#e9f1fa;padding:13px 10px;line-height:1.35;vertical-align:middle;border-bottom:1px solid #d9e5ef}
+.ri-page .ri-table td,.ri-modal .ri-table td{font-size:12px;padding:11px 10px;color:#39566e}.ri-table tbody tr:hover:not(.ri-total){background:#f6faff}
+.ri-history{padding:0;overflow:hidden}.ri-history-heading{display:flex;justify-content:space-between;align-items:center;padding:15px 17px}.ri-history-heading h2{margin:0;font-size:15px;font-weight:750}.ri-history-heading span{background:#edf3f9;border-radius:8px;padding:5px 9px;font-size:11px;color:#59738c;font-weight:650}.ri-history .ri-table-wrap{border-top:1px solid #e2eaf1}
+.ri-page h1{font-weight:780;color:#173d5b}.ri-tabs{border-bottom:1px solid #dce5ef;padding-bottom:10px;gap:7px}.ri-tabs button{min-height:37px;padding:8px 17px}.ri-tabs button.ri-active{background:#e4f0fc;color:#155c92;border-color:#b9d8ef;font-weight:750}
+.ri-panel{box-shadow:0 2px 7px #1b426006}.ri-filter{padding:12px 15px;gap:9px}.ri-filter input,.ri-filter select{height:36px}
+.ri-metrics article{min-height:96px;padding:12px 15px;gap:11px;box-shadow:0 3px 9px #25466508}.ri-metrics article:hover{box-shadow:0 5px 15px #25466516}.ri-metrics img{width:72px;height:72px;flex-basis:72px}.ri-metrics span{font-size:12px;font-weight:700;color:#2b4d69}.ri-metrics strong{font-size:25px;line-height:1.15}
+.ri-grid .ri-panel{margin-top:12px}.ri-panel h2{font-size:15px;font-weight:750;color:#254963}.ri-chart-empty{display:flex;align-items:center;justify-content:center;gap:10px;border:1px dashed #dbe6f1;background:#f7faff;min-height:75px;border-radius:10px;padding:12px;color:#71879b;font-size:12px}.ri-chart-empty img{width:42px;height:42px;object-fit:contain;opacity:.7}.ri-bar{gap:12px;padding:4px 0}.ri-track{height:14px;background:#e8eff6}.ri-track i{background:linear-gradient(90deg,#61afe2,#237db6)}.ri-track i.ri-good{background:linear-gradient(90deg,#6cc49a,#2b9260)}.ri-track i.ri-bad{background:linear-gradient(90deg,#e3a08c,#c95b4e)}
+.ri-summary{background:transparent;padding:0;gap:9px}.ri-summary>div{background:#eaf3fb;border:1px solid #dce8f4;border-radius:10px;padding:11px;min-width:0}.ri-summary>div:last-child{background:#e2effb}.ri-summary strong{font-size:18px}
+.ri-modal:not(.ri-delete){width:min(1040px,100%);max-height:94vh}.ri-modal header{padding:10px 18px;min-height:60px}.ri-modal header img{width:115px;height:45px}.ri-modal header h2{font-weight:750;color:#244a69;font-size:17px}.ri-modal-body{padding:12px 16px}.ri-form-panel{padding:13px 14px;margin-bottom:10px}.ri-form-panel h3{font-size:13px;font-weight:750;color:#28536f;border-left:3px solid #458fc6;padding-left:9px}.ri-form-panel .ri-fields{gap:10px}.ri-modal input,.ri-modal select{padding:8px 10px;min-height:35px}.ri-modal textarea{min-height:54px}.ri-modal .ri-input-table td{padding:7px 6px}.ri-modal .ri-input-table th{padding:10px 7px}.ri-modal .ri-input-table input{min-width:75px}.ri-modal .ri-summary{margin:10px 0 2px}.ri-modal .ri-summary>div{padding:10px 9px}.ri-modal footer{padding:11px 16px;background:#fff}.ri-modal footer button{min-height:38px}.ri-modal footer .ri-primary{min-width:138px}
+.ri-form-feedback{flex-shrink:0;margin:0;padding:10px 16px;background:#fff2ed;border-top:1px solid #f2d6c7;color:#984b30;font-size:12px;font-weight:650;max-height:100px;overflow:auto}
+.ri-report-actions{padding:12px 16px}.ri-report-actions label{min-width:220px}.ri-report-actions button,.ri-report-actions a{height:36px}.ri-paper{padding:22px;box-shadow:0 3px 12px #1b42600c;border-radius:10px}.ri-report-head{padding-bottom:14px;border-bottom:2px solid #d4e4f1}.ri-report-head img{width:115px;height:48px}.ri-report-head h2{font-weight:750;font-size:18px;color:#24496a}.ri-report-totals{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:12px 0 17px}.ri-report-totals>div{padding:10px 12px;background:#f1f6fc;border:1px solid #dce8f3;border-radius:8px}.ri-report-totals small,.ri-report-totals strong{display:block}.ri-report-totals small{font-size:11px;color:#5a758d}.ri-report-totals strong{font-size:16px;margin-top:4px;color:#205d86}.ri-total td{background:#e2eef9!important;font-weight:750!important}
+.ri-section-title{display:flex;align-items:center;gap:12px;margin-bottom:13px}.ri-section-title img{width:50px;height:50px;object-fit:contain}.ri-section-title h2{margin:0 0 3px;font-size:15px}.ri-section-title small{font-size:11px;color:#71869a}.ri-settings-general>p{font-size:12px;margin:0 0 12px}.ri-config-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.ri-config-card{display:flex;flex-direction:column;padding:15px}.ri-config-list{display:flex;flex-direction:column;gap:6px;flex:1}.ri-config-item{display:flex;align-items:center;justify-content:space-between;gap:7px;border:1px solid #e2ebf3;border-radius:8px;padding:7px 9px;background:#f8fbfe;color:#36566e;font-size:12px}.ri-config-item span{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}.ri-config-item i{display:block;width:7px;height:7px;flex:0 0 7px;background:#5c9ed0;border-radius:50%}.ri-config-item button{padding:0;width:25px;height:25px;flex:0 0 25px;color:#a24848;background:#fff;border-color:#eedce0;font-size:17px}.ri-add-config{display:flex;gap:6px;align-items:center;margin-top:13px}.ri-add-config input{flex:1;min-width:0;height:34px}.ri-add-config button{padding:8px 10px}.ri-settings-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:14px;background:white;border:1px solid #dce6f0;border-radius:10px;padding:14px}.ri-settings-footer small{color:#6b8297}
+@@media(max-width:1250px){.ri-config-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@@media(max-width:650px){.ri-config-grid{grid-template-columns:1fr}.ri-metrics img{width:45px;height:45px;flex-basis:45px}.ri-metrics strong{font-size:20px}.ri-report-totals{grid-template-columns:repeat(2,minmax(0,1fr))}.ri-modal header img{width:80px}.ri-modal header h2{font-size:14px}.ri-modal .ri-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@@media print{.ri-paper .ri-table th,.ri-paper .ri-table td{font-size:8pt;padding:4px!important}.ri-paper .ri-report-totals{gap:5px;margin:8px 0 12px}.ri-paper .ri-report-totals>div{padding:5px 8px}.ri-paper .ri-report-totals strong{font-size:11pt}.ri-paper .ri-report-totals small{font-size:8pt}.ri-paper .ri-report-head{padding-bottom:8px}}
 </style>
