@@ -116,6 +116,7 @@ else
     private static DateTime Hoje=>DateTime.UtcNow.AddHours(-3).Date;
     private DateTime Mes=new(Hoje.Year,Hoje.Month,1);
     private bool Pronto,Ocupado,Editando;
+    private readonly HashSet<string> QuantidadesInvalidas=new();
     private string? Versao;
     private string Mensagem="";
     private Dados Estado=new();
@@ -183,30 +184,30 @@ else
     private void Novo()
     {
         if(!Pronto||Ocupado)return;
-        Editando=false;Mensagem="";
+        Editando=false;Mensagem="";QuantidadesInvalidas.Clear();
         var data=Mes.Year==Hoje.Year&&Mes.Month==Hoje.Month?Hoje:Mes;
         Rascunho=new Registro{Data=data,Quantidades=Estado.Tipos.Where(t=>t.Ativo).ToDictionary(t=>t.Id,t=>0)};
     }
-    private void Editar(Registro dia){if(!Pronto||Ocupado)return;Editando=true;Mensagem="";Rascunho=Clone(dia);}
+    private void Editar(Registro dia){if(!Pronto||Ocupado)return;Editando=true;Mensagem="";QuantidadesInvalidas.Clear();Rascunho=Clone(dia);}
     private void FecharRegistro(){if(Ocupado)return;Rascunho=null;Mensagem=Pronto?"":Mensagem;}
     private void AlterarQuantidade(Registro r,string id,string? valor)
     {
-        if(int.TryParse(valor,out var n)&&n>=0&&n<=100000){r.Quantidades[id]=n;Mensagem="";}
-        else Mensagem="Informe uma quantidade inteira entre 0 e 100.000.";
+        if(int.TryParse(valor,out var n)&&n>=0&&n<=100000){r.Quantidades[id]=n;QuantidadesInvalidas.Remove(id);Mensagem="";}
+        else {QuantidadesInvalidas.Add(id);Mensagem="Informe uma quantidade inteira entre 0 e 100.000.";}
     }
     private void CopiarAnterior()
     {
         if(Rascunho is not {} r)return;
         var anterior=Estado.Registros.Where(x=>x.Data.Date<r.Data.Date).OrderByDescending(x=>x.Data).FirstOrDefault();
         if(anterior==null){Mensagem="Não há registro anterior à data selecionada.";return;}
-        foreach(var t in Estado.Tipos.Where(t=>t.Ativo))r.Quantidades[t.Id]=anterior.Quantidades.GetValueOrDefault(t.Id);
+        foreach(var t in Estado.Tipos.Where(t=>t.Ativo)){r.Quantidades[t.Id]=anterior.Quantidades.GetValueOrDefault(t.Id);QuantidadesInvalidas.Remove(t.Id);}
         r.AcompParticular=anterior.AcompParticular;r.AcompSus=anterior.AcompSus;r.Medicos=anterior.Medicos;
         Mensagem=$"Valores de {anterior.Data:dd/MM/yyyy} copiados. Confira antes de salvar.";
     }
     private async Task SalvarRegistro()
     {
         if(!Pronto||Ocupado||Rascunho is not {} r)return;
-        if(r.Data.Year<1900||r.Data.Date>Hoje||r.Quantidades.Any(x=>x.Value<0||x.Value>100000)||new[]{r.AcompParticular,r.AcompSus,r.Medicos}.Any(x=>x<0||x>100000)){Mensagem="Confira a data (não pode ser futura) e as quantidades inteiras não negativas.";return;}
+        if(QuantidadesInvalidas.Count>0||r.Data.Year<1900||r.Data.Date>Hoje||r.Quantidades.Any(x=>x.Value<0||x.Value>100000)||new[]{r.AcompParticular,r.AcompSus,r.Medicos}.Any(x=>x<0||x>100000)){Mensagem="Confira a data (não pode ser futura) e as quantidades inteiras não negativas.";return;}
         var novo=Clone(Estado);
         var index=novo.Registros.FindIndex(x=>x.Data.Date==r.Data.Date);
         if(!Editando&&index>=0){Mensagem="Já existe lançamento nesta data. Feche e utilize Editar na tabela.";return;}
