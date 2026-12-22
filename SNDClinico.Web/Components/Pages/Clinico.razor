@@ -1189,7 +1189,7 @@
             }
             else if (ActiveSection == "orientacoes-alta")
             {
-                <OrientacoesAlta Pacientes="@(TriageRows.Select(p => (p.Id, p.Name, p.Fia, p.AdmissionDate)).ToArray())" />
+                <OrientacoesAlta Pacientes="@(TriageRows.Select(p => (p.Id, p.Name, p.Fia, p.AdmissionDate)).ToArray())" Formulas="@FormulasAlta" />
             }
             else if (ActiveSection == "resto-ingesta")
             {
@@ -1284,6 +1284,10 @@
                     <article class="clinical-card settings-category-card" role="button" tabindex="0" @onclick='() => OpenRestoView("configuracoes")' @onkeydown='e => HandleRestoKey(e, "configuracoes")'>
                         <div class="clinical-card-top"><div class="clinical-symbol"><img src="images/clinico/icone-dietas-registradas.png" alt="" /></div><div class="clinical-card-copy"><h2>Resto-ingesta</h2><p>Meta institucional, tara padrão e opções de avaliação.</p></div></div>
                         <div class="clinical-card-action"><span class="indicator-card-link">Gerenciar opções <span>→</span></span></div>
+                    </article>
+                    <article class="clinical-card settings-category-card">
+                        <div class="clinical-card-top"><div class="clinical-symbol"><img src="images/clinico/icone-configuracoes-gerais.png" alt="" /></div><div class="clinical-card-copy"><h2>Nutricionistas</h2><p>Seleção de profissionais cadastrados em SND Gestão — Colaboradores.</p></div></div>
+                        <div class="clinical-card-action"><button type="button" class="indicator-card-link" style="border:0" @onclick='() => Navigation.NavigateTo("/gestao")'>Gerenciar colaboradores <span>→</span></button></div>
                     </article>
                         @foreach (var group in ClinicalSettingGroups.Where(x =>
                             x.Title != "Métodos de triagem" &&
@@ -2407,6 +2411,26 @@
         </section></div>
     }
 }
+@if (SelectedClinicalSettingGroup is { Title: "Fórmulas enterais de alta" } formulaGroup)
+{
+    <div class="nutrition-settings-overlay">
+        <section class="nutrition-settings-modal" role="dialog" aria-modal="true">
+            <header class="nutrition-settings-header"><div class="triage-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div><h2>Clínico - Fórmulas enterais de alta</h2><button type="button" class="ns-close" aria-label="Fechar" @onclick="CloseClinicalSettings">×</button></header>
+            <div class="nutrition-settings-body">
+                <div class="nutrition-settings-toolbar"><div><h3>Fórmulas disponíveis</h3><p>Os nomes ativos aparecem nas orientações de alta. Fórmulas enterais dos mapas também são aproveitadas.</p></div></div>
+                <div style="display:flex;gap:10px;align-items:end;margin:12px 0"><label style="flex:1">Nova fórmula<input maxlength="160" placeholder="Nome comercial e densidade" @bind="formulaGroup.NewValue" /></label><button type="button" class="ns-primary" disabled="@ClinicalSettingsSaving" @onclick="() => AddClinicalOption(formulaGroup)">Adicionar</button></div>
+                <table><thead><tr><th>Fórmula</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
+                @foreach(var item in formulaGroup.Items)
+                {
+                    <tr><td><strong>@item.Name</strong></td><td><span class="ns-status @(item.Active ? "ns-active" : "")">@(item.Active?"Ativo":"Inativo")</span></td><td><div class="ns-actions"><button type="button" disabled="@ClinicalSettingsSaving" @onclick="() => ToggleSettingAsync(item)">@(item.Active?"Inativar":"Ativar")</button></div></td></tr>
+                }
+                </tbody></table>
+                @if (!string.IsNullOrWhiteSpace(ToastMessage)){<p role="status">@ToastMessage</p>}
+            </div>
+            <footer><button type="button" @onclick="CloseClinicalSettings">Fechar</button></footer>
+        </section>
+    </div>
+}
 @if (SelectedClinicalSettingGroup is { Title: "Estado nutricional" } nutritionGroup)
 {
     <div class="nutrition-settings-overlay">
@@ -3145,8 +3169,21 @@
         new() { Title = "Métodos de diagnóstico", Description = "Métodos de avaliação e diagnóstico nutricional.", Items = new() { new() { Name = "GLIM" }, new() { Name = "ASG" }, new() { Name = "Outro" } } },
         new() { Title = "Dietas — Adulto", Description = "Opções de dieta utilizadas no mapa adulto.", Items = new() { new() { Name = "Oral" }, new() { Name = "Enteral" }, new() { Name = "Oral + enteral" }, new() { Name = "Jejum" } } },
         new() { Title = "Dietas — Pediatria", Description = "Opções de dieta utilizadas no mapa pediátrico.", Items = new() { new() { Name = "Oral" }, new() { Name = "Enteral" }, new() { Name = "Oral + enteral" }, new() { Name = "Jejum" } } },
-        new() { Title = "Suplementos nutricionais", Description = "Produtos disponíveis para seleção nos mapas clínicos.", Items = new() { new() { Name = "Cubitan" }, new() { Name = "Ensure" }, new() { Name = "Just" }, new() { Name = "Nutren 1.5" }, new() { Name = "Proline" } } }
+        new() { Title = "Suplementos nutricionais", Description = "Produtos disponíveis para seleção nos mapas clínicos.", Items = new() { new() { Name = "Cubitan" }, new() { Name = "Ensure" }, new() { Name = "Just" }, new() { Name = "Nutren 1.5" }, new() { Name = "Proline" } },
+        DefaultAltaFormulaGroup()
     };
+    private static ClinicalSettingGroup DefaultAltaFormulaGroup() => new()
+    {
+        Title = "Fórmulas enterais de alta",
+        Description = "Fórmulas comerciais disponíveis nas orientações de alta.",
+        Items = new() { new(){Name="Isosource 1,5 kcal"}, new(){Name="Trophic 1,5 kcal"}, new(){Name="Isosource Soya"}, new(){Name="NutryEnteral 1,2 kcal"} }
+    };
+    private IReadOnlyList<string> FormulasAlta => ClinicalSettingGroups
+        .Where(g => g.Title == "Fórmulas enterais de alta" || g.Title == "Dietas — Adulto" || g.Title == "Dietas — Pediatria")
+        .SelectMany(g => g.Items.Where(i => i.Active && (g.Title == "Fórmulas enterais de alta" || i.Route.Contains("Enteral", StringComparison.OrdinalIgnoreCase))))
+        .Select(i => i.Name.Trim())
+        .Where(n => !string.IsNullOrWhiteSpace(n) && !new[]{"Enteral","Oral + enteral","SNE","SNG","GTT"}.Contains(n,StringComparer.OrdinalIgnoreCase))
+        .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n=>n).ToArray();
     private static ClinicalSettingGroup DefaultUnitGroup() => new()
     {
         Title = "Unidades e leitos",
@@ -3275,6 +3312,8 @@
             var groups = JsonSerializer.Deserialize<List<ClinicalSettingGroup>>(payload) ?? throw new InvalidOperationException("Configurações inválidas.");
             if (!groups.Any(x => x.Title == "Unidades e leitos"))
                 groups.Add(DefaultUnitGroup());
+            if (!groups.Any(x => x.Title == "Fórmulas enterais de alta"))
+                groups.Add(DefaultAltaFormulaGroup());
             ClinicalSettingGroups = groups;
             ClinicalSettingsVersion = payload;
             ClinicalSettingsReady = true;
@@ -3390,6 +3429,7 @@
         "Dietas — Adulto" => "images/clinico/icone-config-dietas-adulto.png",
         "Dietas — Pediatria" => "images/clinico/icone-config-dietas-pediatria.png",
         "Suplementos nutricionais" => "images/clinico/icone-suplementos-nutricionais.png",
+        "Fórmulas enterais de alta" => "images/clinico/icone-config-dietas-adulto.png",
         "Unidades e leitos" => "images/clinico/paciente-npo.png",
         _ => "images/clinico/icone-configuracoes-gerais.png"
     };
