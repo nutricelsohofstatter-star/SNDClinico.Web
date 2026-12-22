@@ -1,0 +1,317 @@
+@using System.Globalization
+@using System.Text.Json
+@using SNDClinico.Web.Data
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@inject IServiceScopeFactory ScopeFactory
+@inject IJSRuntime JS
+
+<div class="alta-page">
+    <div class="page-heading indicators-heading"><div><h1>Orientações e alta nutricional</h1><p>Selecione o tipo de orientação para personalizar o documento de alta.</p></div></div>
+    <section class="clinical-cards" aria-label="Tipos de orientação nutricional">
+        @foreach (var tipo in Tipos)
+        {
+            <article class="clinical-card" @key="tipo.Chave">
+                <div class="clinical-card-top"><div class="clinical-symbol"><img src="@tipo.Icone" alt="" /></div><div class="clinical-card-copy"><h2>@tipo.Titulo</h2><p>@tipo.Descricao</p></div></div>
+                <div class="clinical-card-action"><button type="button" class="indicator-card-link alta-card-button" @onclick="() => Abrir(tipo)">Abrir orientação <span>→</span></button></div>
+            </article>
+        }
+    </section>
+    <section class="alta-history alta-screen">
+        <div class="alta-history-header"><div><h2>Histórico de orientações</h2><p>Documentos de alta salvos neste módulo.</p></div><input placeholder="Buscar paciente ou tipo" aria-label="Buscar orientações" @bind="Busca" @bind:event="oninput" /><button class="alta-secondary" type="button" disabled="@Ocupado" @onclick="Carregar">Atualizar</button></div>
+        @if (!string.IsNullOrWhiteSpace(Mensagem)){<p class="alta-notice" role="status">@Mensagem</p>}
+        @if (!Pronto && Ocupado){<p>Carregando orientações…</p>}
+        else if (Pronto && !Filtrados.Any()){<p class="alta-empty">Nenhuma orientação encontrada.</p>}
+        else if (Pronto)
+        {
+            <div class="alta-table-wrap"><table class="alta-table"><thead><tr><th>Data</th><th>Paciente</th><th>Tipo de orientação</th><th>Ações</th></tr></thead><tbody>
+                @foreach (var item in Filtrados)
+                {
+                    <tr @key="item.Documento.Id"><td>@item.Documento.Data.ToString("dd/MM/yyyy")</td><td>@item.Documento.Paciente</td><td>@Titulo(item.Documento.Tipo)</td><td><button type="button" class="alta-secondary" disabled="@Ocupado" @onclick="() => Editar(item)">Abrir</button></td></tr>
+                }
+            </tbody></table></div>
+        }
+    </section>
+</div>
+
+@if (Edicao is not null)
+{
+    var d = Edicao;
+    var enteral = d.Tipo == "enteral";
+    <div class="alta-overlay" @onkeydown="TeclaModal">
+        <section class="alta-modal" role="dialog" aria-modal="true" aria-labelledby="alta-dialog-title">
+            <header class="alta-modal-head">
+                <img src="@Icone(d.Tipo)" alt="" />
+                <div><h2 id="alta-dialog-title">@Titulo(d.Tipo)</h2><p>Orientação nutricional de alta</p></div>
+                <button type="button" class="alta-close" aria-label="Fechar orientação" disabled="@Ocupado" @onclick="Fechar">×</button>
+            </header>
+            <div class="alta-modal-body">
+                <div class="alta-form">
+                    <section class="alta-panel">
+                        <h3>Paciente</h3>
+                        <div class="alta-fields">
+                            <label class="alta-wide">Buscar paciente da triagem<input placeholder="Nome, FIA ou internação" @bind="BuscaPaciente" @bind:event="oninput" /></label>
+                            <label class="alta-wide">Paciente<select @bind="d.PacienteId" @bind:after="PacienteAlterado"><option value="0">Selecione o paciente</option>
+                                @if(d.PacienteId > 0 && !Pacientes.Any(p => p.Id == d.PacienteId)){<option value="@d.PacienteId">@d.Paciente (registro arquivado)</option>}
+                                @foreach (var p in PacientesFiltrados){<option value="@p.Id">@p.Name — FIA @p.Fia — @p.AdmissionDate</option>}
+                            </select></label>
+                            <label>Data da orientação<input type="date" @bind="d.Data" /></label>
+                            <label>Nutricionista<input maxlength="150" placeholder="Nome e CRN" @bind="d.Nutricionista" @bind:event="oninput" /></label>
+                        </div>
+                    </section>
+                    @if (enteral)
+                    {
+                        <section class="alta-panel">
+                            <h3>Prescrição diária</h3>
+                            <div class="alta-fields">
+                                <label>Via de administração<select @bind="d.Via"><option>Sonda nasoentérica</option><option>Sonda nasogástrica</option><option>Gastrostomia</option><option>Jejunostomia</option><option>Outra</option></select></label>
+                                <label>Fórmula enteral<input maxlength="160" placeholder="Nome da fórmula prescrita" @bind="d.Formula" @bind:event="oninput" /></label>
+                                <label>Volume de dieta por administração (ml)<input type="number" min="0" step="any" @bind="d.DietaMl" @bind:event="oninput" /></label>
+                                <label>Administrações de dieta por dia<input type="number" min="1" step="1" @bind="d.DietaVezes" @bind:event="oninput" /></label>
+                                <label class="alta-wide">Horários da dieta<input maxlength="250" placeholder="HH:mm, HH:mm..." @bind="d.DietaHorarios" @bind:event="oninput" /></label>
+                                <label>Volume de água por administração (ml)<input type="number" min="0" step="any" @bind="d.AguaMl" @bind:event="oninput" /></label>
+                                <label>Administrações de água por dia<input type="number" min="0" step="1" @bind="d.AguaVezes" @bind:event="oninput" /></label>
+                                <label class="alta-wide">Horários da água<input maxlength="250" placeholder="HH:mm, HH:mm..." @bind="d.AguaHorarios" @bind:event="oninput" /></label>
+                                <label>Água por lavagem da sonda (ml)<input type="number" min="0" step="any" @bind="d.LavagemMl" @bind:event="oninput" /></label>
+                                <label>Lavagens por dia<input type="number" min="0" step="1" @bind="d.LavagemVezes" @bind:event="oninput" /></label>
+                            </div>
+                            <div class="alta-totals"><div>Dieta total/dia<strong>@Volume(Total(d.DietaMl,d.DietaVezes))</strong></div><div>Água total/dia (inclui lavagem)<strong>@Volume(AguaTotal(d))</strong></div></div>
+                            <p class="alta-hint">Informe zero para volumes que não se aplicam. Preencha os horários no formato HH:mm.</p>
+                        </section>
+                        <section class="alta-panel">
+                            <h3>Orientações para o domicílio</h3>
+                            <label>Preparo, higiene e conservação<textarea rows="4" maxlength="4000" placeholder="Orientações conforme o protocolo do hospital" @bind="d.Preparo" @bind:event="oninput"></textarea></label>
+                            <label>Administração e cuidados com a sonda<textarea rows="4" maxlength="4000" placeholder="Descreva os cuidados orientados ao paciente e cuidador" @bind="d.Cuidados" @bind:event="oninput"></textarea></label>
+                            <label>Orientações adicionais<textarea rows="3" maxlength="3000" @bind="d.Orientacoes" @bind:event="oninput"></textarea></label>
+                        </section>
+                    }
+                    else
+                    {
+                        <section class="alta-panel"><h3>Orientações personalizadas</h3><p class="alta-hint">Modelo inicial de preenchimento livre. As instruções clínicas devem ser registradas e revisadas pelo nutricionista.</p>
+                            <label>Prescrição / recomendação<textarea rows="5" maxlength="4000" placeholder="@Ajuda(d.Tipo)" @bind="d.Preparo" @bind:event="oninput"></textarea></label>
+                            <label>Orientações e cuidados<textarea rows="7" maxlength="4000" @bind="d.Cuidados" @bind:event="oninput"></textarea></label>
+                            <label>Informações adicionais<textarea rows="3" maxlength="3000" @bind="d.Orientacoes" @bind:event="oninput"></textarea></label>
+                        </section>
+                    }
+                </div>
+                <div class="alta-preview-wrap">
+                    <div class="alta-preview-label">Prévia do documento</div>
+                    <article class="alta-paper">
+                        <div class="alta-paper-brand"><img src="/images/clinico/snd-logo.png" alt="SND" /></div>
+                        <h2>ORIENTAÇÕES DE ALTA</h2>
+                        <h3>@(enteral ? "NUTRIÇÃO ENTERAL — " + d.Via.ToUpperInvariant() : Titulo(d.Tipo).ToUpperInvariant())</h3>
+                        <div class="alta-patient-line"><strong>Paciente:</strong> @Texto(d.Paciente) <span><strong>Data:</strong> @d.Data.ToString("dd/MM/yyyy")</span></div>
+                        @if (enteral)
+                        {
+                            <p><strong>Fórmula:</strong> @Texto(d.Formula)</p>
+                            <table class="alta-prescription"><thead><tr><th>DIETA</th><th>ÁGUA</th></tr></thead><tbody>
+                                <tr><td>Volume: <strong>@Volume(d.DietaMl)</strong></td><td>Volume: <strong>@Volume(d.AguaMl)</strong></td></tr>
+                                <tr><td>Administrações/dia: <strong>@Numero(d.DietaVezes)</strong></td><td>Administrações/dia: <strong>@Numero(d.AguaVezes)</strong></td></tr>
+                                <tr><td>Horários: @Texto(d.DietaHorarios)</td><td>Horários: @Texto(d.AguaHorarios)</td></tr>
+                                <tr><td>Total de dieta: <strong>@Volume(Total(d.DietaMl,d.DietaVezes))</strong></td><td>Água programada: <strong>@Volume(Total(d.AguaMl,d.AguaVezes))</strong></td></tr>
+                            </tbody></table>
+                            <div class="alta-paper-summary"><p><strong>Lavagem da sonda:</strong> @Volume(d.LavagemMl) por lavagem • @Numero(d.LavagemVezes) vezes/dia</p><p><strong>Água total ao dia (incluindo lavagens):</strong> @Volume(AguaTotal(d))</p></div>
+                        }
+                        <div class="alta-paper-section"><h4>@(enteral?"Preparo, higiene e conservação":"Prescrição / recomendações")</h4><p class="alta-preline">@Texto(d.Preparo)</p></div>
+                        <div class="alta-paper-section"><h4>@(enteral?"Administração e cuidados com a sonda":"Orientações e cuidados")</h4><p class="alta-preline">@Texto(d.Cuidados)</p></div>
+                        @if(!string.IsNullOrWhiteSpace(d.Orientacoes)){<div class="alta-paper-section"><h4>Orientações adicionais</h4><p class="alta-preline">@d.Orientacoes</p></div>}
+                        <p class="alta-paper-note">Em caso de dúvidas, procure a equipe de saúde.</p>
+                        <div class="alta-signatures"><div><span>@d.Nutricionista</span><div>Nutricionista — assinatura e carimbo</div></div><div><span>&nbsp;</span><div>Familiar / responsável — assinatura</div></div></div>
+                    </article>
+                </div>
+            </div>
+            <footer class="alta-modal-footer">
+                @if (!string.IsNullOrWhiteSpace(Erro)){<p role="alert" class="alta-error">@Erro</p>}
+                @if (!string.IsNullOrWhiteSpace(Confirmacao)){<p role="status" class="alta-ok">@Confirmacao</p>}
+                <div class="alta-footer-buttons">
+                    <button type="button" class="alta-secondary" disabled="@Ocupado" @onclick="Fechar">Fechar</button>
+                    <button type="button" class="alta-primary" disabled="@(Ocupado || !Pronto)" @onclick="Salvar">@(Ocupado?"Aguarde…":"Salvar orientação")</button>
+                    <button type="button" class="alta-secondary" disabled="@Ocupado" @onclick="Imprimir">Gerar PDF / imprimir</button>
+                </div>
+            </footer>
+        </section>
+    </div>
+}
+@code {
+    [Parameter] public IReadOnlyList<(int Id, string Name, string Fia, string AdmissionDate)> Pacientes { get; set; } = Array.Empty<(int,string,string,string)>();
+    private sealed record TipoCard(string Chave, string Titulo, string Descricao, string Icone);
+    private static readonly TipoCard[] Tipos =
+    {
+        new("enteral","Nutrição enteral domiciliar","Dieta, água, horários e cuidados com a sonda.","/images/clinico/icone-mapa-adulto.png"),
+        new("suplementacao","Suplementação nutricional","Prescrição e orientações de uso de suplementos.","/images/clinico/icone-lesoes-cicatrizacao.png"),
+        new("consistencia","Consistência alimentar","Orientações para dietas de consistência modificada.","/images/clinico/icone-aceitacao.png"),
+        new("diabetes","Diabetes mellitus","Orientações alimentares individualizadas.","/images/clinico/icone-triagem.png"),
+        new("renal","Doença renal","Orientações conforme a condição clínica.","/images/clinico/icone-relatorio-mapa-adulto.png"),
+        new("cicatrizacao","Lesões e cicatrização","Orientações nutricionais para recuperação de feridas.","/images/clinico/icone-lesoes-cicatrizacao.png"),
+        new("saudavel","Alimentação saudável","Orientações gerais de alimentação para alta.","/images/clinico/icone-evolucao-nutricional.png"),
+        new("livre","Orientações personalizadas","Documento de preenchimento livre.","/images/clinico/icone-relatorio-triagem.png")
+    };
+    public sealed class Documento
+    {
+        public string Id {get;set;} = Guid.NewGuid().ToString("N");
+        public string Tipo {get;set;} = "";
+        public int PacienteId {get;set;}
+        public string Paciente {get;set;} = "";
+        public DateTime Data {get;set;} = DateTime.Today;
+        public string Nutricionista {get;set;} = "";
+        public string Via {get;set;} = "Sonda nasoentérica";
+        public string Formula {get;set;} = "";
+        public decimal? DietaMl {get;set;}
+        public int? DietaVezes {get;set;}
+        public string DietaHorarios {get;set;} = "";
+        public decimal? AguaMl {get;set;}
+        public int? AguaVezes {get;set;}
+        public string AguaHorarios {get;set;} = "";
+        public decimal? LavagemMl {get;set;}
+        public int? LavagemVezes {get;set;}
+        public string Preparo {get;set;} = "";
+        public string Cuidados {get;set;} = "";
+        public string Orientacoes {get;set;} = "";
+    }
+    private sealed record Registro(Documento Documento, string Payload);
+    private readonly List<Registro> Historico = new();
+    private Documento? Edicao;
+    private string? Original;
+    private string InicioEdicao = "", Busca = "", BuscaPaciente = "", Mensagem = "", Erro = "", Confirmacao = "";
+    private bool Pronto, Ocupado;
+    private IEnumerable<Registro> Filtrados => Historico.Where(r => string.IsNullOrWhiteSpace(Busca) || (r.Documento.Paciente+" "+Titulo(r.Documento.Tipo)).Contains(Busca.Trim(),StringComparison.OrdinalIgnoreCase));
+    private IEnumerable<(int Id,string Name,string Fia,string AdmissionDate)> PacientesFiltrados => Pacientes.Where(p => p.Id == Edicao?.PacienteId || string.IsNullOrWhiteSpace(BuscaPaciente) || (p.Name+" "+p.Fia+" "+p.AdmissionDate).Contains(BuscaPaciente.Trim(),StringComparison.OrdinalIgnoreCase)).OrderBy(p=>p.Name).ThenByDescending(p=>p.Id);
+    private static string Titulo(string tipo) => Tipos.FirstOrDefault(t=>t.Chave==tipo)?.Titulo ?? "Orientação";
+    private static string Icone(string tipo) => Tipos.FirstOrDefault(t=>t.Chave==tipo)?.Icone ?? "/images/clinico/icone-relatorio-triagem.png";
+    private static string Ajuda(string tipo) => tipo switch { "suplementacao"=>"Produto, quantidade, frequência, horários e período de uso", "consistencia"=>"Consistência prescrita e exemplos de alimentos orientados", "diabetes"=>"Recomendações individualizadas para o controle glicêmico", "renal"=>"Orientações conforme avaliação clínica e prescrição", "cicatrizacao"=>"Estratégia nutricional e suplementação prescrita", "saudavel"=>"Recomendações alimentares individualizadas", _=>"Informe as orientações para a alta" };
+    private static string Texto(string? valor) => string.IsNullOrWhiteSpace(valor)?"—":valor;
+    private static string Numero(int? valor) => valor?.ToString(CultureInfo.GetCultureInfo("pt-BR")) ?? "—";
+    private static string Volume(decimal? valor) => valor.HasValue ? valor.Value.ToString("0.##",CultureInfo.GetCultureInfo("pt-BR"))+" ml" : "— ml";
+    private static decimal? Total(decimal? ml,int? vezes) => ml.HasValue && vezes.HasValue ? ml.Value*vezes.Value : null;
+    private static decimal? AguaTotal(Documento d) => Total(d.AguaMl,d.AguaVezes) + Total(d.LavagemMl,d.LavagemVezes);
+    protected override async Task OnInitializedAsync() => await Carregar();
+    private async Task Carregar()
+    {
+        if(Ocupado)return;
+        Ocupado=true; Mensagem="";
+        try
+        {
+            await using var scope=ScopeFactory.CreateAsyncScope();
+            var db=scope.ServiceProvider.GetRequiredService<SndDbContext>();
+            await db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS snd_clinical_discharge_documents (id text PRIMARY KEY, payload text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())");
+            var payloads=await db.Database.SqlQuery<string>($"SELECT payload AS \"Value\" FROM snd_clinical_discharge_documents ORDER BY updated_at DESC").ToListAsync();
+            var registros=payloads.Select(p=>new Registro(JsonSerializer.Deserialize<Documento>(p) ?? throw new InvalidOperationException("Registro inválido."),p)).ToList();
+            Historico.Clear(); Historico.AddRange(registros); Pronto=true;
+        }
+        catch { Pronto=false; Mensagem="Não foi possível carregar as orientações. Tente atualizar."; }
+        finally { Ocupado=false; }
+    }
+    private void Abrir(TipoCard tipo)
+    {
+        Edicao=new Documento{Tipo=tipo.Chave}; Original=null; BuscaPaciente=""; Erro=""; Confirmacao="";
+        InicioEdicao=JsonSerializer.Serialize(Edicao);
+    }
+    private void Editar(Registro r)
+    {
+        Edicao=JsonSerializer.Deserialize<Documento>(r.Payload); Original=r.Payload; BuscaPaciente=""; Erro=""; Confirmacao="";
+        InicioEdicao=JsonSerializer.Serialize(Edicao);
+    }
+    private void PacienteAlterado()
+    {
+        if(Edicao is null)return;
+        var p=Pacientes.FirstOrDefault(x=>x.Id==Edicao.PacienteId);
+        Edicao.Paciente=p.Id>0?p.Name:""; Erro=""; Confirmacao="";
+    }
+    private async Task TeclaModal(KeyboardEventArgs e) { if(e.Key=="Escape" && !Ocupado)await Fechar(); }
+    private async Task Fechar()
+    {
+        if(Ocupado)return;
+        if(Edicao is not null && JsonSerializer.Serialize(Edicao)!=InicioEdicao)
+        {
+            if(!await JS.InvokeAsync<bool>("confirm","Existem alterações não salvas. Deseja fechar a orientação?"))return;
+        }
+        Edicao=null; Original=null; Erro=""; Confirmacao="";
+    }
+    private static bool HorariosValidos(string texto, int vezes)
+    {
+        var partes=texto.Split(new[]{',',';',' ','\n','\r','\t'},StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
+        if(partes.Length!=vezes)return false;
+        if(!partes.All(t=>TimeOnly.TryParseExact(t,"HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out _)))return false;
+        return partes.Distinct().Count()==partes.Length;
+    }
+    private string Validar(Documento d)
+    {
+        if(d.PacienteId<=0 || string.IsNullOrWhiteSpace(d.Paciente))return "Selecione o paciente da triagem.";
+        if(d.Data==default)return "Informe a data da orientação.";
+        if(d.Tipo!="enteral")
+            return string.IsNullOrWhiteSpace(d.Preparo)&&string.IsNullOrWhiteSpace(d.Cuidados)&&string.IsNullOrWhiteSpace(d.Orientacoes)?"Preencha as orientações antes de salvar ou imprimir.":"";
+        if(string.IsNullOrWhiteSpace(d.Formula))return "Informe a fórmula enteral prescrita.";
+        if(d.DietaMl is null or <=0 or >100000 || d.DietaVezes is null or <=0 or >1000)return "Informe volume e frequência válidos para a dieta.";
+        if(d.AguaMl is null or <0 or >100000 || d.AguaVezes is null or <0 or >1000)return "Informe volume e frequência de água (zero quando não se aplica).";
+        if(d.LavagemMl is null or <0 or >100000 || d.LavagemVezes is null or <0 or >1000)return "Informe volume e frequência das lavagens (zero quando não se aplica).";
+        if((d.AguaMl==0)!=(d.AguaVezes==0) || (d.LavagemMl==0)!=(d.LavagemVezes==0))return "Quando não se aplicar, informe zero tanto no volume quanto na frequência.";
+        if(!HorariosValidos(d.DietaHorarios,d.DietaVezes.Value))return "Os horários da dieta devem ser únicos, em HH:mm e corresponder ao número de administrações.";
+        if(!HorariosValidos(d.AguaHorarios,d.AguaVezes.Value))return "Os horários da água devem ser únicos, em HH:mm e corresponder ao número de administrações.";
+        if(string.IsNullOrWhiteSpace(d.Preparo)||string.IsNullOrWhiteSpace(d.Cuidados))return "Preencha as orientações de preparo e de administração conforme o protocolo do hospital.";
+        return "";
+    }
+    private async Task Salvar()
+    {
+        if(Edicao is null || Ocupado || !Pronto)return;
+        Confirmacao=""; Erro=Validar(Edicao); if(Erro.Length>0)return;
+        Ocupado=true;
+        try
+        {
+            var d=Edicao; var payload=JsonSerializer.Serialize(d); var id=d.Id; var original=Original;
+            await using var scope=ScopeFactory.CreateAsyncScope();
+            var db=scope.ServiceProvider.GetRequiredService<SndDbContext>();
+            var n=original is null
+                ? await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO snd_clinical_discharge_documents (id,payload) VALUES ({id},{payload}) ON CONFLICT (id) DO NOTHING")
+                : await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE snd_clinical_discharge_documents SET payload={payload},updated_at=now() WHERE id={id} AND payload={original}");
+            if(n!=1){Erro="Este documento foi alterado em outra sessão. Feche e atualize o histórico antes de editar.";return;}
+            Historico.RemoveAll(r=>r.Documento.Id==id);
+            Historico.Insert(0,new Registro(JsonSerializer.Deserialize<Documento>(payload)!,payload));
+            Original=payload; InicioEdicao=payload; Confirmacao="Orientação salva com sucesso.";
+        }
+        catch { Erro="Não foi possível salvar. Os campos preenchidos foram mantidos; tente novamente."; }
+        finally { Ocupado=false; }
+    }
+    private async Task Imprimir()
+    {
+        if(Edicao is null || Ocupado)return;
+        Erro=Validar(Edicao); if(Erro.Length>0)return;
+        if(!await JS.InvokeAsync<bool>("confirm","Você revisou a prescrição e as orientações para este paciente?"))return;
+        await JS.InvokeVoidAsync("print");
+    }
+}
+<style>
+.alta-page .alta-card-button{border:0;cursor:pointer;font-family:inherit;width:100%;max-width:310px}
+.alta-page .alta-history{margin-top:24px;padding:20px 22px;border:1px solid #dbe5ed;border-radius:14px;background:#fff}
+.alta-history-header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.alta-history-header>div{flex:1 1 250px}.alta-history-header h2{font-size:18px;color:#153a56;margin:0 0 4px}.alta-history-header p,.alta-hint{color:#667b8d;font-size:12px;margin:0}
+.alta-history input,.alta-form input,.alta-form select,.alta-form textarea{font:inherit;color:#173b55;background:#fff;border:1px solid #cddce8;border-radius:8px;box-sizing:border-box;min-width:0;padding:10px 11px;outline-color:#3183bf}
+.alta-history input{max-width:280px;width:100%}.alta-table-wrap{overflow:auto}.alta-table{width:100%;border-collapse:collapse;font-size:13px}.alta-table th,.alta-table td{text-align:left;padding:12px;border-bottom:1px solid #e5edf4}.alta-table th{background:#eaf4fc;color:#1b4a72}.alta-empty{padding:15px 0;color:#687f91}
+.alta-overlay{position:fixed;inset:0;background:rgba(17,40,60,.55);z-index:9000;display:flex;justify-content:center;align-items:center;padding:20px;box-sizing:border-box}
+.alta-modal{width:min(1450px,100%);max-height:94vh;background:#f4f8fc;border:1px solid #b7cddd;border-radius:17px;box-shadow:0 20px 70px #0f25394d;overflow:hidden;display:flex;flex-direction:column;color:#193c55;font-family:inherit}
+.alta-modal-head{display:flex;gap:15px;align-items:center;background:linear-gradient(105deg,#eef8ff,#fff);padding:15px 22px;border-bottom:1px solid #d6e5ef}
+.alta-modal-head img{height:59px;width:65px;object-fit:contain}.alta-modal-head h2{margin:0;font-size:22px;color:#173d60}.alta-modal-head p{margin:5px 0 0;color:#678098;font-size:12px}
+.alta-close{margin-left:auto;border:1px solid #d7e3ee;border-radius:9px;background:#fff;color:#325b78;font-size:26px;line-height:1;min-width:37px;height:37px;cursor:pointer}
+.alta-modal-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;overflow:auto;padding:20px;min-height:0}
+.alta-form{display:flex;flex-direction:column;gap:14px;min-width:0}.alta-panel{background:#fff;border:1px solid #d7e4ee;border-radius:12px;padding:16px;box-shadow:0 2px 8px #244b7210}
+.alta-panel h3{margin:0 0 13px;font-size:16px;color:#1a527e}.alta-panel label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:#284e69;min-width:0;margin-bottom:10px}
+.alta-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 12px}.alta-wide{grid-column:1/-1}.alta-form input,.alta-form select,.alta-form textarea{width:100%;font-size:13px;font-weight:400}.alta-form textarea{resize:vertical}
+.alta-totals{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#e9f7ee;color:#226043;border-radius:9px;padding:12px;margin-bottom:10px;font-size:12px;font-weight:600}.alta-totals strong{display:block;font-size:20px;margin-top:3px}
+.alta-preview-wrap{min-width:0}.alta-preview-label{font-size:12px;color:#607b91;font-weight:700;margin:0 0 9px}.alta-paper{background:#fff;border:1px solid #d6e3ed;box-shadow:0 4px 20px #203a5214;padding:24px 25px;color:#1c3d54;overflow-wrap:anywhere;font-size:12px;line-height:1.55}
+.alta-paper-brand{text-align:center;margin-bottom:10px}.alta-paper-brand img{width:92px;height:52px;object-fit:contain}.alta-paper h2{text-align:center;background:#125978;color:#fff;border-radius:6px;font-size:19px;padding:9px;margin:0 0 5px}.alta-paper h3{text-align:center;background:#d8edf8;color:#155171;border-radius:5px;padding:8px;margin:0 0 14px;font-size:14px}
+.alta-patient-line{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px;margin:10px 0}.alta-patient-line>span{white-space:nowrap}
+.alta-prescription{border-collapse:collapse;width:100%;table-layout:fixed;margin:12px 0}.alta-prescription th,.alta-prescription td{border:1px solid #9abed2;text-align:left;padding:7px;vertical-align:top}.alta-prescription th{text-align:center;background:#cfe8f7;color:#1b5177}.alta-paper-summary{background:#eef6fb;border-radius:6px;padding:6px 10px;line-height:1.4}.alta-paper-summary p{margin:5px 0}
+.alta-paper-section h4{background:#d9ebf5;color:#165276;border-radius:5px;font-size:13px;margin:13px 0 7px;padding:6px 9px}.alta-paper-section p{margin:6px 0 12px;min-height:20px}.alta-preline{white-space:pre-wrap}.alta-paper-note{margin:15px 0;background:#edf6fc;padding:9px 10px;border-radius:6px;color:#234f70;font-weight:600}
+.alta-signatures{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:32px;text-align:center;font-size:11px;break-inside:avoid}.alta-signatures span{display:block;border-bottom:1px solid #34566a;min-height:24px}.alta-signatures>div>div{padding-top:4px}
+.alta-modal-footer{background:white;border-top:1px solid #dce6ed;padding:13px 20px}.alta-footer-buttons{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.alta-primary,.alta-secondary{font-family:inherit;font-weight:600;font-size:13px;border:1px solid #bdd5e8;border-radius:8px;padding:10px 17px;cursor:pointer;color:#205277;background:#edf6ff}
+.alta-primary{background:linear-gradient(110deg,#3188c5,#2566aa);color:white;border-color:#3175b2}.alta-primary:disabled,.alta-secondary:disabled{opacity:.5;cursor:not-allowed}
+.alta-error,.alta-notice,.alta-ok{margin:0 0 9px;border-radius:7px;padding:9px 12px;font-size:13px}.alta-error,.alta-notice{background:#fff0ed;color:#a5312a}.alta-ok{background:#e8f7ee;color:#216644}
+@@media(max-width:850px){.alta-modal-body{grid-template-columns:1fr}.alta-overlay{padding:7px}.alta-modal-head{padding:10px 14px}.alta-modal-head h2{font-size:17px}.alta-paper{padding:16px}.alta-fields{grid-template-columns:1fr}.alta-totals{grid-template-columns:1fr 1fr}}
+@@page alta-a4{size:A4 portrait;margin:12mm}
+@@media print{
+ body:has(.alta-paper) *:not(.alta-paper):not(.alta-paper *):not(:has(.alta-paper)){display:none!important}
+ body:has(.alta-paper),body:has(.alta-paper) *:has(.alta-paper){display:block!important;position:static!important;width:auto!important;height:auto!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;overflow:visible!important;padding:0!important;margin:0!important;border:0!important;box-shadow:none!important;background:transparent!important;transform:none!important}
+ .alta-paper{page:alta-a4;width:100%!important;margin:0!important;padding:0!important;box-shadow:none!important;border:0!important;box-sizing:border-box;font-size:10pt;line-height:1.5;print-color-adjust:exact;-webkit-print-color-adjust:exact;color:#182e40}.alta-paper h2,.alta-paper h3,.alta-paper h4{break-after:avoid}.alta-paper tr{break-inside:avoid}.alta-paper-section p{orphans:3;widows:3}
+}
+</style>
