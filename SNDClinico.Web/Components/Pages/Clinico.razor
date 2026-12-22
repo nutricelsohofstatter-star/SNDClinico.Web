@@ -1187,6 +1187,10 @@
                     <div class="fasting-note">Os registros exibidos são demonstrativos. A integração com a triagem e os dados de internação será realizada posteriormente.</div>
                 </div>
             }
+            else if (ActiveSection == "orientacoes-alta")
+            {
+                <OrientacoesAlta Pacientes="@(TriageRows.Select(p => (p.Id, p.Name, p.Fia, p.AdmissionDate)).ToArray())" />
+            }
             else if (ActiveSection == "resto-ingesta")
             {
                 <RestoIngesta @key="RestoView" View="@RestoView" Unidades="@BedUnits.Where(u=>u.Active).Select(u=>u.Name).ToArray()" />
@@ -5824,6 +5828,7 @@
         new("resto-ingesta", "Resto-ingesta", "images/clinico/icone-dietas-registradas.png", "Avalie o desperdício alimentar por unidade e leito."),
         new("npo", "NPO", "images/clinico/menu/icone-menu-npo.png", "Monitore pacientes em jejum e o tempo de permanência em NPO."),
         new("jejum", "Abreviação de jejum", "images/clinico/menu/icone-menu-abreviacao-jejum.png", "Acompanhe a abreviação do jejum no pré-operatório."),
+        new("orientacoes-alta", "Orientações e alta", "images/clinico/icone-relatorio-triagem.png", "Crie orientações nutricionais personalizadas para alta hospitalar."),
         new("relatorios", "Relatórios", "images/clinico/registros-mapa.png", "Impressão dos registros da assistência nutricional."),
         new("calculadora", "Calculadora", "images/clinico/menu/icone-menu-calculadora.png", "Cálculos antropométricos e estimativas nutricionais."),
         new("configuracoes", "Configurações", "images/clinico/menu/icone-menu-configuracoes.png", "Área de configuração dos parâmetros do sistema.")
