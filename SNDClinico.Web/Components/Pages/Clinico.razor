@@ -177,7 +177,7 @@
                                 </div>
                                 <button type="button" class="triage-modal-close" aria-label="Fechar" @onclick="CloseIndicatorModal">×</button>
                             </div>
-                            <RestoIngesta View="indicadores" SomenteIndicadores="true" Unidades="@BedUnits.Where(u=>u.Active).Select(u=>u.Name).ToArray()" />
+                            <RestoIngesta View="indicadores" SomenteIndicadores="true" Unidades="@NpoUnitOptions.Concat(BedUnits.Where(u=>u.Active).Select(u=>u.Name)).ToArray()" />
                             <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
                         </section>
                     </div>
@@ -474,7 +474,7 @@
                                 var entries = NpoRecords.Select(x => new { Record = x, Hours = NpoIndicatorHours(x, monthStart, monthEnd, now), Patient = x.TriageId > 0 ? "id:" + x.TriageId : "record:" + x.Id, Unit = NpoIndicatorUnit(x.Unit) }).Where(x => x.Hours > 0).ToList();
                                 var patients = entries.Select(x => x.Patient).Distinct().Count();
                                 var hours = entries.Sum(x => x.Hours);
-                                var units = new[] { "UTI Adulta", "UTI Pediátrica", "Unidade Azul", "Unidade Cirúrgica", "Unidade Clínica Médica", "Maternidade", "Pronto Atendimento" }.Concat(entries.Select(x => x.Unit)).Distinct().ToList();
+                                var units = NpoUnitOptions.Concat(entries.Select(x => x.Unit)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                                 var stats = units.Select(u => new { Name = u, Count = entries.Where(x => x.Unit == u).Select(x => x.Patient).Distinct().Count(), Hours = entries.Where(x => x.Unit == u).Sum(x => x.Hours) }).ToList();
                                 var colors = new[] { "#087abd", "#00a6a6", "#48a95e", "#e5a22b", "#ef8733", "#9562d5", "#df5895", "#8293a7" };
                                 <div class="ti-period"><div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div></div>
@@ -1209,7 +1209,7 @@
             }
             else if (ActiveSection == "resto-ingesta")
             {
-                <RestoIngesta @key="RestoView" View="@RestoView" Unidades="@BedUnits.Where(u=>u.Active).Select(u=>u.Name).ToArray()" />
+                <RestoIngesta @key="RestoView" View="@RestoView" Unidades="@NpoUnitOptions.Concat(BedUnits.Where(u=>u.Active).Select(u=>u.Name)).ToArray()" />
             }
             else if (ActiveSection == "aceitacao")
             {
