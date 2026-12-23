@@ -86,10 +86,10 @@
         }
         @if(Inicio.Date>Fim.Date){<p class="ri-message ri-screen" role="alert">A data inicial deve ser anterior ou igual à data final.</p>}
         <div class="ri-metrics ri-screen @(Modo=="indicadores"?"ri-metrics-indicators":"")">
-            <article><img src="/images/clinico/icone-relatorio-triagem.png" alt="" /><div><span>Avaliações realizadas</span><strong>@lista.Count</strong><small>@leitos pesagens por leito</small></div></article>
-            <article><img src="/images/clinico/icone-dietas-registradas.png" alt="" /><div><span>Alimentos servidos</span><strong>@Kg(servido)</strong></div></article>
-            <article><img src="/images/clinico/triagem/icone-excluir-registro-3d.svg" alt="" /><div><span>Resto alimentar</span><strong>@Kg(resto)</strong><small>@(leitos>0?Gramas(resto/leitos)+" por leito":"—")</small></div></article>
-            <article><img src="/images/clinico/icone-media-diaria-dietas.png" alt="" /><div><span>Índice de resto-ingesta</span><strong class="@CorMeta(indice)">@Pct(indice)</strong><small>@TextoMeta(indice)</small></div></article>
+            <article><img src="/images/clinico/icone-resto-avaliacoes.png" alt="" /><div><span>Avaliações realizadas</span><strong>@lista.Count</strong><small>@leitos pesagens por leito</small></div></article>
+            <article><img src="/images/clinico/icone-resto-alimentos-servidos.png" alt="" /><div><span>Alimentos servidos</span><strong>@Kg(servido)</strong></div></article>
+            <article><img src="/images/clinico/icone-resto-alimentar.png" alt="" /><div><span>Resto alimentar</span><strong>@Kg(resto)</strong><small>@(leitos>0?Gramas(resto/leitos)+" por leito":"—")</small></div></article>
+            <article><img src="/images/clinico/icone-resto-indice.png" alt="" /><div><span>Índice de resto-ingesta</span><strong class="@CorMeta(indice)">@Pct(indice)</strong><small>@TextoMeta(indice)</small></div></article>
         </div>
         @if(Modo=="registros")
         {
