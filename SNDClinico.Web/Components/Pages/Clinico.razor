@@ -481,7 +481,7 @@
                                 var colors = new[] { "#087abd", "#00a6a6", "#48a95e", "#e5a22b", "#ef8733", "#9562d5", "#df5895", "#8293a7" };
                                 <div class="ti-period"><div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div></div>
                                 <div class="overview-metrics">
-                                    <div class="overview-metric ti-kpi ti-kpi-0 npo-hours-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/icone-npo.png" alt="" /></div><span>Total de horas em NPO</span><strong>@NpoIndicatorFormat(hours) h</strong><small>Horas acumuladas no período</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-0 npo-hours-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/icone-npo.png" alt="" /></div><span>Total de horas em NPO</span><strong>@NpoIndicatorFormat(hours)</strong><small>Horas acumuladas no período</small></div>
                                     <div class="overview-metric ti-kpi ti-kpi-1 npo-patient-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/paciente-npo.png?v=1" alt="" onerror="this.onerror=null;this.src=\x27/images/clinico/internacoes.png\x27;" /></div><span>Total de pacientes em NPO</span><strong>@patients</strong><small>Pacientes registrados no período</small></div>
                                     <div class="overview-metric ti-kpi npoi-kpi-media @faixaGeral.Classe"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/dias-meta.png" alt="" /></div><span>Média geral por paciente</span><strong>@NpoTextoMedia(mediaGeral)</strong><small><b class="npoi-kpi-classificacao">@faixaGeral.Titulo</b> · Tempo médio em NPO no período</small></div>
                                 </div>
@@ -493,7 +493,7 @@
                                             <div class="npoi-legend-item @faixa.Classe"><span class="npoi-legend-dot" aria-hidden="true"></span><div><b>@faixa.Titulo</b><small>@faixa.Limite</small></div></div>
                                         }
                                     </div>
-                                    <small>— Sem dados suficientes. As faixas utilizam a média não arredondada.</small>
+                                    <small>— Sem dados suficientes. As durações são apresentadas em horas e minutos; as faixas utilizam a média não arredondada.</small>
                                 </section>
                                 <div class="ti-panels">
                                     <div class="ti-panel"><h3>NPO por unidade</h3><small>Distribuição de pacientes em NPO por unidade de internação</small>
@@ -5608,7 +5608,15 @@
         if (to > now) to = now;
         return Math.Max(0, (to - from).TotalHours);
     }
-    private static string NpoIndicatorFormat(double hours) => hours.ToString("N1", CultureInfo.GetCultureInfo("pt-BR"));
+    private static string NpoIndicatorFormat(double hours)
+    {
+        if (!double.IsFinite(hours) || hours < 0 || hours >= long.MaxValue / 60d) return "—";
+        var minutes = (long)Math.Round(hours * 60d, MidpointRounding.AwayFromZero);
+        var totalHours = minutes / 60;
+        var remainder = minutes % 60;
+        var pt = CultureInfo.GetCultureInfo("pt-BR");
+        return $"{totalHours.ToString("N0", pt)} h {remainder:D2} min";
+    }
     private sealed record NpoFaixa(string Classe, string Titulo, string Limite, string Descricao);
     private static readonly NpoFaixa[] NpoFaixas =
     {
@@ -5621,7 +5629,7 @@
     private static NpoFaixa NpoFaixaMedia(double? media) =>
         media is not double valor || !double.IsFinite(valor) || valor < 0 ? NpoSemDados :
         valor <= 8d ? NpoFaixas[0] : valor <= 12d ? NpoFaixas[1] : valor <= 16d ? NpoFaixas[2] : NpoFaixas[3];
-    private static string NpoTextoMedia(double? media) => media is double valor && double.IsFinite(valor) && valor >= 0 ? NpoIndicatorFormat(valor) + " h" : "—";
+    private static string NpoTextoMedia(double? media) => media is double valor ? NpoIndicatorFormat(valor) : "—";
     private static string NpoIndicatorUnit(string unit)
     {
         var key = (unit ?? "").Trim().ToLowerInvariant();
@@ -5864,7 +5872,7 @@
             var end = BuildNpoDateTime(x.ExitDate, x.ExitTime) ?? (x.ExitDate.HasValue ? (DateTime?)null : DateTime.Now);
             return start.HasValue && end.HasValue && end >= start ? (double?)(end.Value - start.Value).TotalMinutes : null;
         }).Where(x => x.HasValue).Select(x => x!.Value).ToList();
-        var averageNpo = npoDurations.Count == 0 ? "—" : TimeSpan.FromMinutes(npoDurations.Average()).ToString(@"h'h 'mm'min'");
+        var averageNpo = npoDurations.Count == 0 ? "—" : NpoIndicatorFormat(npoDurations.Average() / 60d);
         var over24 = activeNpo.Count(x =>
         {
             var start = BuildNpoDateTime(x.EntryDate, x.EntryTime);
