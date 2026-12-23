@@ -474,6 +474,8 @@
                                 var entries = NpoRecords.Select(x => new { Record = x, Hours = NpoIndicatorHours(x, monthStart, monthEnd, now), Patient = x.TriageId > 0 ? "id:" + x.TriageId : "record:" + x.Id, Unit = NpoIndicatorUnit(x.Unit) }).Where(x => x.Hours > 0).ToList();
                                 var patients = entries.Select(x => x.Patient).Distinct().Count();
                                 var hours = entries.Sum(x => x.Hours);
+                                double? mediaGeral = patients > 0 ? hours / patients : null;
+                                var faixaGeral = NpoFaixaMedia(mediaGeral);
                                 var units = NpoUnitOptions.Concat(entries.Select(x => x.Unit)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                                 var stats = units.Select(u => new { Name = u, Count = entries.Where(x => x.Unit == u).Select(x => x.Patient).Distinct().Count(), Hours = entries.Where(x => x.Unit == u).Sum(x => x.Hours) }).ToList();
                                 var colors = new[] { "#087abd", "#00a6a6", "#48a95e", "#e5a22b", "#ef8733", "#9562d5", "#df5895", "#8293a7" };
@@ -481,8 +483,18 @@
                                 <div class="overview-metrics">
                                     <div class="overview-metric ti-kpi ti-kpi-0 npo-hours-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/icone-npo.png" alt="" /></div><span>Total de horas em NPO</span><strong>@NpoIndicatorFormat(hours) h</strong><small>Horas acumuladas no período</small></div>
                                     <div class="overview-metric ti-kpi ti-kpi-1 npo-patient-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/paciente-npo.png?v=1" alt="" onerror="this.onerror=null;this.src=\x27/images/clinico/internacoes.png\x27;" /></div><span>Total de pacientes em NPO</span><strong>@patients</strong><small>Pacientes registrados no período</small></div>
-                                    <div class="overview-metric ti-kpi ti-kpi-2"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/dias-meta.png" alt="" /></div><span>Média geral por paciente</span><strong style="color:#16805c">@(patients == 0 ? "—" : NpoIndicatorFormat(hours / patients) + " h")</strong><small>Tempo médio em NPO no período</small></div>
+                                    <div class="overview-metric ti-kpi npoi-kpi-media @faixaGeral.Classe"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/dias-meta.png" alt="" /></div><span>Média geral por paciente</span><strong>@NpoTextoMedia(mediaGeral)</strong><small><b class="npoi-kpi-classificacao">@faixaGeral.Titulo</b> · Tempo médio em NPO no período</small></div>
                                 </div>
+                                <section class="ti-panel npoi-legend-panel" aria-label="Legenda de classificação institucional">
+                                    <h3>Classificação da média de horas por paciente</h3>
+                                    <div class="npoi-legend-grid">
+                                        @foreach (var faixa in NpoFaixas)
+                                        {
+                                            <div class="npoi-legend-item @faixa.Classe"><span class="npoi-legend-dot" aria-hidden="true"></span><div><b>@faixa.Titulo</b><small>@faixa.Limite</small></div></div>
+                                        }
+                                    </div>
+                                    <small>— Sem dados suficientes. As faixas utilizam a média não arredondada.</small>
+                                </section>
                                 <div class="ti-panels">
                                     <div class="ti-panel"><h3>NPO por unidade</h3><small>Distribuição de pacientes em NPO por unidade de internação</small>
                                         <div class="npoi-head"><span>Unidade</span><span>Pacientes</span><span>%</span></div>
@@ -498,10 +510,24 @@
                                     <div class="ti-panel"><h3>Média de horas por paciente por unidade</h3><small>Tempo médio de permanência em NPO por unidade</small>
                                         @foreach (var item in stats)
                                         {
-                                            <div class="npoi-average"><span>@item.Name</span><b>@(item.Count == 0 ? "—" : NpoIndicatorFormat(item.Hours / item.Count) + " h")</b></div>
+                                            double? mediaUnidade = item.Count > 0 ? item.Hours / item.Count : null;
+                                            var faixaUnidade = NpoFaixaMedia(mediaUnidade);
+                                            <div class="npoi-average"><span>@item.Name</span><b class="npoi-badge @faixaUnidade.Classe"><span>@NpoTextoMedia(mediaUnidade)</span><small>@faixaUnidade.Titulo</small></b></div>
                                         }
                                     </div>
                                 </div>
+                                <section class="ti-panel npoi-justification">
+                                    <h3>Justificativa institucional</h3>
+                                    <p>A classificação foi estabelecida como parâmetro institucional para monitoramento da qualidade assistencial, considerando as recomendações de terapia nutricional da BRASPEN, ESPEN e ASPEN para evitar jejuns prolongados desnecessários e favorecer o retorno oportuno da alimentação ou o início da terapia nutricional quando clinicamente indicado. Os intervalos ajudam a identificar oportunidades de melhoria relacionadas ao preparo para procedimentos, cancelamentos, atrasos e reintrodução da dieta.</p>
+                                    <div class="npoi-justification-grid">
+                                        @foreach (var faixa in NpoFaixas)
+                                        {
+                                            <div class="npoi-justification-item @faixa.Classe"><b>@faixa.Limite — @faixa.Titulo</b><p>@faixa.Descricao</p></div>
+                                        }
+                                    </div>
+                                    <p class="npoi-note"><strong>Importante:</strong> os limites de 8, 12 e 16 horas são parâmetros institucionais de monitoramento, não limites clínicos universais definidos pelas diretrizes. A necessidade de NPO e a liberação da dieta dependem da avaliação clínica e da equipe responsável.</p>
+                                    <small class="npoi-references">Referências de apoio: <a href="https://s3.amazonaws.com/host-client-assets/files/braspen/2021s3.pdf" target="_blank" rel="noopener noreferrer">BRASPEN (2021)</a> · <a href="https://www.espen.org/files/ESPEN-guideline-on-clinical-nutrition-in-surgery-Update-2025.pdf" target="_blank" rel="noopener noreferrer">ESPEN (2025)</a> · <a href="https://doi.org/10.1177/0148607116673053" target="_blank" rel="noopener noreferrer">ASPEN (2017)</a>.</small>
+                                </section>
                                 <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
                             }
                             else if (SelectedIndicator == "jejum")
@@ -5583,6 +5609,19 @@
         return Math.Max(0, (to - from).TotalHours);
     }
     private static string NpoIndicatorFormat(double hours) => hours.ToString("N1", CultureInfo.GetCultureInfo("pt-BR"));
+    private sealed record NpoFaixa(string Classe, string Titulo, string Limite, string Descricao);
+    private static readonly NpoFaixa[] NpoFaixas =
+    {
+        new("npoi-ideal", "Ideal", "Até 8 h", "Compatível com um fluxo assistencial eficiente, especialmente em procedimentos eletivos."),
+        new("npoi-aceitavel", "Aceitável", "Acima de 8 até 12 h", "Contempla variações operacionais e clínicas."),
+        new("npoi-alerta", "Alerta", "Acima de 12 até 16 h", "Indica necessidade de análise dos processos: atrasos, cancelamentos, demora na liberação da dieta ou reavaliação clínica."),
+        new("npoi-critico", "Crítico", "Acima de 16 h", "Sinaliza a necessidade de investigar as causas do jejum prolongado, identificar períodos evitáveis e implementar ações corretivas quando cabíveis.")
+    };
+    private static readonly NpoFaixa NpoSemDados = new("npoi-sem-dados", "Sem dados", "—", "");
+    private static NpoFaixa NpoFaixaMedia(double? media) =>
+        media is not double valor || !double.IsFinite(valor) || valor < 0 ? NpoSemDados :
+        valor <= 8d ? NpoFaixas[0] : valor <= 12d ? NpoFaixas[1] : valor <= 16d ? NpoFaixas[2] : NpoFaixas[3];
+    private static string NpoTextoMedia(double? media) => media is double valor && double.IsFinite(valor) && valor >= 0 ? NpoIndicatorFormat(valor) + " h" : "—";
     private static string NpoIndicatorUnit(string unit)
     {
         var key = (unit ?? "").Trim().ToLowerInvariant();
@@ -14468,4 +14507,33 @@
  .clinical-report-triage.clinical-report-portrait table{font-size:6.5pt}
  .clinical-report-triage.clinical-report-portrait th,.clinical-report-triage.clinical-report-portrait td{padding:2px 1px!important}
 }
+/* Faixas institucionais do indicador de NPO, aplicadas somente às médias. */
+    .npoi-ideal { --npoi-fg:#166534; --npoi-bg:#e8f7df; --npoi-accent:#81bd29; --npoi-border:#cbe7b3; }
+    .npoi-aceitavel { --npoi-fg:#78600b; --npoi-bg:#fff7c9; --npoi-accent:#e8c626; --npoi-border:#f0df83; }
+    .npoi-alerta { --npoi-fg:#9a450c; --npoi-bg:#fff0dc; --npoi-accent:#f38a19; --npoi-border:#f4c797; }
+    .npoi-critico { --npoi-fg:#b4232c; --npoi-bg:#fde5e7; --npoi-accent:#dc3545; --npoi-border:#f0b8bf; }
+    .npoi-sem-dados { --npoi-fg:#60788e; --npoi-bg:#eef3f7; --npoi-accent:#9baebf; --npoi-border:#dce6ef; }
+    .indicator-modal.triage-indicator-premium .overview-metric.ti-kpi.npoi-kpi-media { background:linear-gradient(135deg,#fff,var(--npoi-bg));border-color:var(--npoi-border); }
+    .indicator-modal.triage-indicator-premium .overview-metric.npoi-kpi-media>strong { color:var(--npoi-fg); }
+    .indicator-modal .npoi-kpi-classificacao { color:var(--npoi-fg);font-weight:750; }
+    .npoi-legend-panel { margin:14px 0 0;padding:13px 16px; }
+    .npoi-legend-panel h3 { margin:0 0 9px;font-size:15px; }
+    .npoi-legend-grid { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:8px; }
+    .npoi-legend-item { display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:9px;background:var(--npoi-bg);border:1px solid var(--npoi-border);min-width:0; }
+    .npoi-legend-dot { height:12px;width:12px;border-radius:50%;background:var(--npoi-accent);flex-shrink:0; }
+    .npoi-legend-item b,.npoi-legend-item small { display:block;color:var(--npoi-fg); }
+    .npoi-legend-item b { font-size:13px; }
+    .npoi-legend-item small { font-size:11px;margin-top:2px; }
+    .npoi-average .npoi-badge { display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:130px;background:var(--npoi-bg);color:var(--npoi-fg);border:1px solid var(--npoi-border);padding:7px 9px;white-space:nowrap; }
+    .npoi-average .npoi-badge small { color:var(--npoi-fg);font-size:10px;font-weight:650; }
+    .npoi-justification { margin-top:0; }
+    .npoi-justification>p,.npoi-justification-item p { margin:7px 0;color:#526b81;font-size:13px;line-height:1.6; }
+    .npoi-justification-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0; }
+    .npoi-justification-item { border:1px solid var(--npoi-border);border-left:4px solid var(--npoi-accent);background:var(--npoi-bg);border-radius:8px;padding:11px 13px; }
+    .npoi-justification-item>b { color:var(--npoi-fg);font-size:13px; }
+    .npoi-justification-item p { color:#344e63;margin:4px 0 0; }
+    .npoi-justification p.npoi-note { border-radius:8px;padding:10px 12px;background:#edf4fa; }
+    .npoi-references a { color:#285e8c;text-decoration:underline; }
+    @@media(max-width:900px){.npoi-legend-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @@media(max-width:560px){.npoi-justification-grid{grid-template-columns:1fr}.npoi-legend-item{padding:8px}.npoi-average .npoi-badge{min-width:102px;gap:4px;padding:6px}.npoi-badge small{font-size:9px}}
 </style>
