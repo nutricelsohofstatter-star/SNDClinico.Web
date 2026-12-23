@@ -1209,7 +1209,7 @@
             }
             else if (ActiveSection == "resto-ingesta")
             {
-                <RestoIngesta @key="RestoView" View="@RestoView" Unidades="@NpoUnitOptions.Concat(BedUnits.Where(u=>u.Active).Select(u=>u.Name)).ToArray()" />
+                <RestoIngesta View="registros" Unidades="@NpoUnitOptions.Concat(BedUnits.Where(u=>u.Active).Select(u=>u.Name)).ToArray()" />
             }
             else if (ActiveSection == "aceitacao")
             {
@@ -2480,6 +2480,10 @@
             <footer><button type="button" @onclick="() => NutritionEditorOpen = false">Cancelar</button><button type="button" class="ns-primary" @onclick="() => SaveNutritionOption(nutritionGroup)">Salvar</button></footer>
         </section></div>
     }
+}
+@if (RestoView is "relatorios" or "configuracoes")
+{
+    <RestoIngesta @key="RestoView" View="@RestoView" OnClose="CloseRestoView" Unidades="@NpoUnitOptions.Concat(BedUnits.Where(u=>u.Active).Select(u=>u.Name)).ToArray()" />
 }
 @if (ClinicalReportKey != null)
 {
@@ -5890,10 +5894,15 @@
         new("configuracoes", "Configurações", "images/clinico/menu/icone-menu-configuracoes.png", "Área de configuração dos parâmetros do sistema.")
     }; private string CurrentTitle => MenuItems.FirstOrDefault(x => x.Key == ActiveSection)?.Label ?? "SND Clínico";
     private string CurrentDescription => MenuItems.FirstOrDefault(x => x.Key == ActiveSection)?.Description ?? "";
-    private string RestoView = "registros";
-    private void OpenRestoView(string view) { SelectSection("resto-ingesta"); RestoView=view; }
+    private string RestoView = "";
+    private void OpenRestoView(string view)
+    {
+        if ((view == "relatorios" && ActiveSection == "relatorios") || (view == "configuracoes" && ActiveSection == "configuracoes"))
+            RestoView = view;
+    }
+    private void CloseRestoView() => RestoView = "";
     private void HandleRestoKey(KeyboardEventArgs e,string view) { if(e.Key is "Enter" or " ")OpenRestoView(view); }
-    private void SelectSection(string key) { CloseClinicalReport(); CloseIndicatorModal(); OpenSharedActionId = 0; ActiveSection = key; RestoView="registros"; ShowCalculatorModal = false; ToastMessage = ""; }
+    private void SelectSection(string key) { CloseClinicalReport(); CloseIndicatorModal(); OpenSharedActionId = 0; ActiveSection = key; RestoView=""; ShowCalculatorModal = false; ToastMessage = ""; }
     private void ReturnToHome() => Navigation.NavigateTo("/");
     private void SelectIndicator(string key) { NutritionEvolutionFilter = "Todos"; SelectedIndicator = key; }
     private void CloseIndicatorModal() { SelectedIndicator = null; }

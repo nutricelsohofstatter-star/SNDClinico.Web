@@ -8,22 +8,25 @@
 @inject SndDbContext Db
 @inject IJSRuntime JS
 
-<section class="ri-page @(SomenteIndicadores ? "ri-indicator-modal-content" : "")">
-    @if (!SomenteIndicadores)
+<div class="@(OnClose.HasDelegate ? "ri-module-overlay" : "")">
+<section class="ri-page @(SomenteIndicadores ? "ri-indicator-modal-content" : "") @(OnClose.HasDelegate ? "ri-module-modal" : "")" role="@(OnClose.HasDelegate ? "dialog" : null)" aria-modal="@(OnClose.HasDelegate ? "true" : null)" aria-labelledby="@(OnClose.HasDelegate ? "ri-module-title" : null)">
+    @if (OnClose.HasDelegate)
     {
-    <div class="ri-heading ri-screen">
-        <div><h1>Resto-ingesta</h1><p>Monitoramento do desperdício alimentar dos pacientes internados.</p></div>
-        @if(Pronto && Modo!="configuracoes")
-        {
-            <button type="button" class="ri-primary" disabled="@Ocupado" @onclick="Novo"><img src="/images/clinico/triagem/btn-nova-triagem.png" alt="" /> Nova avaliação</button>
-        }
-    </div>
-    <div class="ri-tabs ri-screen">
-        @foreach(var tab in Tabs)
-        {
-            <button type="button" class="@(Modo==tab.Key?"ri-active":"")" disabled="@(Ocupado||Edicao!=null||Exclusao!=null)" @onclick="()=>TrocarModo(tab.Key)">@tab.Value</button>
-        }
-    </div>
+        <header class="ri-module-header ri-screen">
+            <img src="/images/clinico/snd-logo.png" alt="SND" />
+            <h2 id="ri-module-title">Clínico - @(Modo=="configuracoes" ? "Configurações de resto-ingesta" : "Relatório de resto-ingesta")</h2>
+            <button type="button" aria-label="Fechar" disabled="@Ocupado" @onclick="FecharModulo">×</button>
+        </header>
+    }
+    else if (Modo=="registros")
+    {
+        <div class="ri-heading ri-screen">
+            <div><h1>Resto-ingesta</h1><p>Monitoramento do desperdício alimentar dos pacientes internados.</p></div>
+            @if(Pronto)
+            {
+                <button type="button" class="ri-primary" disabled="@(Ocupado||Edicao!=null||Exclusao!=null)" @onclick="Novo"><img src="/images/clinico/triagem/btn-nova-triagem.png" alt="" /> Nova avaliação</button>
+            }
+        </div>
     }
     @if(!Pronto)
     {
@@ -65,7 +68,31 @@
         var resto=lista.Sum(Resto);
         var leitos=lista.Sum(x=>x.Leitos.Count);
         var indice=Percentual(resto,servido);
-        @if (SomenteIndicadores)
+        @if (Modo=="registros")
+        {
+            <div class="ri-record-toolbar ri-screen">
+                <div class="ri-compact-period" role="group" aria-label="Período das avaliações">
+                    <label><small>MÊS</small>
+                        <select aria-label="Mês das avaliações" @bind="MesSelecionado">
+                            @for(var mes=1;mes<=12;mes++)
+                            {
+                                <option value="@mes">@Pt.TextInfo.ToTitleCase(Pt.DateTimeFormat.GetMonthName(mes))</option>
+                            }
+                        </select>
+                    </label>
+                    <span class="ri-period-divider" aria-hidden="true"></span>
+                    <label><small>ANO</small>
+                        <select aria-label="Ano das avaliações" @bind="AnoSelecionado">
+                            @foreach(var ano in AnosDisponiveis)
+                            {
+                                <option value="@ano">@ano</option>
+                            }
+                        </select>
+                    </label>
+                </div>
+            </div>
+        }
+        else if (SomenteIndicadores)
         {
             <div class="ri-panel ri-month ri-screen">
                 <button type="button" aria-label="Mês anterior" disabled="@(Inicio.Year<=1900 && Inicio.Month==1)" @onclick="()=>MudarMes(-1)">‹</button>
@@ -85,12 +112,15 @@
         </div>
         }
         @if(Inicio.Date>Fim.Date){<p class="ri-message ri-screen" role="alert">A data inicial deve ser anterior ou igual à data final.</p>}
-        <div class="ri-metrics ri-screen @(Modo=="indicadores"?"ri-metrics-indicators":"")">
+        @if(Modo=="indicadores")
+        {
+        <div class="ri-metrics ri-screen ri-metrics-indicators">
             <article><img src="/images/clinico/icone-resto-avaliacoes.png" alt="" /><div><span>Avaliações realizadas</span><strong>@lista.Count</strong><small>@leitos pesagens por leito</small></div></article>
             <article><img src="/images/clinico/icone-resto-alimentos-servidos.png" alt="" /><div><span>Alimentos servidos</span><strong>@Kg(servido)</strong></div></article>
             <article><img src="/images/clinico/icone-resto-alimentar.png" alt="" /><div><span>Resto alimentar</span><strong>@Kg(resto)</strong><small>@(leitos>0?Gramas(resto/leitos)+" por leito":"—")</small></div></article>
             <article><img src="/images/clinico/icone-resto-indice.png" alt="" /><div><span>Índice de resto-ingesta</span><strong class="@CorMeta(indice)">@Pct(indice)</strong><small>@TextoMeta(indice)</small></div></article>
         </div>
+        }
         @if(Modo=="registros")
         {
             <div class="ri-panel ri-history ri-screen">
@@ -178,7 +208,12 @@
         }
     }
     @if(!string.IsNullOrWhiteSpace(Mensagem)&&Pronto&&Edicao==null&&Exclusao==null){<p class="ri-message ri-screen" role="status">@Mensagem</p>}
+    @if(OnClose.HasDelegate)
+    {
+        <footer class="ri-module-footer ri-screen"><button type="button" disabled="@Ocupado" @onclick="FecharModulo">Fechar</button></footer>
+    }
 </section>
+</div>
 
 @if(Edicao is { } aForm)
 {
@@ -243,10 +278,10 @@
 @code {
     [Parameter] public string View {get;set;}="registros";
     [Parameter] public bool SomenteIndicadores {get;set;}
+    [Parameter] public EventCallback OnClose {get;set;}
     [Parameter] public string[] Unidades {get;set;}=Array.Empty<string>();
     private static readonly CultureInfo Pt=CultureInfo.GetCultureInfo("pt-BR");
     private static DateTime Hoje=>DateTime.UtcNow.AddHours(-3).Date;
-    private static readonly KeyValuePair<string,string>[] Tabs=new[]{new KeyValuePair<string,string>("registros","Avaliações"),new("indicadores","Indicadores"),new("relatorios","Relatórios"),new("configuracoes","Configurações")};
     private const string Chave="resto-ingesta:v1";
     private string Modo="registros",Mensagem="",FiltroUnidade="",FiltroRefeicao="";
     private bool Pronto,Ocupado,SomenteVer,Editando,Detalhar;
@@ -352,7 +387,8 @@
     private string CorMeta(decimal? p)=>!p.HasValue||!Estado.Config.Meta.HasValue?"":p.Value<=Estado.Config.Meta.Value?"ri-good":"ri-bad";
     private string TextoMeta(decimal? p)=>!Estado.Config.Meta.HasValue?"Meta não configurada":!p.HasValue?"Meta: ≤ "+Pct(Estado.Config.Meta): (p.Value<=Estado.Config.Meta.Value?"Na meta":"Acima da meta")+" · ≤ "+Pct(Estado.Config.Meta);
     private static string Etapa(Avaliacao a)=>a.Etapa>0?a.Etapa+"ª avaliação"+(a.Campanha==""?"":" · "+a.Campanha):"—";
-    protected override async Task OnInitializedAsync(){Modo=Tabs.Any(x=>x.Key==View)?View:"registros";await Carregar();}
+    protected override async Task OnInitializedAsync(){Modo=View is "registros" or "indicadores" or "relatorios" or "configuracoes"?View:"registros";await Carregar();}
+    private async Task FecharModulo(){if(!Ocupado&&OnClose.HasDelegate)await OnClose.InvokeAsync();}
     private async Task Carregar()
     {
         if(Ocupado)return;Ocupado=true;Pronto=false;
@@ -375,8 +411,17 @@
         }catch(Exception ex){Console.Error.WriteLine(ex.GetType().Name);Pronto=false;Mensagem="Não foi possível confirmar a gravação. Recarregue e confira os dados antes de repetir.";return false;}
         finally{Ocupado=false;}
     }
-    private void TrocarModo(string modo){if(Ocupado)return;Modo=modo;Mensagem="";if(modo=="configuracoes"){Config=Clone(Estado.Config);NovasOpcoes.Clear();}}
-    private void MesAtual(){Inicio=new DateTime(Hoje.Year,Hoje.Month,1);Fim=Hoje;}
+    private IEnumerable<int> AnosDisponiveis=>Enumerable.Range(Hoje.Year-4,6).Concat(Estado.Avaliacoes.Select(a=>a.Data.Year)).Append(Inicio.Year).Where(y=>y>=1900&&y<=Hoje.Year+1).Distinct().OrderBy(y=>y);
+    private int MesSelecionado{get=>Inicio.Month;set=>DefinirPeriodo(Inicio.Year,value);}
+    private int AnoSelecionado{get=>Inicio.Year;set=>DefinirPeriodo(value,Inicio.Month);}
+    private void DefinirPeriodo(int ano,int mes)
+    {
+        if(ano<1900||ano>Hoje.Year+1||mes<1||mes>12)return;
+        var atual=new DateTime(Hoje.Year,Hoje.Month,1);
+        Inicio=new DateTime(ano,mes,1);
+        Fim=Inicio==atual?Hoje:Inicio.AddMonths(1).AddDays(-1);
+    }
+    private void MesAtual()=>DefinirPeriodo(Hoje.Year,Hoje.Month);
     private static DateTime LimiteMesIndicador=>new(Hoje.Year+1,12,1);
     private void MudarMes(int passo)
     {
@@ -409,7 +454,7 @@
         if(Editando&&i<0){Mensagem="Avaliação não encontrada. Recarregue.";return;}
         a.Data=a.Data.Date;
         if(i<0)novo.Avaliacoes.Add(Clone(a));else novo.Avaliacoes[i]=Clone(a);
-        if(await Persistir(novo)){if(a.Data<Inicio)Inicio=a.Data;if(a.Data>Fim)Fim=a.Data;FiltroUnidade="";FiltroRefeicao="";Edicao=null;Mensagem="Avaliação salva.";}
+        if(await Persistir(novo)){DefinirPeriodo(a.Data.Year,a.Data.Month);FiltroUnidade="";FiltroRefeicao="";Edicao=null;Mensagem="Avaliação salva.";}
     }
     private void AbrirExclusao(Avaliacao a){if(!Pronto||Ocupado)return;Exclusao=a;Mensagem="";}
     private void FecharExclusao(){if(Ocupado)return;Exclusao=null;if(Pronto)Mensagem="";}
@@ -504,4 +549,22 @@
 .ri-unit-note{display:block;margin-top:11px;font-size:11px;line-height:1.5}
 @@media(max-width:1050px){.ri-unit-panels{grid-template-columns:1fr}.ri-indicator-modal-content .ri-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @@media(max-width:550px){.ri-indicator-modal-content .ri-metrics{grid-template-columns:1fr}.ri-unit-panel{padding:12px}.ri-unit-table th,.ri-unit-table td{padding:10px 4px}.ri-unit-table th,.ri-unit-table td{font-size:11px}.ri-unit-table th:first-child,.ri-unit-table td:first-child{min-width:74px}.ri-unit-rate{gap:8px}}
+/* Tela de avaliações: seletor compacto, sem cards ou abas duplicadas. */
+.ri-record-toolbar{display:flex;align-items:center;margin:12px 0 14px}
+.ri-compact-period{display:flex;align-items:center;gap:0;min-height:40px;padding:4px 10px;border:1px solid #e1e8f0;border-radius:9px;background:#fff;box-shadow:0 1px 4px rgba(25,55,85,.025);width:max-content;max-width:100%}
+.ri-page .ri-compact-period label{min-width:86px;gap:0;padding:0 8px;flex:0 1 auto}
+.ri-page .ri-compact-period label:first-child{min-width:104px}
+.ri-page .ri-compact-period small{color:#91a0af;font-size:8px;line-height:1.2;letter-spacing:.65px;font-weight:700}
+.ri-page .ri-compact-period select{width:100%;min-height:21px;height:21px;border:0;border-radius:0;padding:0 15px 0 0;background:#fff;color:#304b65;font-size:12px;font-weight:700}
+.ri-period-divider{width:1px;height:25px;background:#e8edf3}
+.ri-record-toolbar+.ri-history{margin-top:0}
+.ri-module-overlay{position:fixed;inset:0;z-index:14000;background:#173b586e;display:flex;align-items:center;justify-content:center;padding:16px}
+.ri-module-modal{width:min(1320px,100%);max-height:92vh;overflow:auto;background:#f4f8fc;border:1px solid #dce7f3;border-radius:16px;padding:0 20px;box-shadow:0 22px 70px #173b5844}
+.ri-module-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;margin:0 -20px;background:#d9e9f9;padding:12px 20px;border-bottom:1px solid #cbdced}
+.ri-module-header img{width:100px;height:42px;object-fit:contain}
+.ri-module-header h2{flex:1;margin:0;font-size:17px;font-weight:750;color:#173b5d;line-height:1.4}
+.ri-page .ri-module-header button{width:32px;height:32px;padding:0;font-size:21px}
+.ri-module-footer{position:sticky;bottom:0;display:flex;justify-content:flex-end;z-index:4;margin:14px -20px 0;padding:12px 20px;background:white;border-top:1px solid #dce7f3}
+.ri-page .ri-module-footer button{background:#e9f4ff;color:#173b68;border-color:#c6dff3;padding:10px 24px}
+@@media(max-width:600px){.ri-module-overlay{padding:8px}.ri-module-modal{padding:0 12px;max-height:94vh}.ri-module-header,.ri-module-footer{margin-left:-12px;margin-right:-12px;padding:10px 12px}.ri-module-header img{width:72px}.ri-module-header h2{font-size:14px}}
 </style>
