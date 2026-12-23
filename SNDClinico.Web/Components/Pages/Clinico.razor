@@ -535,12 +535,41 @@
                                 var fastingMonth = FastingRecords.Where(x => x.Date.HasValue && x.Date.Value.Month == IndicatorMonth.Month && x.Date.Value.Year == IndicatorMonth.Year).ToList();
                                 var maltoCount = fastingMonth.Count(x => string.Equals(x.ReceivedMalto, "Sim", StringComparison.OrdinalIgnoreCase));
                                 var emesisCount = fastingMonth.Count(x => string.Equals(x.Emesis, "Sim", StringComparison.OrdinalIgnoreCase));
+                                var monthly = FastingMonthlyRecords.TryGetValue((IndicatorMonth.Year, IndicatorMonth.Month), out var monthlyEntry) ? monthlyEntry.Data : null;
                                 <div class="ti-period"><div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div></div>
                                 <div class="overview-metrics">
                                     <div class="overview-metric ti-kpi ti-kpi-0 fasting-patient-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/paciente-abreviacao-jejum.png?v=1" alt="" onerror="this.onerror=null;this.src='/images/clinico/jejum-abreviacoes.png';" /></div><span>Total de abreviações de jejum</span><strong>@fastingMonth.Count</strong><small>Registros de abreviação no período</small></div>
                                     <div class="overview-metric ti-kpi ti-kpi-2 fasting-patient-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/paciente-maltodextrina.png?v=1" alt="" onerror="this.onerror=null;this.src='/images/clinico/jejum-malto.png';" /></div><span>Total que receberam malto</span><strong style="color:#16805c">@maltoCount</strong><small>Registros com recebimento de maltodextrina</small></div>
                                     <div class="overview-metric ti-kpi ti-kpi-4 fasting-patient-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/paciente-emese.png?v=1" alt="" onerror="this.onerror=null;this.src='/images/clinico/jejum-emese.png';" /></div><span>Total que apresentaram êmese</span><strong style="color:#b45309">@emesisCount</strong><small>Registros com ocorrência de êmese</small></div>
                                 </div>
+                                <section class="fasting-monthly-indicators">
+                                    <h3>Fechamento mensal do bloco cirúrgico</h3>
+                                    @if (FastingMonthlyLoading)
+                                    {
+                                        <p role="status">Carregando fechamento mensal...</p>
+                                    }
+                                    else if (!string.IsNullOrEmpty(FastingMonthlyLoadError))
+                                    {
+                                        <p class="fasting-monthly-error" role="alert">@FastingMonthlyLoadError</p>
+                                    }
+                                    else
+                                    {
+                                        <div class="fasting-monthly-kpis">
+                                            <div class="fasting-monthly-kpi"><span>Procedimentos realizados no bloco cirúrgico</span><strong>@FastingMonthlyNumber(monthly?.Procedures)</strong></div>
+                                            <div class="fasting-monthly-kpi"><span>Cirurgias elegíveis para abreviação de jejum</span><strong>@FastingMonthlyNumber(monthly?.EligibleSurgeries)</strong></div>
+                                            <div class="fasting-monthly-kpi received"><span>Pacientes elegíveis com abreviação</span><strong>@FastingMonthlyNumber(monthly?.Received)</strong></div>
+                                            <div class="fasting-monthly-kpi not-received"><span>Pacientes elegíveis que não receberam</span><strong>@FastingMonthlyNumber(monthly?.NotReceived)</strong></div>
+                                        </div>
+                                        @if (monthly is null)
+                                        {
+                                            <p>Nenhum fechamento informado para este mês. Preencha em Abreviação de jejum → Fechamento mensal.</p>
+                                        }
+                                        else
+                                        {
+                                            <p>Totais informados no fechamento mensal, independentes dos registros individuais acima.</p>
+                                        }
+                                    }
+                                </section>
                                 <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
                             }
                             else
@@ -1123,10 +1152,16 @@
                             <h1>Abreviação de jejum</h1>
                             <p>Acompanhe a abreviação do jejum no pré-operatório.</p>
                         </div>
-                        <button type="button" class="adult-add-button fasting-new-button" @onclick="OpenNewFasting">
-                            <img src="images/clinico/triagem/btn-nova-triagem.png" alt="" />
-                            <span>Novo registro</span>
-                        </button>
+                        <div class="fasting-heading-actions">
+                            <button type="button" class="adult-add-button fasting-new-button" @onclick="OpenFastingMonthly">
+                                <img src="images/clinico/dias-meta.png" alt="" />
+                                <span>Fechamento mensal</span>
+                            </button>
+                            <button type="button" class="adult-add-button fasting-new-button" @onclick="OpenNewFasting">
+                                <img src="images/clinico/triagem/btn-nova-triagem.png" alt="" />
+                                <span>Novo registro</span>
+                            </button>
+                        </div>
                     </div>
                     <div class="fasting-filter-row">
                         <div class="fasting-search">
@@ -2156,6 +2191,54 @@
         </section>
     </div>
 }
+@if (ShowFastingMonthlyModal)
+{
+    <div class="fasting-modal-backdrop">
+        <section class="fasting-modal fasting-monthly-modal" role="dialog" aria-modal="true" aria-labelledby="fasting-monthly-title">
+            <header class="adult-modal-header fasting-modal-header fasting-modal-header-branded">
+                <div class="adult-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div>
+                <div class="adult-modal-title fasting-modal-title">
+                    <h2 id="fasting-monthly-title">Clínico - Fechamento mensal de abreviação de jejum</h2>
+                </div>
+                <button type="button" class="adult-modal-close" @onclick="CloseFastingMonthly" disabled="@FastingMonthlySaving" aria-label="Fechar">×</button>
+            </header>
+            <div class="fasting-modal-body">
+                <section class="fasting-form-section fasting-monthly-form">
+                    <div class="fasting-monthly-period">
+                        <span>Competência</span>
+                        <strong>@FastingMonthlyPeriod.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong>
+                    </div>
+                    @if (FastingMonthlyLoading)
+                    {
+                        <p role="status">Carregando dados do mês...</p>
+                    }
+                    else if (!string.IsNullOrEmpty(FastingMonthlyLoadError))
+                    {
+                        <p class="fasting-monthly-error" role="alert">@FastingMonthlyLoadError</p>
+                    }
+                    else if (FastingMonthlyDraft is not null)
+                    {
+                        <div class="fasting-monthly-fields">
+                            <label><span>Nº total de procedimentos realizados no bloco cirúrgico</span><input type="number" min="0" step="1" @bind="FastingMonthlyDraft.Procedures" disabled="@FastingMonthlySaving" /></label>
+                            <label><span>Nº total de cirurgias elegíveis para receber abreviação de jejum</span><input type="number" min="0" step="1" @bind="FastingMonthlyDraft.EligibleSurgeries" disabled="@FastingMonthlySaving" /></label>
+                            <label><span>Total de pacientes elegíveis com abreviação</span><input type="number" min="0" step="1" @bind="FastingMonthlyDraft.Received" disabled="@FastingMonthlySaving" /></label>
+                            <label><span>Total de pacientes elegíveis que não receberam abreviação</span><input type="number" min="0" step="1" @bind="FastingMonthlyDraft.NotReceived" disabled="@FastingMonthlySaving" /></label>
+                        </div>
+                        <p class="fasting-monthly-help">Informe os totais do mês. Preencha 0 quando não houver ocorrências. Os dados serão exibidos nos indicadores desta competência.</p>
+                    }
+                    @if (!string.IsNullOrEmpty(FastingMonthlySaveError))
+                    {
+                        <p class="fasting-monthly-error" role="alert">@FastingMonthlySaveError</p>
+                    }
+                </section>
+            </div>
+            <footer class="fasting-modal-footer">
+                <button type="button" class="fasting-cancel" disabled="@FastingMonthlySaving" @onclick="CloseFastingMonthly">Cancelar</button>
+                <button type="button" class="fasting-save" disabled="@(FastingMonthlyLoading || FastingMonthlySaving || FastingMonthlyDraft is null || !string.IsNullOrEmpty(FastingMonthlyLoadError))" @onclick="SaveFastingMonthly">@(FastingMonthlySaving ? "Salvando..." : "Salvar fechamento")</button>
+            </footer>
+        </section>
+    </div>
+}
 @if (ShowFastingModal)
 {
     <div class="fasting-modal-backdrop" @onclick="CloseFastingModal">
@@ -3034,7 +3117,118 @@
         ToastMessage = "Registro NPO salvo no histórico do paciente.";
     }
 
-    // Abreviação de jejum pré-operatório — dados demonstrativos nesta etapa.
+    // Fechamento mensal independente dos registros individuais de abreviação de jejum.
+    private sealed class FastingMonthlyData
+    {
+        public int Year { get; set; }
+        public int Month { get; set; }
+        public int? Procedures { get; set; }
+        public int? EligibleSurgeries { get; set; }
+        public int? Received { get; set; }
+        public int? NotReceived { get; set; }
+    }
+
+    private readonly Dictionary<(int Year, int Month), (FastingMonthlyData Data, string Payload)> FastingMonthlyRecords = new();
+    private bool ShowFastingMonthlyModal, FastingMonthlyLoading, FastingMonthlySaving;
+    private string FastingMonthlyLoadError = "", FastingMonthlySaveError = "";
+    private DateTime FastingMonthlyPeriod = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private FastingMonthlyData? FastingMonthlyDraft;
+    private string? FastingMonthlyOriginalPayload;
+
+    private static string FastingMonthlyNumber(int? value) => value?.ToString("N0", CultureInfo.GetCultureInfo("pt-BR")) ?? "—";
+
+    private async Task LoadFastingMonthlyAsync()
+    {
+        if (FastingMonthlyLoading) return;
+        FastingMonthlyLoading = true;
+        FastingMonthlyLoadError = "";
+        try
+        {
+            await Db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS snd_fasting_monthly (ano integer NOT NULL, mes integer NOT NULL CHECK (mes BETWEEN 1 AND 12), payload text NOT NULL, PRIMARY KEY (ano, mes))");
+            var payloads = await Db.Database.SqlQueryRaw<string>("SELECT payload AS \"Value\" FROM snd_fasting_monthly").ToListAsync();
+            var entries = payloads.Select(payload => (Data: JsonSerializer.Deserialize<FastingMonthlyData>(payload) ?? throw new InvalidOperationException("Fechamento mensal inválido."), Payload: payload)).ToList();
+            FastingMonthlyRecords.Clear();
+            foreach (var entry in entries)
+                FastingMonthlyRecords[(entry.Data.Year, entry.Data.Month)] = entry;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex.GetType().Name);
+            FastingMonthlyLoadError = "Não foi possível carregar os fechamentos mensais. Feche e abra novamente para tentar.";
+        }
+        finally { FastingMonthlyLoading = false; }
+    }
+
+    private async Task OpenFastingMonthly()
+    {
+        if (FastingMonthlyLoading || FastingMonthlySaving) return;
+        FastingMonthlyPeriod = new DateTime(FastingSelectedYear, FastingSelectedMonth, 1);
+        FastingMonthlySaveError = "";
+        FastingMonthlyDraft = null;
+        FastingMonthlyOriginalPayload = null;
+        ShowFastingMonthlyModal = true;
+        await LoadFastingMonthlyAsync();
+        if (!ShowFastingMonthlyModal || !string.IsNullOrEmpty(FastingMonthlyLoadError)) return;
+        FastingMonthlyRecords.TryGetValue((FastingMonthlyPeriod.Year, FastingMonthlyPeriod.Month), out var current);
+        FastingMonthlyOriginalPayload = current.Payload;
+        FastingMonthlyDraft = new FastingMonthlyData
+        {
+            Year = FastingMonthlyPeriod.Year, Month = FastingMonthlyPeriod.Month,
+            Procedures = current.Data?.Procedures, EligibleSurgeries = current.Data?.EligibleSurgeries,
+            Received = current.Data?.Received, NotReceived = current.Data?.NotReceived
+        };
+    }
+
+    private void CloseFastingMonthly()
+    {
+        if (FastingMonthlySaving) return;
+        ShowFastingMonthlyModal = false;
+        FastingMonthlyDraft = null;
+        FastingMonthlySaveError = "";
+    }
+
+    private async Task SaveFastingMonthly()
+    {
+        var draft = FastingMonthlyDraft;
+        if (draft is null || FastingMonthlyLoading || FastingMonthlySaving || !string.IsNullOrEmpty(FastingMonthlyLoadError)) return;
+        FastingMonthlySaveError = "";
+        if (new[] { draft.Procedures, draft.EligibleSurgeries, draft.Received, draft.NotReceived }.Any(x => !x.HasValue || x.Value < 0))
+        {
+            FastingMonthlySaveError = "Preencha todos os quatro totais com números inteiros maiores ou iguais a zero.";
+            return;
+        }
+        if (draft.EligibleSurgeries.GetValueOrDefault() > draft.Procedures.GetValueOrDefault())
+        {
+            FastingMonthlySaveError = "O total de cirurgias elegíveis não pode ser maior que o total de procedimentos realizados.";
+            return;
+        }
+        FastingMonthlySaving = true;
+        try
+        {
+            var payload = JsonSerializer.Serialize(draft);
+            var previous = FastingMonthlyOriginalPayload;
+            var affected = previous is null
+                ? await Db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO snd_fasting_monthly (ano, mes, payload) VALUES ({draft.Year}, {draft.Month}, {payload}) ON CONFLICT (ano, mes) DO NOTHING")
+                : await Db.Database.ExecuteSqlInterpolatedAsync($"UPDATE snd_fasting_monthly SET payload = {payload} WHERE ano = {draft.Year} AND mes = {draft.Month} AND payload = {previous}");
+            if (affected != 1)
+            {
+                FastingMonthlySaveError = "O fechamento foi alterado em outra sessão. Feche e reabra para carregar a versão atual.";
+                return;
+            }
+            FastingMonthlyRecords[(draft.Year, draft.Month)] = (draft, payload);
+            ShowFastingMonthlyModal = false;
+            FastingMonthlyDraft = null;
+            ToastMessage = "Fechamento mensal salvo. Os indicadores da competência foram atualizados.";
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex.GetType().Name);
+            FastingMonthlySaveError = "Não foi possível confirmar a gravação. Tente novamente ou feche e reabra para conferir.";
+        }
+        finally { FastingMonthlySaving = false; }
+    }
+
+    // Abreviação de jejum pré-operatório — registros individuais.
     private sealed class FastingRecord
     {
         public int Id { get; set; }
@@ -5951,12 +6145,16 @@
     private void HandleRestoKey(KeyboardEventArgs e,string view) { if(e.Key is "Enter" or " ")OpenRestoView(view); }
     private void SelectSection(string key) { CloseClinicalReport(); CloseIndicatorModal(); OpenSharedActionId = 0; ActiveSection = key; RestoView=""; ShowCalculatorModal = false; ToastMessage = ""; }
     private void ReturnToHome() => Navigation.NavigateTo("/");
-    private void SelectIndicator(string key) { NutritionEvolutionFilter = "Todos"; SelectedIndicator = key; }
+    private async Task SelectIndicator(string key)
+    {
+        NutritionEvolutionFilter = "Todos"; SelectedIndicator = key;
+        if (key == "jejum") await LoadFastingMonthlyAsync();
+    }
     private void CloseIndicatorModal() { SelectedIndicator = null; }
-    private void HandleIndicatorKey(KeyboardEventArgs e, string key)
+    private async Task HandleIndicatorKey(KeyboardEventArgs e, string key)
     {
         if (e.Key is "Enter" or " ")
-            SelectIndicator(key);
+            await SelectIndicator(key);
     }
     private void ShowDemoMessage() => ToastMessage = "Ação demonstrativa. A funcionalidade será implementada na próxima etapa.";
     private void OpenReport(string name) => ToastMessage = $"A tela de {name} será desenvolvida na próxima etapa.";
@@ -14357,6 +14555,36 @@
     .npo-table tbody tr.shared-row-menu-open,.fasting-table tbody tr.shared-row-menu-open { position:relative;z-index:50; }
     .npo-table tbody tr.shared-row-menu-open td:last-child,.fasting-table tbody tr.shared-row-menu-open td:last-child { position:relative;z-index:51;overflow:visible; }
     .npo-table td:last-child,.fasting-table td:last-child { overflow:visible; }
+
+    .fasting-heading-actions { display:flex; gap:10px; align-items:center; justify-content:flex-end; flex-wrap:wrap; }
+    .fasting-page .fasting-table thead th { font-size:11px; color:#47617a; white-space:normal; }
+    .fasting-page .fasting-table tbody td { font-size:13px; line-height:1.4; }
+    .fasting-page .fasting-table tbody td:nth-child(4), .fasting-page .fasting-table tbody td:nth-child(6) { white-space:normal; }
+    .fasting-page .fasting-status { font-size:11px; }
+    .fasting-monthly-modal { width:min(780px,100%); }
+    .fasting-monthly-form { margin:0; padding:18px; }
+    .fasting-monthly-period { display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #dce7f1; padding-bottom:14px; color:#36546d; font-size:13px; }
+    .fasting-monthly-period strong { color:#17395f; font-size:15px; text-transform:capitalize; }
+    .fasting-monthly-fields { display:grid; gap:0; }
+    .fasting-monthly-fields label { display:grid; grid-template-columns:minmax(0,1fr) 110px; gap:16px; align-items:center; padding:14px 0; border-bottom:1px solid #e5edf4; color:#294761; font:600 13px Inter,sans-serif; }
+    .fasting-monthly-fields input { box-sizing:border-box; width:100%; padding:9px 10px; border:1px solid #cbddec; border-radius:8px; background:#fff; color:#17395f; font:600 15px Inter,sans-serif; }
+    .fasting-monthly-fields input:focus { outline:2px solid #a9cdeb; border-color:#398bc8; }
+    .fasting-monthly-help,.fasting-monthly-indicators p { margin:12px 0 0; color:#61778b; font-size:12px; line-height:1.5; }
+    .fasting-monthly-error { color:#a42121 !important; font-size:13px; line-height:1.5; }
+    .fasting-monthly-modal .fasting-modal-footer button { font-size:12px; min-height:38px; }
+    .fasting-monthly-modal button:disabled { opacity:.55; cursor:not-allowed; }
+    .fasting-monthly-indicators { margin:0 22px 18px; background:#fff; border:1px solid #dce7f1; border-radius:12px; padding:16px; }
+    .fasting-monthly-indicators h3 { font-size:16px; color:#17395f; margin:0 0 12px; }
+    .fasting-monthly-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+    .fasting-monthly-kpi { display:flex; flex-direction:column; justify-content:space-between; gap:12px; padding:13px; border:1px solid #dbe7f0; border-radius:10px; background:#f1f8fd; color:#17395f; }
+    .fasting-monthly-kpi span { font-size:12px; font-weight:700; line-height:1.4; }
+    .fasting-monthly-kpi strong { font-size:25px; font-weight:800; }
+    .fasting-monthly-kpi.received { background:#edf9f2; }
+    .fasting-monthly-kpi.received strong { color:#16805c; }
+    .fasting-monthly-kpi.not-received { background:#fff5eb; }
+    .fasting-monthly-kpi.not-received strong { color:#b45309; }
+    @@media(max-width:850px) { .fasting-monthly-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @@media(max-width:520px) { .fasting-heading-actions { justify-content:flex-start; } .fasting-monthly-fields label { grid-template-columns:1fr; gap:8px; } .fasting-monthly-kpis { grid-template-columns:1fr; } .fasting-monthly-indicators { margin:0 12px 12px; } }
 
     /* Mapa adulto: origem e data compactas, sem herdar o grid antigo. */
     .adult-modal .adult-entry-summary { display:flex !important; flex-direction:column !important; align-items:stretch !important; justify-content:flex-start !important; gap:9px !important; padding:12px 14px !important; margin-bottom:11px; min-height:0 !important; height:auto !important; }
