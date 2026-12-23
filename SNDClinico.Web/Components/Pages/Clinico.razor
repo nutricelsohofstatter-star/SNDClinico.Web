@@ -121,7 +121,7 @@
                         </div>
                     </article>
 
-                    <article class="clinical-card " role="button" tabindex="0" @onclick='() => OpenRestoView("indicadores")' @onkeydown='e => HandleRestoKey(e, "indicadores")'>
+                    <article class="clinical-card @(SelectedIndicator == "resto-ingesta" ? "selected" : "")" role="button" tabindex="0" @onclick='() => SelectIndicator("resto-ingesta")' @onkeydown='(e) => HandleIndicatorKey(e, "resto-ingesta")'>
                         <div class="clinical-card-top"><div class="clinical-symbol"><img src="images/clinico/icone-dietas-registradas.png" alt="" /></div><div class="clinical-card-copy"><h2>Resto-ingesta</h2><p>Desperdício alimentar por unidade, refeição e intervenção.</p></div></div>
                         <div class="clinical-card-action"><span class="indicator-card-link">Ver indicadores gerais <span>→</span></span></div>
                     </article>
@@ -166,7 +166,23 @@
                     </article>
                 </section>
 
-                @if (SelectedIndicator is not null)
+                @if (SelectedIndicator == "resto-ingesta")
+                {
+                    <div class="indicator-modal-backdrop">
+                        <section class="indicator-modal triage-indicator-premium" role="dialog" aria-modal="true" aria-labelledby="resto-indicator-title">
+                            <div class="indicator-modal-header">
+                                <div class="triage-modal-brand snd-modal-logo"><img src="images/clinico/snd-logo.png" alt="SND" /></div>
+                                <div class="triage-modal-heading-copy compact-modal-heading">
+                                    <h2 id="resto-indicator-title">Clínico - Indicadores de Resto-ingesta</h2>
+                                </div>
+                                <button type="button" class="triage-modal-close" aria-label="Fechar" @onclick="CloseIndicatorModal">×</button>
+                            </div>
+                            <RestoIngesta View="indicadores" SomenteIndicadores="true" Unidades="@BedUnits.Where(u=>u.Active).Select(u=>u.Name).ToArray()" />
+                            <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
+                        </section>
+                    </div>
+                }
+                else if (SelectedIndicator is not null)
                 {
                     var selectedSummary = IndicatorSummaries.First(x => x.Key == SelectedIndicator);
                     <div class="indicator-modal-backdrop" @onclick="CloseIndicatorModal">
