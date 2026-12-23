@@ -8,7 +8,9 @@
 @inject SndDbContext Db
 @inject IJSRuntime JS
 
-<section class="ri-page">
+<section class="ri-page @(SomenteIndicadores ? "ri-indicator-modal-content" : "")">
+    @if (!SomenteIndicadores)
+    {
     <div class="ri-heading ri-screen">
         <div><h1>Resto-ingesta</h1><p>Monitoramento do desperdício alimentar dos pacientes internados.</p></div>
         @if(Pronto && Modo!="configuracoes")
@@ -22,6 +24,7 @@
             <button type="button" class="@(Modo==tab.Key?"ri-active":"")" disabled="@(Ocupado||Edicao!=null||Exclusao!=null)" @onclick="()=>TrocarModo(tab.Key)">@tab.Value</button>
         }
     </div>
+    }
     @if(!Pronto)
     {
         <div class="ri-panel ri-screen"><p>@(Ocupado?"Carregando avaliações…":Mensagem)</p><button type="button" disabled="@Ocupado" @onclick="Carregar">Recarregar</button></div>
@@ -62,6 +65,16 @@
         var resto=lista.Sum(Resto);
         var leitos=lista.Sum(x=>x.Leitos.Count);
         var indice=Percentual(resto,servido);
+        @if (SomenteIndicadores)
+        {
+            <div class="ri-panel ri-month ri-screen">
+                <button type="button" aria-label="Mês anterior" disabled="@(Inicio.Year<=1900 && Inicio.Month==1)" @onclick="()=>MudarMes(-1)">‹</button>
+                <strong>@Inicio.ToString("MMMM yyyy",Pt)</strong>
+                <button type="button" aria-label="Próximo mês" disabled="@(Inicio>=new DateTime(Hoje.Year,Hoje.Month,1))" @onclick="()=>MudarMes(1)">›</button>
+            </div>
+        }
+        else
+        {
         <div class="ri-panel ri-filter ri-screen">
             <label>Data inicial<input type="date" @bind="Inicio" /></label>
             <label>Data final<input type="date" @bind="Fim" /></label>
@@ -70,8 +83,9 @@
             <button type="button" @onclick="MesAtual">Mês atual</button>
             <button type="button" disabled="@Ocupado" @onclick="Carregar">Atualizar</button>
         </div>
+        }
         @if(Inicio.Date>Fim.Date){<p class="ri-message ri-screen" role="alert">A data inicial deve ser anterior ou igual à data final.</p>}
-        <div class="ri-metrics ri-screen">
+        <div class="ri-metrics ri-screen @(Modo=="indicadores"?"ri-metrics-indicators":"")">
             <article><img src="/images/clinico/icone-relatorio-triagem.png" alt="" /><div><span>Avaliações realizadas</span><strong>@lista.Count</strong><small>@leitos pesagens por leito</small></div></article>
             <article><img src="/images/clinico/icone-dietas-registradas.png" alt="" /><div><span>Alimentos servidos</span><strong>@Kg(servido)</strong></div></article>
             <article><img src="/images/clinico/triagem/icone-excluir-registro-3d.svg" alt="" /><div><span>Resto alimentar</span><strong>@Kg(resto)</strong><small>@(leitos>0?Gramas(resto/leitos)+" por leito":"—")</small></div></article>
@@ -92,15 +106,54 @@
         }
         else if(Modo=="indicadores")
         {
+            var unidades=Unidades.Concat(lista.Select(x=>x.Unidade))
+                .Where(u=>!string.IsNullOrWhiteSpace(u))
+                .Where(u=>FiltroUnidade==""||string.Equals(u,FiltroUnidade,StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var dadosUnidade=unidades.Select(u=>
+            {
+                var registros=lista.Where(x=>string.Equals(x.Unidade,u,StringComparison.OrdinalIgnoreCase)).ToList();
+                var s=registros.Sum(Servido);
+                var rr=registros.Sum(Resto);
+                return new { Unidade=u, Pacientes=registros.Sum(x=>x.Leitos.Count), Servido=s, Resto=rr, Indice=Percentual(rr,s) };
+            }).ToList();
+            <div class="ri-unit-panels ri-screen">
+                <section class="ri-panel ri-unit-panel">
+                    <h2>Resto-ingesta por unidade</h2>
+                    <small>Pesagens e quantidade de alimentos por unidade de internação</small>
+                    <div class="ri-unit-table-wrap">
+                        <table class="ri-unit-table">
+                            <thead><tr><th scope="col">Unidade</th><th scope="col">Pacientes*</th><th scope="col">Servido</th><th scope="col">Resto alimentar</th><th scope="col">%</th></tr></thead>
+                            <tbody>
+                                @foreach(var item in dadosUnidade)
+                                {
+                                    <tr><td>@item.Unidade</td><td>@item.Pacientes</td><td>@Kg(item.Servido)</td><td>@Kg(item.Resto)</td><td><strong class="@CorMeta(item.Indice)">@Pct(item.Indice)</strong></td></tr>
+                                }
+                                @if(dadosUnidade.Count==0){<tr><td colspan="5" class="ri-empty">Nenhuma unidade no período.</td></tr>}
+                            </tbody>
+                            <tfoot><tr><th scope="row">Total</th><td>@leitos</td><td>@Kg(servido)</td><td>@Kg(resto)</td><td><strong class="@CorMeta(indice)">@Pct(indice)</strong></td></tr></tfoot>
+                        </table>
+                    </div>
+                    <small class="ri-unit-note">* Contagem de pesagens por leito; o mesmo paciente pode aparecer em avaliações diferentes.</small>
+                </section>
+                <section class="ri-panel ri-unit-panel">
+                    <h2>Percentual de resto-ingesta</h2>
+                    <small>@(Estado.Config.Meta.HasValue?"Meta institucional: ≤ "+Pct(Estado.Config.Meta):"Meta institucional não configurada")</small>
+                    <div class="ri-unit-rates">
+                        @foreach(var item in dadosUnidade)
+                        {
+                            <div class="ri-unit-rate">
+                                <div><span>@item.Unidade</span><div class="ri-track"><i class="@CorMeta(item.Indice)" style="@Largura(item.Indice)"></i></div></div>
+                                <strong class="@CorMeta(item.Indice)">@Pct(item.Indice)</strong>
+                            </div>
+                        }
+                        @if(dadosUnidade.Count==0){<p class="ri-unit-note">Nenhuma avaliação no período.</p>}
+                        <div class="ri-unit-rate ri-unit-rate-total"><span>Índice geral</span><strong class="@CorMeta(indice)">@Pct(indice)</strong></div>
+                    </div>
+                    <small class="ri-unit-note">Calculado pelo peso total do resto alimentar dividido pelo peso total servido.</small>
+                </section>
+            </div>
             <div class="ri-grid ri-screen">
-                <div class="ri-panel"><h2>Resto-ingesta por unidade</h2>
-                    @foreach(var g in lista.GroupBy(x=>x.Unidade).OrderBy(x=>x.Key))
-                    {
-                        var p=Percentual(g.Sum(Resto),g.Sum(Servido));
-                        <div class="ri-bar"><span>@g.Key</span><div class="ri-track"><i class="@CorMeta(p)" style="@Largura(p)"></i></div><b>@Pct(p)</b></div>
-                    }
-                    @if(lista.Count==0){<div class="ri-chart-empty"><img src="/images/clinico/icone-relatorio-triagem.png" alt="" /><span>Nenhuma avaliação no período.</span></div>}
-                </div>
                 <div class="ri-panel"><h2>Resto-ingesta por refeição</h2>
                     @foreach(var g in lista.GroupBy(x=>x.Refeicao).OrderBy(x=>x.Key))
                     {
@@ -228,6 +281,7 @@
 
 @code {
     [Parameter] public string View {get;set;}="registros";
+    [Parameter] public bool SomenteIndicadores {get;set;}
     [Parameter] public string[] Unidades {get;set;}=Array.Empty<string>();
     private static readonly CultureInfo Pt=CultureInfo.GetCultureInfo("pt-BR");
     private static DateTime Hoje=>DateTime.UtcNow.AddHours(-3).Date;
@@ -354,6 +408,14 @@
     }
     private void TrocarModo(string modo){if(Ocupado)return;Modo=modo;Mensagem="";if(modo=="configuracoes"){Config=Clone(Estado.Config);NovasOpcoes.Clear();}}
     private void MesAtual(){Inicio=new DateTime(Hoje.Year,Hoje.Month,1);Fim=Hoje;}
+    private void MudarMes(int passo)
+    {
+        var atual=new DateTime(Hoje.Year,Hoje.Month,1);
+        var inicio=new DateTime(Inicio.Year,Inicio.Month,1);
+        if((passo<0&&inicio<=new DateTime(1900,1,1))||(passo>0&&inicio>=atual))return;
+        Inicio=inicio.AddMonths(passo);
+        Fim=Inicio==atual?Hoje:Inicio.AddMonths(1).AddDays(-1);
+    }
     private void Novo(){if(!Pronto||Ocupado)return;SomenteVer=false;Editando=false;Mensagem="";Edicao=new Avaliacao{Tara=Estado.Config.Tara,Metodo=Estado.Config.Metodo,Refeicao=FiltroRefeicao==""?(Linhas(Estado.Config.Refeicoes).FirstOrDefault(x=>x=="Almoço")??Linhas(Estado.Config.Refeicoes).FirstOrDefault()??""):FiltroRefeicao,Unidade=FiltroUnidade,Leitos=new(){new Pesagem()}};}
     private void Visualizar(Avaliacao a){SomenteVer=true;Editando=true;Mensagem="";Edicao=Clone(a);}
     private void Editar(Avaliacao a){if(!Pronto||Ocupado)return;SomenteVer=false;Editando=true;Mensagem="";Edicao=Clone(a);}
@@ -438,4 +500,37 @@
 @@media(max-width:1250px){.ri-config-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @@media(max-width:650px){.ri-config-grid{grid-template-columns:1fr}.ri-metrics img{width:45px;height:45px;flex-basis:45px}.ri-metrics strong{font-size:20px}.ri-report-totals{grid-template-columns:repeat(2,minmax(0,1fr))}.ri-modal header img{width:80px}.ri-modal header h2{font-size:14px}.ri-modal .ri-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @@media print{.ri-paper .ri-table th,.ri-paper .ri-table td{font-size:8pt;padding:4px!important}.ri-paper .ri-report-totals{gap:5px;margin:8px 0 12px}.ri-paper .ri-report-totals>div{padding:5px 8px}.ri-paper .ri-report-totals strong{font-size:11pt}.ri-paper .ri-report-totals small{font-size:8pt}.ri-paper .ri-report-head{padding-bottom:8px}}
+/* Indicadores de resto-ingesta: mesmo padrão dos painéis clínicos */
+.ri-indicator-modal-content{padding-bottom:4px}
+.ri-month{display:flex;align-items:center;justify-content:center;gap:16px;padding:10px;margin-top:14px}
+.ri-month strong{min-width:145px;text-align:center;text-transform:capitalize;font-size:17px;color:#173b68}
+.ri-page .ri-month button{width:42px;height:40px;font-size:23px;line-height:1;padding:0;background:#edf6ff;border-color:#c8dced}
+.ri-metrics-indicators article{min-height:104px;background:linear-gradient(125deg,#fff,#f1f7fc);padding:12px 13px;gap:10px}
+.ri-metrics-indicators article>div{min-width:0}
+.ri-metrics-indicators article:nth-child(3){background:linear-gradient(125deg,#fff,#fff6f3)}
+.ri-metrics-indicators article:nth-child(4){background:linear-gradient(125deg,#fff,#eef8f4)}
+.ri-unit-panels{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}
+.ri-unit-panel{padding:16px;min-width:0}
+.ri-unit-panel h2{font-size:17px;color:#1b3d60;margin:0 0 5px}
+.ri-unit-table-wrap{overflow-x:auto;margin-top:13px}
+.ri-unit-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;color:#173b5d;font-variant-numeric:tabular-nums}
+.ri-unit-table th,.ri-unit-table td{padding:12px 6px;border-bottom:1px solid #e5edf5;text-align:right;vertical-align:middle;white-space:nowrap}
+.ri-unit-table th:first-child,.ri-unit-table td:first-child{text-align:left;white-space:normal;min-width:95px}
+.ri-unit-table thead th{font-size:10.5px;font-weight:750;padding-top:9px;padding-bottom:9px;white-space:normal}
+.ri-unit-table tbody td:not(:first-child){font-weight:600}
+.ri-unit-table tfoot th,.ri-unit-table tfoot td{background:#e8f2fc;font-weight:750;border-bottom:0}
+.ri-unit-table tfoot th:first-child{border-radius:8px 0 0 8px}
+.ri-unit-table tfoot td:last-child{border-radius:0 8px 8px 0}
+.ri-unit-rates{margin-top:13px}
+.ri-unit-rate{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid #e5edf5;min-height:48px}
+.ri-unit-rate>div{flex:1;min-width:0}
+.ri-unit-rate .ri-track{height:7px;margin-top:6px}
+.ri-unit-rate>strong{min-width:75px;text-align:center;background:#e8f2fc;padding:7px 9px;border-radius:8px;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ri-unit-rate>strong.ri-good{background:#e4f5eb}
+.ri-unit-rate>strong.ri-bad{background:#fbe9e5}
+.ri-unit-rate-total{background:#e8f2fc;border-radius:8px;padding:8px 10px;margin-top:7px;font-weight:750;border-bottom:0}
+.ri-unit-rate-total>strong{background:transparent}
+.ri-unit-note{display:block;margin-top:11px;font-size:11px;line-height:1.5}
+@@media(max-width:1050px){.ri-unit-panels{grid-template-columns:1fr}.ri-indicator-modal-content .ri-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@@media(max-width:550px){.ri-indicator-modal-content .ri-metrics{grid-template-columns:1fr}.ri-unit-panel{padding:12px}.ri-unit-table th,.ri-unit-table td{padding:10px 4px}.ri-unit-table{font-size:11px}.ri-unit-table th:first-child,.ri-unit-table td:first-child{min-width:74px}.ri-unit-rate{gap:8px}}
 </style>
