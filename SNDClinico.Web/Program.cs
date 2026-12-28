@@ -158,7 +158,27 @@ await using (var migrationScope = app.Services.CreateAsyncScope())
 
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Error", createScopeForErrors: true);
+    // Não reexecutar uma rota protegida em uma falha de acesso anônima.
+    // O middleware registra a exceção no servidor; a resposta não expõe detalhes.
+    app.UseExceptionHandler(errorApp =>
+    {
+        errorApp.Run(async context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            context.Response.ContentType = "text/html; charset=utf-8";
+            context.Response.Headers.CacheControl = "no-store";
+            await context.Response.WriteAsync("""
+                <!DOCTYPE html>
+                <html lang="pt-BR">
+                <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+                <title>SND Hospitalar | Falha temporária</title>
+                <style>body{margin:0;background:#f2f5f8;color:#183047;font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}main{margin:20px;padding:32px;max-width:540px;background:white;border:1px solid #dce5ec;border-radius:16px}h1{font-size:24px}p{line-height:1.6}a{display:inline-block;margin-top:12px;color:#07536d;font-weight:600}</style>
+                </head><body><main><h1>Não foi possível concluir a solicitação.</h1>
+                <p>Ocorreu uma falha no sistema. Tente acessar novamente. Se o problema continuar, informe a equipe responsável.</p>
+                <a href="/acesso">Voltar ao acesso</a></main></body></html>
+                """);
+        });
+    });
     app.UseHsts();
 }
 
