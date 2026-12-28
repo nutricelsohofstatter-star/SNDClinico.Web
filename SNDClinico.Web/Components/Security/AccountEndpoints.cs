@@ -22,7 +22,22 @@ public static class AccountEndpoints
         endpoints.MapPost("/sair", Sair)
             .RequireAuthorization();
 
+        // Somente a identidade visual da tela pública de acesso.
+        // Os demais arquivos e módulos continuam sujeitos à autorização.
+        endpoints.MapGet("/marca-acesso/logo.png", (IWebHostEnvironment env) =>
+            ArquivoMarca(env, "images/clinico/snd-logo.png", "image/png"))
+            .AllowAnonymous();
+        endpoints.MapGet("/marca-acesso/fundo.jpg", (IWebHostEnvironment env) =>
+            ArquivoMarca(env, "images/modulo-producao.jpg", "image/jpeg"))
+            .AllowAnonymous();
+
         return endpoints;
+    }
+
+    private static IResult ArquivoMarca(IWebHostEnvironment env, string relativePath, string contentType)
+    {
+        var path = Path.Combine(env.WebRootPath, relativePath);
+        return File.Exists(path) ? Results.File(path, contentType) : Results.NotFound();
     }
 
     private static IResult PaginaAcesso(
@@ -47,6 +62,7 @@ public static class AccountEndpoints
         {
             "invalido" => "Usuário ou senha inválidos.",
             "bloqueado" => "Acesso temporariamente bloqueado. Tente novamente mais tarde.",
+            "sessao" => "A sessão da página de acesso expirou. Informe suas credenciais novamente.",
             _ => string.Empty
         };
 
@@ -362,7 +378,7 @@ public static class AccountEndpoints
             
                 .painel {
                     background: linear-gradient(115deg, #062c50 0%, #064b68 52%, rgba(0,151,151,.65) 100%);
-                    background-image: linear-gradient(120deg,#062c50 0%,rgba(5,65,92,.97) 40%,rgba(0,138,151,.65) 100%),url('/images/modulo-producao.jpg');
+                    background-image: linear-gradient(120deg,#062c50 0%,rgba(5,65,92,.97) 40%,rgba(0,138,151,.65) 100%),url('/marca-acesso/fundo.jpg');
                     background-size: cover; background-position:center,right bottom;
                 }
                 .painel::before {right:-180px;top:55px;width:620px;height:620px;border-color:rgba(107,238,230,.16);box-shadow:0 0 0 48px rgba(55,223,213,.06),0 0 0 96px rgba(55,223,213,.04);}
@@ -379,7 +395,7 @@ public static class AccountEndpoints
                 @media(max-width:760px) { .marca .logo-snd {width:145px;height:58px;} .painel h1 {font-size:32px;} .formulario h2 {font-size:29px;} }
             
                 /* Refinamento visual do acesso, sem alterações de autenticação. */
-                .painel {background-image:linear-gradient(125deg,rgba(4,39,70,.93) 0%,rgba(7,67,94,.87) 47%,rgba(0,111,124,.58) 100%),url('/images/modulo-producao.jpg');}
+                .painel {background-image:linear-gradient(125deg,rgba(4,39,70,.93) 0%,rgba(7,67,94,.87) 47%,rgba(0,111,124,.58) 100%),url('/marca-acesso/fundo.jpg');}
                 .painel-conteudo {max-width:450px;}
                 .painel p {max-width:360px;line-height:1.65;color:#e2f1f6;}
                 .formulario .subtitulo {margin-bottom:24px;}
@@ -394,7 +410,7 @@ public static class AccountEndpoints
         <body>
             <main class="container">
                 <section class="painel">
-                    <div class="marca"><img class="logo-snd" src="/images/clinico/snd-logo.png" alt="SND"></div>
+                    <div class="marca"><img class="logo-snd" src="/marca-acesso/logo.png" alt="SND"></div>
                     <div class="painel-conteudo">
                         <h1>Gestão nutricional integrada.</h1>
                         <p>
@@ -512,7 +528,16 @@ public static class AccountEndpoints
         SignInManager<SndIdentityUser> signInManager,
         IAntiforgery antiforgery)
     {
-        await antiforgery.ValidateRequestAsync(context);
+        try
+        {
+            await antiforgery.ValidateRequestAsync(context);
+        }
+        catch (AntiforgeryValidationException)
+        {
+            // Uma página de login antiga pode conter um token inválido.
+            // Nunca autenticar sem validação; apresentar um novo formulário.
+            return Results.Redirect("/acesso?erro=sessao");
+        }
 
         var form = await context.Request.ReadFormAsync();
 
@@ -571,6 +596,15 @@ public static class AccountEndpoints
         if (!returnUrl.StartsWith('/') ||
             returnUrl.StartsWith("//") ||
             returnUrl.StartsWith("/\\"))
+        {
+            return "/";
+        }
+
+        var path = returnUrl.Split('?', '#')[0].TrimEnd('/');
+        if (path.Equals("/Error", StringComparison.OrdinalIgnoreCase) ||
+            path.Equals("/not-found", StringComparison.OrdinalIgnoreCase) ||
+            path.Equals("/acesso", StringComparison.OrdinalIgnoreCase) ||
+            path.Equals("/sair", StringComparison.OrdinalIgnoreCase))
         {
             return "/";
         }
