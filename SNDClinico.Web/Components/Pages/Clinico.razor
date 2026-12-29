@@ -265,7 +265,7 @@
                                         }).ToList();
                                     }
                                     <div class="ti-daily-heading">
-                                        <div><h3>Análise diária da cobertura de triagem</h3><small>Internações, triagens e fatores associados à cobertura por dia de internação.</small></div>
+                                        <div><h3>Análise diária da cobertura de triagem</h3><small>Internações, triagens, cobertura e justificativas por dia de internação.</small></div>
                                         <div class="ti-daily-filters" role="group" aria-label="Filtrar análise diária">
                                             <button type="button" class="@(TriageDailyFilter == "todos" ? "active" : "")" disabled="@TriageDailySaving" @onclick='() => SetTriageDailyFilter("todos")'>Todos</button>
                                             <button type="button" class="@(TriageDailyFilter == "atingida" ? "active" : "")" disabled="@TriageDailySaving" @onclick='() => SetTriageDailyFilter("atingida")'>Meta atingida <b>@dailyRows.Count(r => r.GoalReached)</b></button>
@@ -283,7 +283,7 @@
                                     <div class="ti-daily-table-wrap">
                                         <table class="ti-daily-table">
                                             <colgroup><col style="width:7%" /><col style="width:10%" /><col style="width:9%" /><col style="width:10%" /><col style="width:16%" /><col style="width:48%" /></colgroup>
-                                            <thead><tr><th scope="col">Dia</th><th scope="col">Internações</th><th scope="col">Triagens</th><th scope="col">Cobertura</th><th scope="col">Situação</th><th scope="col">Justificativa / fatores associados</th></tr></thead>
+                                            <thead><tr><th scope="col">Dia</th><th scope="col">Internações</th><th scope="col">Triagens</th><th scope="col">Cobertura</th><th scope="col">Situação</th><th scope="col">Justificativa</th></tr></thead>
                                             <tbody>
                                                 @foreach (var row in visibleDailyRows)
                                                 {
@@ -297,19 +297,20 @@
                                                         <td><span class="ti-daily-pill @statusClass">@(row.HasData ? TriageDailyPercent(row.Triaged, row.Total) : "—")</span></td>
                                                         <td><span class="ti-daily-pill @statusClass">@(row.HasData ? (row.GoalReached ? "Meta atingida" : "Meta não atingida") : row.Date > DateTime.Today ? "Dia futuro" : "Sem dados")</span></td>
                                                         <td class="ti-daily-reasons">
-                                                            @if (row.HasData && !row.GoalReached)
+                                                            @if (row.EarlyDischargeJustified)
                                                             {
-                                                                <div>@TriageDailyAutomaticReason(row)</div>
-                                                                @if (row.Pending > 0 || row.Unknown > 0)
-                                                                {
-                                                                    <small>Motivo específico a complementar, se conhecido.</small>
-                                                                }
+                                                                <div><strong>Altas precoces (até 24h)</strong></div>
+                                                                <small>Justificativa automática · Cobertura + altas precoces: @TriageDailyPercent(row.Triaged + row.Early, row.Total)</small>
                                                             }
-                                                            else if (row.HasData)
+                                                            else if (row.HasData && !row.GoalReached && !hasNote)
+                                                            {
+                                                                <small>Justificativa pendente.</small>
+                                                            }
+                                                            else if (row.GoalReached)
                                                             {
                                                                 <span class="ti-daily-reached">Cobertura igual ou superior à meta institucional.</span>
                                                             }
-                                                            else
+                                                            else if (!row.HasData)
                                                             {
                                                                 <small>@(row.Date > DateTime.Today ? "Dia ainda não ocorrido." : "Nenhuma internação registrada no dia.")</small>
                                                             }
@@ -317,9 +318,9 @@
                                                             {
                                                                 <div class="ti-daily-saved-note"><strong>Justificativa registrada:</strong> @noteEntry.Data.Reason @if (!string.IsNullOrWhiteSpace(noteEntry.Data.Details)) { <span>· @noteEntry.Data.Details</span> }</div>
                                                             }
-                                                            @if (row.HasData && (!row.GoalReached || hasNote) && !editing)
+                                                            @if (row.HasData && (hasNote || (!row.GoalReached && !row.EarlyDischargeJustified)) && !editing)
                                                             {
-                                                                <button type="button" class="ti-daily-note-button" disabled="@(TriageDailyLoading || TriageDailySaving || !string.IsNullOrEmpty(TriageDailyLoadError))" @onclick="() => EditTriageDailyNote(row.Date)">@(hasNote ? "Editar justificativa" : "Complementar justificativa")</button>
+                                                                <button type="button" class="ti-daily-note-button" disabled="@(TriageDailyLoading || TriageDailySaving || !string.IsNullOrEmpty(TriageDailyLoadError))" @onclick="() => EditTriageDailyNote(row.Date)">@(hasNote ? "Editar justificativa" : "Justificar")</button>
                                                             }
                                                         </td>
                                                     </tr>
@@ -360,7 +361,7 @@
                                             </tbody>
                                         </table>
                                     </div>
-                                    <p class="ti-daily-footnote">Percentuais calculados sobre as internações de cada dia. Altas sem triagem e pendências são fatores associados, não causas presumidas. Pacientes ainda internados podem alterar a cobertura. A classificação considera os 80% sem arredondamento.</p>
+                                    <p class="ti-daily-footnote">A justificativa automática é apresentada quando a cobertura real é inferior a 80%, mas a soma das triagens realizadas e das altas até 24h sem triagem representa pelo menos 80% das internações do dia. A cobertura e a situação da meta permanecem inalteradas. A regra usa valores sem arredondamento.</p>
                                 </section>
                                 <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
                             }
@@ -6017,36 +6018,20 @@
     private static decimal ProlineDoses(AdultMapPatient p) => p.Supplements != null && p.Supplements.Count > 0
         ? p.Supplements.Where(s => s.Selected && string.Equals(s.Name.Trim(),"Proline",StringComparison.OrdinalIgnoreCase)).Sum(s => AdultIndicatorNumber(s.Quantity) ?? 0m)
         : AdultIndicatorNumber(p.Proline) ?? 0m;
-    private sealed record TriageDailyRow(DateTime Date, int Total, int Triaged, int Early, int Middle, int Late, int Unknown, int Pending)
+    private sealed record TriageDailyRow(DateTime Date, int Total, int Triaged, int Early)
     {
         public bool HasData => Date.Date <= DateTime.Today && Total > 0;
         public bool GoalReached => HasData && Triaged * 100m / Total >= 80m;
+        public bool EarlyDischargeJustified => HasData && !GoalReached && Early > 0 && (Triaged + Early) * 100m >= Total * 80m;
     }
     private static TriageDailyRow BuildTriageDailyRow(DateTime date, IEnumerable<TriageRow>? admissions)
     {
         var patients = admissions?.ToList() ?? new List<TriageRow>();
         var notTriaged = patients.Where(x => !ParseDate(x.TriageDate).HasValue).ToList();
         var early = notTriaged.Count(x => x.DischargeBand == "24");
-        var middle = notTriaged.Count(x => x.DischargeBand == "48");
-        var late = notTriaged.Count(x => x.DischargeBand == "49");
-        var unknown = notTriaged.Count(x => x.DischargeBand is not ("24" or "48" or "49") && (x.IndicatorDischargeDate.HasValue || x.Status == "alta-sem-triagem" || x.Status == "alta"));
-        return new(date.Date, patients.Count, patients.Count - notTriaged.Count, early, middle, late, unknown, notTriaged.Count - early - middle - late - unknown);
+        return new(date.Date, patients.Count, patients.Count - notTriaged.Count, early);
     }
     private static string TriageDailyPercent(int count, int total) => total == 0 ? "—" : (count * 100m / total).ToString("0.#", CultureInfo.GetCultureInfo("pt-BR")) + "%";
-    private static string TriageDailyAutomaticReason(TriageDailyRow row)
-    {
-        var factors = new List<string>();
-        void Add(int count, string label)
-        {
-            if (count > 0) factors.Add($"{label}: {count} ({TriageDailyPercent(count, row.Total)})");
-        }
-        Add(row.Early, "Altas até 24h sem triagem");
-        Add(row.Middle, "Altas acima de 24 até 48h sem triagem");
-        Add(row.Late, "Altas acima de 48h sem triagem");
-        Add(row.Unknown, "Altas sem faixa informada");
-        Add(row.Pending, "Triagens pendentes");
-        return factors.Count == 0 ? "Motivo não identificado nos registros." : string.Join(" · ", factors) + ".";
-    }
 
     private sealed class TriageDailyNote
     {
