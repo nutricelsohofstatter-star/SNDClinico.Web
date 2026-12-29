@@ -217,6 +217,18 @@
                                 var days = cohort.GroupBy(x => ParseDate(x.AdmissionDate)!.Value.Date).OrderBy(x => x.Key).ToList();
                                 var goodDays = days.Count(g => g.Count(x => ParseDate(x.TriageDate).HasValue) * 100m / g.Count() >= 80m);
                                 var coverage = cohort.Count == 0 ? 0m : done.Count * 100m / cohort.Count;
+                                var dailyRows = Enumerable.Range(1, DateTime.DaysInMonth(IndicatorMonth.Year, IndicatorMonth.Month))
+                                    .Select(n => BuildTriageDailyRow(new DateTime(IndicatorMonth.Year, IndicatorMonth.Month, n), days.FirstOrDefault(g => g.Key.Day == n))).ToList();
+                                var visibleDailyRows = dailyRows.Where(r => TriageDailyFilter switch
+                                {
+                                    "atingida" => r.GoalReached,
+                                    "nao-atingida" => r.HasData && !r.GoalReached,
+                                    _ => true
+                                }).ToList();
+                                var monthlyDays = dailyRows.Count(r => r.HasData);
+                                var monthlyGood = dailyRows.Count(r => r.GoalReached);
+                                var monthlyBad = monthlyDays - monthlyGood;
+                                var monthlyReasons = BuildTriageMonthlyReasons(dailyRows);
                                 <div class="ti-period">
                                     <div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div>
                                 </div>
@@ -254,16 +266,6 @@
                                     </div>
                                 </div>
                                 <section class="ti-panel ti-daily-analysis" aria-label="Análise diária da cobertura de triagem">
-                                    @{
-                                        var dailyRows = Enumerable.Range(1, DateTime.DaysInMonth(IndicatorMonth.Year, IndicatorMonth.Month))
-                                            .Select(n => BuildTriageDailyRow(new DateTime(IndicatorMonth.Year, IndicatorMonth.Month, n), days.FirstOrDefault(g => g.Key.Day == n))).ToList();
-                                        var visibleDailyRows = dailyRows.Where(r => TriageDailyFilter switch
-                                        {
-                                            "atingida" => r.GoalReached,
-                                            "nao-atingida" => r.HasData && !r.GoalReached,
-                                            _ => true
-                                        }).ToList();
-                                    }
                                     <div class="ti-daily-heading">
                                         <div><h3>Análise diária da cobertura de triagem</h3><small>Internações, triagens, cobertura e justificativas por dia de internação.</small></div>
                                         <div class="ti-daily-filters" role="group" aria-label="Filtrar análise diária">
@@ -278,7 +280,7 @@
                                     }
                                     else if (!string.IsNullOrEmpty(TriageDailyLoadError))
                                     {
-                                        <p class="ti-daily-message ti-daily-error" role="alert">@TriageDailyLoadError <button type="button" @onclick="LoadTriageDailyNotesAsync">Tentar novamente</button></p>
+                                        <p class="ti-daily-message ti-daily-error" role="alert">@TriageDailyLoadError <button type="button" disabled="@(TriageMonthlyLoading || TriageMonthlySaving)" @onclick="LoadTriageDailyNotesAsync">Tentar novamente</button></p>
                                     }
                                     <div class="ti-daily-table-wrap">
                                         <table class="ti-daily-table">
@@ -323,7 +325,7 @@
                                                                 </div>
                                                                 @if (row.HasData && (hasNote || (!row.GoalReached && !row.EarlyDischargeJustified)) && !editing)
                                                                 {
-                                                                    <button type="button" class="ti-daily-note-button" disabled="@(TriageDailyLoading || TriageDailySaving || !string.IsNullOrEmpty(TriageDailyLoadError))" @onclick="() => EditTriageDailyNote(row.Date)">@(hasNote ? "Editar justificativa" : "Justificar")</button>
+                                                                    <button type="button" class="ti-daily-note-button" disabled="@(TriageDailyLoading || TriageDailySaving || TriageMonthlyLoading || TriageMonthlySaving || !string.IsNullOrEmpty(TriageDailyLoadError))" @onclick="() => EditTriageDailyNote(row.Date)">@(hasNote ? "Editar justificativa" : "Justificar")</button>
                                                                 }
                                                             </div>
                                                         </td>
@@ -351,7 +353,7 @@
                                                                     }
                                                                     <div class="ti-daily-editor-actions">
                                                                         <button type="button" disabled="@TriageDailySaving" @onclick="CancelTriageDailyNote">Cancelar</button>
-                                                                        <button type="button" class="primary" disabled="@TriageDailySaving" @onclick="SaveTriageDailyNoteAsync">@(TriageDailySaving ? "Salvando..." : "Salvar justificativa")</button>
+                                                                        <button type="button" class="primary" disabled="@(TriageDailySaving || TriageMonthlyLoading || TriageMonthlySaving)" @onclick="SaveTriageDailyNoteAsync">@(TriageDailySaving ? "Salvando..." : "Salvar justificativa")</button>
                                                                     </div>
                                                                 </div>
                                                             </td>
@@ -366,6 +368,85 @@
                                         </table>
                                     </div>
                                     <p class="ti-daily-footnote">A justificativa automática é apresentada quando a cobertura real é inferior a 80%, mas a soma das triagens realizadas e das altas até 24h sem triagem representa pelo menos 80% das internações do dia. A cobertura e a situação da meta permanecem inalteradas. A regra usa valores sem arredondamento.</p>
+                                </section>
+                                <section class="ti-panel ti-monthly-analysis" aria-label="Análise crítica mensal">
+                                    <div class="ti-monthly-heading">
+                                        <h3>Análise crítica mensal da cobertura de triagem</h3>
+                                        <small>Resumo de @IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR")) · Todos os dias com internações, independentemente do filtro diário.</small>
+                                    </div>
+                                    <div class="ti-monthly-metrics">
+                                        <div class="ti-monthly-metric good">
+                                            <span>Dias com meta atingida</span>
+                                            <strong>@monthlyGood</strong>
+                                            <small>@(monthlyDays > 0 ? TriageDailyPercent(monthlyGood, monthlyDays) + " dos dias com internações" : "Sem internações no período")</small>
+                                        </div>
+                                        <div class="ti-monthly-metric bad">
+                                            <span>Dias com meta não atingida</span>
+                                            <strong>@monthlyBad</strong>
+                                            <small>@(monthlyDays > 0 ? TriageDailyPercent(monthlyBad, monthlyDays) + " dos dias com internações" : "Sem internações no período")</small>
+                                        </div>
+                                    </div>
+                                    <div class="ti-monthly-panels">
+                                        <div class="ti-monthly-panel">
+                                            <h4>Principais motivos do não atingimento da meta</h4>
+                                            @if (TriageDailyLoading)
+                                            {
+                                                <p class="ti-monthly-empty" role="status">Carregando as justificativas diárias...</p>
+                                            }
+                                            else if (!string.IsNullOrEmpty(TriageDailyLoadError))
+                                            {
+                                                <p class="ti-monthly-empty" role="alert">Não foi possível calcular a distribuição dos motivos. Tente recarregar as justificativas na análise diária.</p>
+                                            }
+                                            else if (monthlyBad == 0)
+                                            {
+                                                <p class="ti-monthly-empty">@(monthlyDays == 0 ? "Nenhum dia com internações no período." : "Todos os dias com internações atingiram a meta.")</p>
+                                            }
+                                            else
+                                            {
+                                                foreach (var reason in monthlyReasons)
+                                                {
+                                                    <div class="ti-monthly-reason" @key="reason.Label">
+                                                        <div class="ti-monthly-reason-label"><span>@reason.Label</span><strong>@reason.Days @(reason.Days == 1 ? "dia" : "dias") · @TriageDailyPercent(reason.Days, monthlyBad)</strong></div>
+                                                        <div class="ti-monthly-reason-track"><div style="@($"width:{(reason.Days * 100m / monthlyBad).ToString("0.##", CultureInfo.InvariantCulture)}%;background:{reason.Color}")"></div></div>
+                                                    </div>
+                                                }
+                                                <p class="ti-daily-footnote">Percentuais sobre os dias abaixo da meta. Cada dia é contado uma vez; quando houver motivo manual registrado, ele prevalece sobre a justificativa automática.</p>
+                                            }
+                                        </div>
+                                        <div class="ti-monthly-panel">
+                                            <h4>Resumo automático do período</h4>
+                                            <p class="ti-monthly-narrative">@BuildTriageMonthlyNarrative(monthlyDays, monthlyGood, monthlyBad, monthlyReasons, !TriageDailyLoading && string.IsNullOrEmpty(TriageDailyLoadError))</p>
+                                        </div>
+                                    </div>
+                                    <div class="ti-monthly-plan">
+                                        <h4>Plano de ação e oportunidades de melhoria</h4>
+                                        @if (TriageMonthlyLoading || TriageDailyLoading)
+                                        {
+                                            <p class="ti-monthly-empty" role="status">Carregando plano de ação...</p>
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(TriageMonthlyLoadError))
+                                        {
+                                            <p class="ti-daily-error" role="alert">@TriageMonthlyLoadError</p>
+                                            <button type="button" class="ti-monthly-button" disabled="@(TriageDailyLoading || TriageDailySaving)" @onclick="LoadTriageMonthlyPlansAsync">Tentar novamente</button>
+                                        }
+                                        else
+                                        {
+                                            <label class="ti-monthly-plan-label" for="triage-monthly-plan-text">Ações definidas pela equipe</label>
+                                            <textarea id="triage-monthly-plan-text" rows="4" maxlength="3000" placeholder="Registre as oportunidades de melhoria, as ações acordadas, os responsáveis e os prazos, sem dados identificáveis de pacientes." @bind="TriageMonthlyDraft" @bind:event="oninput" disabled="@TriageMonthlySaving"></textarea>
+                                            @if (!string.IsNullOrWhiteSpace(TriageMonthlySaveError))
+                                            {
+                                                <p class="ti-daily-error" role="alert">@TriageMonthlySaveError</p>
+                                            }
+                                            <div class="ti-monthly-plan-actions">
+                                                @if (TriageMonthlyPlanSaved && !TriageMonthlyPlanIsDirty)
+                                                {
+                                                    <span class="ti-monthly-plan-saved" role="status">Plano de ação salvo.</span>
+                                                }
+                                                <button type="button" class="ti-monthly-button" disabled="@(TriageMonthlySaving || !TriageMonthlyPlanIsDirty)" @onclick="ResetTriageMonthlyDraft">Cancelar alterações</button>
+                                                <button type="button" class="ti-monthly-button primary" disabled="@(TriageMonthlySaving || TriageDailyLoading || TriageDailySaving || !TriageMonthlyPlanIsDirty)" @onclick="SaveTriageMonthlyPlanAsync">@(TriageMonthlySaving ? "Salvando..." : "Salvar plano de ação")</button>
+                                            </div>
+                                        }
+                                    </div>
                                 </section>
                                 <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
                             }
@@ -6057,7 +6138,7 @@
 
     private async Task LoadTriageDailyNotesAsync()
     {
-        if (TriageDailyLoading || TriageDailySaving) return;
+        if (TriageDailyLoading || TriageDailySaving || TriageMonthlyLoading || TriageMonthlySaving) return;
         TriageDailyLoading = true;
         TriageDailyLoadError = "";
         try
@@ -6086,7 +6167,7 @@
     }
     private void EditTriageDailyNote(DateTime date)
     {
-        if (TriageDailyLoading || TriageDailySaving || !string.IsNullOrEmpty(TriageDailyLoadError)) return;
+        if (TriageDailyLoading || TriageDailySaving || TriageMonthlyLoading || TriageMonthlySaving || !string.IsNullOrEmpty(TriageDailyLoadError)) return;
         TriageDailyEditingDate = date.Date;
         TriageDailyNotes.TryGetValue(date.Date, out var existing);
         TriageDailyOriginalPayload = existing.Payload;
@@ -6105,7 +6186,7 @@
     }
     private async Task SaveTriageDailyNoteAsync()
     {
-        if (TriageDailyEditingDate is not DateTime date || TriageDailySaving || TriageDailyLoading || !string.IsNullOrEmpty(TriageDailyLoadError)) return;
+        if (TriageDailyEditingDate is not DateTime date || TriageDailySaving || TriageDailyLoading || TriageMonthlyLoading || TriageMonthlySaving || !string.IsNullOrEmpty(TriageDailyLoadError)) return;
         TriageDailySaveError = "";
         var reason = TriageDailyDraftReason.Trim();
         var details = TriageDailyDraftDetails.Trim();
@@ -6142,12 +6223,147 @@
         finally { TriageDailySaving = false; }
     }
 
+    private sealed record TriageMonthlyReason(string Label, int Days, string Color);
+    private const string TriagePendingReason = "Justificativa pendente";
+    private List<TriageMonthlyReason> BuildTriageMonthlyReasons(IEnumerable<TriageDailyRow> rows)
+    {
+        return rows.Where(r => r.HasData && !r.GoalReached)
+            .Select(r =>
+            {
+                if (TriageDailyNotes.TryGetValue(r.Date, out var entry) && !string.IsNullOrWhiteSpace(entry.Data.Reason))
+                    return entry.Data.Reason == "Altas precoces" ? "Altas precoces (até 24h)" : entry.Data.Reason;
+                return r.EarlyDischargeJustified ? "Altas precoces (até 24h)" : TriagePendingReason;
+            })
+            .GroupBy(label => label)
+            .OrderBy(g => g.Key == TriagePendingReason ? 1 : 0).ThenByDescending(g => g.Count()).ThenBy(g => g.Key)
+            .Select(g => new TriageMonthlyReason(g.Key, g.Count(), g.Key switch
+            {
+                "Altas precoces (até 24h)" => "#367fb8",
+                "Falha operacional" => "#c47a28",
+                "Equipe reduzida" => "#c6a232",
+                "Demanda assistencial elevada" => "#8b68c3",
+                "Paciente indisponível" => "#538c9c",
+                "Procedimento ou exame" => "#668cc2",
+                "Instabilidade clínica" => "#b76d9c",
+                TriagePendingReason => "#c94b55",
+                _ => "#7a8998"
+            })).ToList();
+    }
+    private static string TriageDayCount(int count) => $"{count} {(count == 1 ? "dia" : "dias")}";
+    private static string BuildTriageMonthlyNarrative(int allDays, int goodDays, int badDays, IReadOnlyList<TriageMonthlyReason> reasons, bool reasonsAvailable)
+    {
+        if (allDays == 0) return "Não há dias com internações registradas neste período para analisar a cobertura de triagem.";
+        var result = $"No período, {goodDays} de {allDays} dias com internações atingiram a meta institucional de 80% ({TriageDailyPercent(goodDays, allDays)}).";
+        if (badDays == 0) return result + " Todos os dias avaliados atingiram a meta.";
+        result += $" A meta não foi atingida em {TriageDayCount(badDays)} ({TriageDailyPercent(badDays, allDays)}).";
+        if (!reasonsAvailable) return result + " A distribuição dos motivos ainda não está disponível.";
+        var known = reasons.Where(r => r.Label != TriagePendingReason).ToList();
+        var pending = reasons.Where(r => r.Label == TriagePendingReason).Sum(r => r.Days);
+        if (known.Count > 0)
+            result += " Justificativas registradas ou automáticas mais frequentes: " +
+                string.Join("; ", known.Take(3).Select(r => $"{r.Label} ({TriageDayCount(r.Days)})")) + ".";
+        if (pending > 0) result += $" {TriageDayCount(pending)} ainda {(pending == 1 ? "aguarda" : "aguardam")} justificativa.";
+        return result;
+    }
+
+    private sealed class TriageMonthlyPlanData
+    {
+        public int Year { get; set; }
+        public int Month { get; set; }
+        public string Text { get; set; } = "";
+    }
+    private readonly Dictionary<(int Year, int Month), (TriageMonthlyPlanData Data, string Payload)> TriageMonthlyPlans = new();
+    private bool TriageMonthlyLoading, TriageMonthlySaving, TriageMonthlyPlanSaved;
+    private string TriageMonthlyLoadError = "", TriageMonthlySaveError = "", TriageMonthlyDraft = "";
+    private string? TriageMonthlyOriginalPayload;
+    private bool TriageMonthlyPlanIsDirty
+    {
+        get
+        {
+            TriageMonthlyPlans.TryGetValue((IndicatorMonth.Year, IndicatorMonth.Month), out var saved);
+            return !string.Equals(TriageMonthlyDraft.Trim(), saved.Data?.Text ?? "", StringComparison.Ordinal);
+        }
+    }
+    private void ResetTriageMonthlyDraft()
+    {
+        if (TriageMonthlySaving) return;
+        TriageMonthlyPlans.TryGetValue((IndicatorMonth.Year, IndicatorMonth.Month), out var saved);
+        TriageMonthlyDraft = saved.Data?.Text ?? "";
+        TriageMonthlyOriginalPayload = saved.Payload;
+        TriageMonthlySaveError = "";
+        TriageMonthlyPlanSaved = false;
+    }
+    private async Task LoadTriageMonthlyPlansAsync()
+    {
+        if (TriageMonthlyLoading || TriageMonthlySaving || TriageDailyLoading || TriageDailySaving) return;
+        TriageMonthlyLoading = true;
+        TriageMonthlyLoadError = "";
+        try
+        {
+            await Db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS snd_triage_monthly_plans (ano integer NOT NULL, mes integer NOT NULL CHECK (mes BETWEEN 1 AND 12), payload text NOT NULL, PRIMARY KEY (ano, mes))");
+            var payloads = await Db.Database.SqlQueryRaw<string>("SELECT payload AS \"Value\" FROM snd_triage_monthly_plans").ToListAsync();
+            var entries = payloads.Select(p => (Data: JsonSerializer.Deserialize<TriageMonthlyPlanData>(p) ?? throw new InvalidOperationException("Plano mensal inválido."), Payload: p)).ToList();
+            TriageMonthlyPlans.Clear();
+            foreach (var entry in entries) TriageMonthlyPlans[(entry.Data.Year, entry.Data.Month)] = entry;
+            ResetTriageMonthlyDraft();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex.GetType().Name);
+            TriageMonthlyPlans.Clear();
+            ResetTriageMonthlyDraft();
+            TriageMonthlyLoadError = "Não foi possível carregar o plano de ação mensal.";
+        }
+        finally { TriageMonthlyLoading = false; }
+    }
+    private async Task SaveTriageMonthlyPlanAsync()
+    {
+        if (TriageMonthlyLoading || TriageMonthlySaving || TriageDailyLoading || TriageDailySaving ||
+            !string.IsNullOrEmpty(TriageMonthlyLoadError) || !TriageMonthlyPlanIsDirty) return;
+        TriageMonthlySaveError = "";
+        TriageMonthlyPlanSaved = false;
+        var draft = TriageMonthlyDraft.Trim();
+        if (draft.Length > 3000)
+        {
+            TriageMonthlySaveError = "O plano de ação deve ter até 3000 caracteres.";
+            return;
+        }
+        var year = IndicatorMonth.Year;
+        var month = IndicatorMonth.Month;
+        var data = new TriageMonthlyPlanData { Year = year, Month = month, Text = draft };
+        var payload = JsonSerializer.Serialize(data);
+        var previous = TriageMonthlyOriginalPayload;
+        TriageMonthlySaving = true;
+        try
+        {
+            var affected = previous is null
+                ? await Db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO snd_triage_monthly_plans (ano, mes, payload) VALUES ({year}, {month}, {payload}) ON CONFLICT (ano, mes) DO NOTHING")
+                : await Db.Database.ExecuteSqlInterpolatedAsync($"UPDATE snd_triage_monthly_plans SET payload = {payload} WHERE ano = {year} AND mes = {month} AND payload = {previous}");
+            if (affected != 1)
+            {
+                TriageMonthlySaveError = "Este plano foi alterado em outra sessão. Feche e reabra os indicadores para carregar a versão atual.";
+                return;
+            }
+            TriageMonthlyPlans[(year, month)] = (data, payload);
+            TriageMonthlyOriginalPayload = payload;
+            TriageMonthlyDraft = draft;
+            TriageMonthlyPlanSaved = true;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex.GetType().Name);
+            TriageMonthlySaveError = "Não foi possível confirmar a gravação. Tente novamente ou reabra os indicadores para conferir.";
+        }
+        finally { TriageMonthlySaving = false; }
+    }
+
     private DateTime IndicatorMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private void ShiftIndicatorMonth(int delta)
     {
-        if (SelectedIndicator == "triagem" && TriageDailySaving) return;
+        if (SelectedIndicator == "triagem" && (TriageDailySaving || TriageMonthlySaving)) return;
         CancelTriageDailyNote();
         IndicatorMonth = IndicatorMonth.AddMonths(delta);
+        ResetTriageMonthlyDraft();
         NutritionEvolutionFilter = "Todos";
     }
     private static string AdultSupplementIndicatorVia(string diet)
@@ -6393,13 +6609,16 @@
         {
             TriageDailyFilter = "todos";
             CancelTriageDailyNote();
+            ResetTriageMonthlyDraft();
             await LoadTriageDailyNotesAsync();
+            if (SelectedIndicator == "triagem") await LoadTriageMonthlyPlansAsync();
         }
     }
     private void CloseIndicatorModal()
     {
-        if (SelectedIndicator == "triagem" && TriageDailySaving) return;
+        if (SelectedIndicator == "triagem" && (TriageDailySaving || TriageMonthlySaving)) return;
         CancelTriageDailyNote();
+        ResetTriageMonthlyDraft();
         SelectedIndicator = null;
     }
     private async Task HandleIndicatorKey(KeyboardEventArgs e, string key)
@@ -8119,6 +8338,41 @@
     .ti-daily-footnote, .ti-daily-message { margin:12px 0 0; color:#61788a; font-size:12px; line-height:1.5; }
     .ti-daily-error { color:#a32232; margin:4px 0 8px; }
     .ti-daily-empty { text-align:center!important; color:#61788a; padding:24px!important; }
+    .ti-monthly-analysis { margin-top:14px; min-width:0; }
+    .ti-monthly-heading { margin-bottom:16px; }
+    .ti-monthly-heading h3 { margin:0 0 6px; }
+    .ti-monthly-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
+    .ti-monthly-metric { display:flex; flex-direction:column; gap:5px; padding:14px 16px; border-radius:10px; border:1px solid; }
+    .ti-monthly-metric.good { background:#e9f6ee; border-color:#c7e8d3; color:#176b45; }
+    .ti-monthly-metric.bad { background:#fcecec; border-color:#f3d0d0; color:#a32232; }
+    .ti-monthly-metric span { font-size:13px; font-weight:700; }
+    .ti-monthly-metric strong { font-size:28px; font-weight:800; line-height:1.15; }
+    .ti-monthly-analysis .ti-monthly-metric small { color:inherit; font-size:12px; }
+    .ti-monthly-panels { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:16px; }
+    .ti-monthly-panel { border:1px solid #e2eaf1; border-radius:10px; padding:15px; min-width:0; }
+    .ti-monthly-analysis h4 { color:#173b68; font-size:15px; font-weight:750; margin:0 0 12px; line-height:1.4; }
+    .ti-monthly-reason { display:flex; flex-direction:column; gap:6px; margin:12px 0; }
+    .ti-monthly-reason-label { display:flex; align-items:baseline; justify-content:space-between; gap:12px; color:#334e65; font-size:13px; line-height:1.4; }
+    .ti-monthly-reason-label span { min-width:0; overflow-wrap:anywhere; }
+    .ti-monthly-reason-label strong { flex:0 0 auto; font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .ti-monthly-reason-track { height:8px; border-radius:6px; background:#e9edf2; overflow:hidden; }
+    .ti-monthly-reason-track>div { height:100%; border-radius:6px; }
+    .ti-monthly-narrative,.ti-monthly-empty { margin:0; color:#334e65; font-size:14px; line-height:1.65; white-space:normal; overflow-wrap:anywhere; }
+    .ti-monthly-empty { color:#61788a; font-size:13px; }
+    .ti-monthly-plan { border-top:1px solid #e2eaf1; margin-top:18px; padding-top:16px; }
+    .ti-monthly-plan-label { display:block; color:#334e65; font-size:13px; font-weight:600; margin:0 0 6px; }
+    .ti-monthly-plan textarea { width:100%; box-sizing:border-box; border:1px solid #cfdde8; border-radius:9px; padding:10px 12px; background:#fff; color:#203a50; font:inherit; font-size:14px; line-height:1.5; resize:vertical; min-height:88px; }
+    .ti-monthly-plan textarea:focus { outline:2px solid #9bc3e2; outline-offset:1px; }
+    .ti-monthly-plan-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:10px; margin-top:10px; }
+    .ti-monthly-plan-saved { color:#176b45; font-size:13px; font-weight:650; margin-right:auto; }
+    .ti-monthly-button { border:1px solid #d3e2ed; border-radius:8px; background:#fff; color:#245578; padding:9px 13px; font:inherit; font-size:13px; font-weight:650; cursor:pointer; }
+    .ti-monthly-button.primary { background:#246ba6; border-color:#246ba6; color:#fff; }
+    .ti-monthly-button:disabled { opacity:.55; cursor:not-allowed; }
+    .ti-monthly-button:hover:not(:disabled) { background:#e5f1fb; }
+    .ti-monthly-button.primary:hover:not(:disabled) { background:#19578b; }
+    @@media(max-width:800px) { .ti-monthly-panels { grid-template-columns:1fr; } }
+    @@media(max-width:500px) { .ti-monthly-metrics { grid-template-columns:1fr; } }
+
     @@media(max-width:800px) { .ti-daily-editor-fields { grid-template-columns:1fr; } }
 
     @@media(max-width:850px) { .triage-indicator-premium .overview-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
