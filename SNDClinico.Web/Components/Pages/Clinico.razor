@@ -250,9 +250,118 @@
                                                 <div class="ti-day @status"><b>@dayNumber</b><span>@(status == "neutral" ? "—" : $"{pct:0.#}%")</span></div>
                                             }
                                         </div>
-                                        <div class="ti-calendar-legend"><span>🟢 Acima de 80%</span><span>🔴 80% ou menos</span><span>⚪ Sem dados</span></div>
+                                        <div class="ti-calendar-legend"><span>🟢 80% ou mais</span><span>🔴 Abaixo de 80%</span><span>⚪ Sem dados</span></div>
                                     </div>
                                 </div>
+                                <section class="ti-panel ti-daily-analysis" aria-label="Análise diária da cobertura de triagem">
+                                    @{
+                                        var dailyRows = Enumerable.Range(1, DateTime.DaysInMonth(IndicatorMonth.Year, IndicatorMonth.Month))
+                                            .Select(n => BuildTriageDailyRow(new DateTime(IndicatorMonth.Year, IndicatorMonth.Month, n), days.FirstOrDefault(g => g.Key.Day == n))).ToList();
+                                        var visibleDailyRows = dailyRows.Where(r => TriageDailyFilter switch
+                                        {
+                                            "atingida" => r.GoalReached,
+                                            "nao-atingida" => r.HasData && !r.GoalReached,
+                                            _ => true
+                                        }).ToList();
+                                    }
+                                    <div class="ti-daily-heading">
+                                        <div><h3>Análise diária da cobertura de triagem</h3><small>Internações, triagens e fatores associados à cobertura por dia de internação.</small></div>
+                                        <div class="ti-daily-filters" role="group" aria-label="Filtrar análise diária">
+                                            <button type="button" class="@(TriageDailyFilter == "todos" ? "active" : "")" disabled="@TriageDailySaving" @onclick='() => SetTriageDailyFilter("todos")'>Todos</button>
+                                            <button type="button" class="@(TriageDailyFilter == "atingida" ? "active" : "")" disabled="@TriageDailySaving" @onclick='() => SetTriageDailyFilter("atingida")'>Meta atingida <b>@dailyRows.Count(r => r.GoalReached)</b></button>
+                                            <button type="button" class="@(TriageDailyFilter == "nao-atingida" ? "active" : "")" disabled="@TriageDailySaving" @onclick='() => SetTriageDailyFilter("nao-atingida")'>Meta não atingida <b>@dailyRows.Count(r => r.HasData && !r.GoalReached)</b></button>
+                                        </div>
+                                    </div>
+                                    @if (TriageDailyLoading)
+                                    {
+                                        <p class="ti-daily-message" role="status">Carregando justificativas registradas...</p>
+                                    }
+                                    else if (!string.IsNullOrEmpty(TriageDailyLoadError))
+                                    {
+                                        <p class="ti-daily-message ti-daily-error" role="alert">@TriageDailyLoadError <button type="button" @onclick="LoadTriageDailyNotesAsync">Tentar novamente</button></p>
+                                    }
+                                    <div class="ti-daily-table-wrap">
+                                        <table class="ti-daily-table">
+                                            <colgroup><col style="width:7%" /><col style="width:10%" /><col style="width:9%" /><col style="width:10%" /><col style="width:16%" /><col style="width:48%" /></colgroup>
+                                            <thead><tr><th scope="col">Dia</th><th scope="col">Internações</th><th scope="col">Triagens</th><th scope="col">Cobertura</th><th scope="col">Situação</th><th scope="col">Justificativa / fatores associados</th></tr></thead>
+                                            <tbody>
+                                                @foreach (var row in visibleDailyRows)
+                                                {
+                                                    var hasNote = TriageDailyNotes.TryGetValue(row.Date, out var noteEntry);
+                                                    var editing = TriageDailyEditingDate == row.Date;
+                                                    var statusClass = !row.HasData ? "neutral" : row.GoalReached ? "good" : "bad";
+                                                    <tr @key="row.Date">
+                                                        <td class="ti-daily-date">@row.Date.ToString("dd/MM")</td>
+                                                        <td>@(row.HasData ? row.Total.ToString() : "—")</td>
+                                                        <td>@(row.HasData ? row.Triaged.ToString() : "—")</td>
+                                                        <td><span class="ti-daily-pill @statusClass">@(row.HasData ? TriageDailyPercent(row.Triaged, row.Total) : "—")</span></td>
+                                                        <td><span class="ti-daily-pill @statusClass">@(row.HasData ? (row.GoalReached ? "Meta atingida" : "Meta não atingida") : row.Date > DateTime.Today ? "Dia futuro" : "Sem dados")</span></td>
+                                                        <td class="ti-daily-reasons">
+                                                            @if (row.HasData && !row.GoalReached)
+                                                            {
+                                                                <div>@TriageDailyAutomaticReason(row)</div>
+                                                                @if (row.Pending > 0 || row.Unknown > 0)
+                                                                {
+                                                                    <small>Motivo específico a complementar, se conhecido.</small>
+                                                                }
+                                                            }
+                                                            else if (row.HasData)
+                                                            {
+                                                                <span class="ti-daily-reached">Cobertura igual ou superior à meta institucional.</span>
+                                                            }
+                                                            else
+                                                            {
+                                                                <small>@(row.Date > DateTime.Today ? "Dia ainda não ocorrido." : "Nenhuma internação registrada no dia.")</small>
+                                                            }
+                                                            @if (hasNote)
+                                                            {
+                                                                <div class="ti-daily-saved-note"><strong>Justificativa registrada:</strong> @noteEntry.Data.Reason @if (!string.IsNullOrWhiteSpace(noteEntry.Data.Details)) { <span>· @noteEntry.Data.Details</span> }</div>
+                                                            }
+                                                            @if (row.HasData && (!row.GoalReached || hasNote) && !editing)
+                                                            {
+                                                                <button type="button" class="ti-daily-note-button" disabled="@(TriageDailyLoading || TriageDailySaving || !string.IsNullOrEmpty(TriageDailyLoadError))" @onclick="() => EditTriageDailyNote(row.Date)">@(hasNote ? "Editar justificativa" : "Complementar justificativa")</button>
+                                                            }
+                                                        </td>
+                                                    </tr>
+                                                    @if (editing)
+                                                    {
+                                                        <tr class="ti-daily-edit-row">
+                                                            <td colspan="6">
+                                                                <div class="ti-daily-editor">
+                                                                    <strong>Justificativa de @row.Date.ToString("dd/MM/yyyy")</strong>
+                                                                    <div class="ti-daily-editor-fields">
+                                                                        <label>Motivo
+                                                                            <select @bind="TriageDailyDraftReason" disabled="@TriageDailySaving">
+                                                                                <option value="">Selecione um motivo</option>
+                                                                                @foreach (var reason in TriageDailyReasonOptions) { <option value="@reason">@reason</option> }
+                                                                            </select>
+                                                                        </label>
+                                                                        <label>Observações complementares
+                                                                            <textarea rows="2" maxlength="600" placeholder="Descreva apenas o motivo confirmado, sem dados identificáveis de pacientes." @bind="TriageDailyDraftDetails" disabled="@TriageDailySaving"></textarea>
+                                                                        </label>
+                                                                    </div>
+                                                                    @if (!string.IsNullOrWhiteSpace(TriageDailySaveError))
+                                                                    {
+                                                                        <p class="ti-daily-error" role="alert">@TriageDailySaveError</p>
+                                                                    }
+                                                                    <div class="ti-daily-editor-actions">
+                                                                        <button type="button" disabled="@TriageDailySaving" @onclick="CancelTriageDailyNote">Cancelar</button>
+                                                                        <button type="button" class="primary" disabled="@TriageDailySaving" @onclick="SaveTriageDailyNoteAsync">@(TriageDailySaving ? "Salvando..." : "Salvar justificativa")</button>
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    }
+                                                }
+                                                @if (visibleDailyRows.Count == 0)
+                                                {
+                                                    <tr><td colspan="6" class="ti-daily-empty">Nenhum dia corresponde ao filtro selecionado.</td></tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    <p class="ti-daily-footnote">Percentuais calculados sobre as internações de cada dia. Altas sem triagem e pendências são fatores associados, não causas presumidas. Pacientes ainda internados podem alterar a cobertura. A classificação considera os 80% sem arredondamento.</p>
+                                </section>
                                 <div class="ti-footer"><button type="button" @onclick="CloseIndicatorModal">Fechar</button></div>
                             }
                             else if (SelectedIndicator == "aceitacao")
@@ -5908,8 +6017,150 @@
     private static decimal ProlineDoses(AdultMapPatient p) => p.Supplements != null && p.Supplements.Count > 0
         ? p.Supplements.Where(s => s.Selected && string.Equals(s.Name.Trim(),"Proline",StringComparison.OrdinalIgnoreCase)).Sum(s => AdultIndicatorNumber(s.Quantity) ?? 0m)
         : AdultIndicatorNumber(p.Proline) ?? 0m;
+    private sealed record TriageDailyRow(DateTime Date, int Total, int Triaged, int Early, int Middle, int Late, int Unknown, int Pending)
+    {
+        public bool HasData => Date.Date <= DateTime.Today && Total > 0;
+        public bool GoalReached => HasData && Triaged * 100m / Total >= 80m;
+    }
+    private static TriageDailyRow BuildTriageDailyRow(DateTime date, IEnumerable<TriageRow>? admissions)
+    {
+        var patients = admissions?.ToList() ?? new List<TriageRow>();
+        var notTriaged = patients.Where(x => !ParseDate(x.TriageDate).HasValue).ToList();
+        var early = notTriaged.Count(x => x.DischargeBand == "24");
+        var middle = notTriaged.Count(x => x.DischargeBand == "48");
+        var late = notTriaged.Count(x => x.DischargeBand == "49");
+        var unknown = notTriaged.Count(x => x.DischargeBand is not ("24" or "48" or "49") && (x.IndicatorDischargeDate.HasValue || x.Status == "alta-sem-triagem" || x.Status == "alta"));
+        return new(date.Date, patients.Count, patients.Count - notTriaged.Count, early, middle, late, unknown, notTriaged.Count - early - middle - late - unknown);
+    }
+    private static string TriageDailyPercent(int count, int total) => total == 0 ? "—" : (count * 100m / total).ToString("0.#", CultureInfo.GetCultureInfo("pt-BR")) + "%";
+    private static string TriageDailyAutomaticReason(TriageDailyRow row)
+    {
+        var factors = new List<string>();
+        void Add(int count, string label)
+        {
+            if (count > 0) factors.Add($"{label}: {count} ({TriageDailyPercent(count, row.Total)})");
+        }
+        Add(row.Early, "Altas até 24h sem triagem");
+        Add(row.Middle, "Altas acima de 24 até 48h sem triagem");
+        Add(row.Late, "Altas acima de 48h sem triagem");
+        Add(row.Unknown, "Altas sem faixa informada");
+        Add(row.Pending, "Triagens pendentes");
+        return factors.Count == 0 ? "Motivo não identificado nos registros." : string.Join(" · ", factors) + ".";
+    }
+
+    private sealed class TriageDailyNote
+    {
+        public DateTime Date { get; set; }
+        public string Reason { get; set; } = "";
+        public string Details { get; set; } = "";
+    }
+    private static readonly string[] TriageDailyReasonOptions =
+    {
+        "Altas precoces", "Demanda assistencial elevada", "Equipe reduzida", "Paciente indisponível",
+        "Procedimento ou exame", "Instabilidade clínica", "Falha operacional", "Outros motivos"
+    };
+    private readonly Dictionary<DateTime, (TriageDailyNote Data, string Payload)> TriageDailyNotes = new();
+    private string TriageDailyFilter = "todos";
+    private bool TriageDailyLoading, TriageDailySaving;
+    private DateTime? TriageDailyEditingDate;
+    private string TriageDailyDraftReason = "", TriageDailyDraftDetails = "", TriageDailyLoadError = "", TriageDailySaveError = "";
+    private string? TriageDailyOriginalPayload;
+
+    private async Task LoadTriageDailyNotesAsync()
+    {
+        if (TriageDailyLoading || TriageDailySaving) return;
+        TriageDailyLoading = true;
+        TriageDailyLoadError = "";
+        try
+        {
+            await Db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS snd_triage_daily_notes (ano integer NOT NULL, mes integer NOT NULL CHECK (mes BETWEEN 1 AND 12), dia integer NOT NULL CHECK (dia BETWEEN 1 AND 31), payload text NOT NULL, PRIMARY KEY (ano, mes, dia))");
+            var payloads = await Db.Database.SqlQueryRaw<string>("SELECT payload AS \"Value\" FROM snd_triage_daily_notes").ToListAsync();
+            var notes = payloads.Select(p => (Data: JsonSerializer.Deserialize<TriageDailyNote>(p) ?? throw new InvalidOperationException("Justificativa diária inválida."), Payload: p)).ToList();
+            TriageDailyNotes.Clear();
+            foreach (var note in notes)
+                TriageDailyNotes[note.Data.Date.Date] = note;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex.GetType().Name);
+            TriageDailyNotes.Clear();
+            TriageDailyLoadError = "Não foi possível carregar as justificativas. Os dados de triagem continuam disponíveis.";
+        }
+        finally { TriageDailyLoading = false; }
+    }
+
+    private void SetTriageDailyFilter(string filter)
+    {
+        if (TriageDailySaving) return;
+        CancelTriageDailyNote();
+        TriageDailyFilter = filter;
+    }
+    private void EditTriageDailyNote(DateTime date)
+    {
+        if (TriageDailyLoading || TriageDailySaving || !string.IsNullOrEmpty(TriageDailyLoadError)) return;
+        TriageDailyEditingDate = date.Date;
+        TriageDailyNotes.TryGetValue(date.Date, out var existing);
+        TriageDailyOriginalPayload = existing.Payload;
+        TriageDailyDraftReason = existing.Data?.Reason ?? "";
+        TriageDailyDraftDetails = existing.Data?.Details ?? "";
+        TriageDailySaveError = "";
+    }
+    private void CancelTriageDailyNote()
+    {
+        if (TriageDailySaving) return;
+        TriageDailyEditingDate = null;
+        TriageDailyOriginalPayload = null;
+        TriageDailyDraftReason = "";
+        TriageDailyDraftDetails = "";
+        TriageDailySaveError = "";
+    }
+    private async Task SaveTriageDailyNoteAsync()
+    {
+        if (TriageDailyEditingDate is not DateTime date || TriageDailySaving || TriageDailyLoading || !string.IsNullOrEmpty(TriageDailyLoadError)) return;
+        TriageDailySaveError = "";
+        var reason = TriageDailyDraftReason.Trim();
+        var details = TriageDailyDraftDetails.Trim();
+        if (!TriageDailyReasonOptions.Contains(reason) || details.Length > 600 || (reason == "Outros motivos" && string.IsNullOrWhiteSpace(details)))
+        {
+            TriageDailySaveError = "Selecione um motivo e descreva outros motivos, se aplicável (até 600 caracteres).";
+            return;
+        }
+        var note = new TriageDailyNote { Date = date.Date, Reason = reason, Details = details };
+        var payload = JsonSerializer.Serialize(note);
+        var previous = TriageDailyOriginalPayload;
+        TriageDailySaving = true;
+        try
+        {
+            var affected = previous is null
+                ? await Db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO snd_triage_daily_notes (ano, mes, dia, payload) VALUES ({date.Year}, {date.Month}, {date.Day}, {payload}) ON CONFLICT (ano, mes, dia) DO NOTHING")
+                : await Db.Database.ExecuteSqlInterpolatedAsync($"UPDATE snd_triage_daily_notes SET payload = {payload} WHERE ano = {date.Year} AND mes = {date.Month} AND dia = {date.Day} AND payload = {previous}");
+            if (affected != 1)
+            {
+                TriageDailySaveError = "Esta justificativa foi alterada em outra sessão. Feche e reabra os indicadores para carregar a versão atual.";
+                return;
+            }
+            TriageDailyNotes[date.Date] = (note, payload);
+            TriageDailyEditingDate = null;
+            TriageDailyOriginalPayload = null;
+            TriageDailyDraftReason = "";
+            TriageDailyDraftDetails = "";
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex.GetType().Name);
+            TriageDailySaveError = "Não foi possível confirmar a gravação. Tente novamente ou reabra os indicadores para conferir.";
+        }
+        finally { TriageDailySaving = false; }
+    }
+
     private DateTime IndicatorMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
-    private void ShiftIndicatorMonth(int delta) { IndicatorMonth = IndicatorMonth.AddMonths(delta); NutritionEvolutionFilter = "Todos"; }
+    private void ShiftIndicatorMonth(int delta)
+    {
+        if (SelectedIndicator == "triagem" && TriageDailySaving) return;
+        CancelTriageDailyNote();
+        IndicatorMonth = IndicatorMonth.AddMonths(delta);
+        NutritionEvolutionFilter = "Todos";
+    }
     private static string AdultSupplementIndicatorVia(string diet)
     {
         var normalized = PediatricIndicatorNormalize(diet);
@@ -6149,8 +6400,19 @@
     {
         NutritionEvolutionFilter = "Todos"; SelectedIndicator = key;
         if (key == "jejum") await LoadFastingMonthlyAsync();
+        if (key == "triagem")
+        {
+            TriageDailyFilter = "todos";
+            CancelTriageDailyNote();
+            await LoadTriageDailyNotesAsync();
+        }
     }
-    private void CloseIndicatorModal() { SelectedIndicator = null; }
+    private void CloseIndicatorModal()
+    {
+        if (SelectedIndicator == "triagem" && TriageDailySaving) return;
+        CancelTriageDailyNote();
+        SelectedIndicator = null;
+    }
     private async Task HandleIndicatorKey(KeyboardEventArgs e, string key)
     {
         if (e.Key is "Enter" or " ")
@@ -7828,6 +8090,45 @@
     .ti-day.bad { background:#fee4e4;color:#a52222;border-color:#f3b9b9; }
     .ti-day.neutral { background:#f0f3f6;color:#8491a0;border-color:#e4e9ef; }
     .ti-calendar-legend { display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:#526c81; }
+
+    .ti-daily-analysis { min-width:0; margin-top:4px; }
+    .ti-daily-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap; margin-bottom:16px; }
+    .ti-daily-heading h3 { margin:0 0 6px; }
+    .ti-daily-filters { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+    .ti-daily-filters button, .ti-daily-note-button, .ti-daily-editor-actions button, .ti-daily-message button { font:inherit; font-size:12px; font-weight:650; color:#245578; border:1px solid #d3e2ed; background:#fff; border-radius:8px; padding:7px 10px; cursor:pointer; }
+    .ti-daily-filters button.active { background:#e7f2fb; border-color:#bad4e8; color:#124a75; }
+    .ti-daily-filters button b { margin-left:4px; font-variant-numeric:tabular-nums; }
+    .ti-daily-table-wrap { width:100%; overflow-x:auto; }
+    .ti-daily-table { width:100%; min-width:740px; table-layout:fixed; border-collapse:collapse; color:#243e56; font-size:13px; }
+    .ti-daily-table th { background:#eaf2f9; color:#254761; font-size:11px; font-weight:750; padding:11px 9px; text-align:left; }
+    .ti-daily-table td { border-bottom:1px solid #e7edf2; padding:11px 9px; vertical-align:top; overflow-wrap:anywhere; }
+    .ti-daily-table th:nth-child(-n+4), .ti-daily-table td:nth-child(-n+4) { text-align:center; font-variant-numeric:tabular-nums; }
+    .ti-daily-date { font-weight:700; }
+    .ti-daily-pill { display:inline-block; padding:5px 8px; border-radius:7px; font-size:12px; font-weight:700; line-height:1.35; }
+    .ti-daily-pill.good { background:#def3e7; color:#176a43; }
+    .ti-daily-pill.bad { background:#fbe1e1; color:#a32232; }
+    .ti-daily-pill.neutral { background:#edf1f5; color:#677888; }
+    .ti-daily-table .ti-daily-reasons { line-height:1.5; }
+    .ti-daily-reasons small { display:block; margin-top:2px; }
+    .ti-daily-reached { color:#28714f; }
+    .ti-daily-saved-note { margin-top:6px; padding:7px 9px; border-left:3px solid #76aeda; background:#f1f7fc; border-radius:4px; white-space:pre-wrap; }
+    .ti-daily-note-button { margin-top:7px; background:#f5f9fd; padding:5px 9px; }
+    .ti-daily-table button:hover:not(:disabled), .ti-daily-filters button:hover:not(:disabled) { background:#e5f1fb; }
+    .ti-daily-analysis button:disabled { opacity:.55; cursor:not-allowed; }
+    .ti-daily-edit-row td { background:#f4f9fd; padding:14px 16px; text-align:left!important; }
+    .ti-daily-editor { display:grid; gap:10px; }
+    .ti-daily-editor-fields { display:grid; grid-template-columns:minmax(180px,1fr) minmax(260px,2fr); gap:12px; align-items:start; }
+    .ti-daily-editor-fields label { display:grid; gap:5px; font-size:12px; font-weight:600; color:#294c68; text-align:left; }
+    .ti-daily-editor-fields select, .ti-daily-editor-fields textarea { box-sizing:border-box; width:100%; padding:9px 10px; border:1px solid #cfdde8; background:#fff; color:#203a50; border-radius:7px; font:inherit; font-size:13px; }
+    .ti-daily-editor-fields textarea { resize:vertical; min-height:60px; }
+    .ti-daily-editor-actions { display:flex; justify-content:flex-end; gap:8px; }
+    .ti-daily-editor-actions button.primary { background:#246ba6; color:white; border-color:#246ba6; }
+    .ti-daily-editor-actions button.primary:hover:not(:disabled) { background:#19578b; }
+    .ti-daily-footnote, .ti-daily-message { margin:12px 0 0; color:#61788a; font-size:12px; line-height:1.5; }
+    .ti-daily-error { color:#a32232; margin:4px 0 8px; }
+    .ti-daily-empty { text-align:center!important; color:#61788a; padding:24px!important; }
+    @@media(max-width:800px) { .ti-daily-editor-fields { grid-template-columns:1fr; } }
+
     @@media(max-width:850px) { .triage-indicator-premium .overview-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     @@media(max-width:520px) { .triage-indicator-premium .overview-metrics { grid-template-columns:1fr; } }
     .triage-indicator-premium .indicator-modal-header { display:flex; gap:12px; padding:14px 20px; background:#d9e9f9; border-bottom:1px solid #cbdced; }
