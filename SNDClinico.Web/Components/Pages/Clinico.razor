@@ -297,31 +297,35 @@
                                                         <td><span class="ti-daily-pill @statusClass">@(row.HasData ? TriageDailyPercent(row.Triaged, row.Total) : "—")</span></td>
                                                         <td><span class="ti-daily-pill @statusClass">@(row.HasData ? (row.GoalReached ? "Meta atingida" : "Meta não atingida") : row.Date > DateTime.Today ? "Dia futuro" : "Sem dados")</span></td>
                                                         <td class="ti-daily-reasons">
-                                                            @if (row.EarlyDischargeJustified)
-                                                            {
-                                                                <div><strong>Altas precoces (até 24h)</strong></div>
-                                                                <small>Justificativa automática · Cobertura + altas precoces: @TriageDailyPercent(row.Triaged + row.Early, row.Total)</small>
-                                                            }
-                                                            else if (row.HasData && !row.GoalReached && !hasNote)
-                                                            {
-                                                                <small>Justificativa pendente.</small>
-                                                            }
-                                                            else if (row.GoalReached)
-                                                            {
-                                                                <span class="ti-daily-reached">Cobertura igual ou superior à meta institucional.</span>
-                                                            }
-                                                            else if (!row.HasData)
-                                                            {
-                                                                <small>@(row.Date > DateTime.Today ? "Dia ainda não ocorrido." : "Nenhuma internação registrada no dia.")</small>
-                                                            }
-                                                            @if (hasNote)
-                                                            {
-                                                                <div class="ti-daily-saved-note"><strong>Justificativa registrada:</strong> @noteEntry.Data.Reason @if (!string.IsNullOrWhiteSpace(noteEntry.Data.Details)) { <span>· @noteEntry.Data.Details</span> }</div>
-                                                            }
-                                                            @if (row.HasData && (hasNote || (!row.GoalReached && !row.EarlyDischargeJustified)) && !editing)
-                                                            {
-                                                                <button type="button" class="ti-daily-note-button" disabled="@(TriageDailyLoading || TriageDailySaving || !string.IsNullOrEmpty(TriageDailyLoadError))" @onclick="() => EditTriageDailyNote(row.Date)">@(hasNote ? "Editar justificativa" : "Justificar")</button>
-                                                            }
+                                                            <div class="ti-daily-reason-line">
+                                                                <div class="ti-daily-reason-copy">
+                                                                    @if (row.EarlyDischargeJustified)
+                                                                    {
+                                                                        <div><strong>Altas precoces (até 24h)</strong></div>
+                                                                        <small>Justificativa automática · Cobertura + altas precoces: @TriageDailyPercent(row.Triaged + row.Early, row.Total)</small>
+                                                                    }
+                                                                    else if (row.HasData && !row.GoalReached && !hasNote)
+                                                                    {
+                                                                        <small>Justificativa pendente.</small>
+                                                                    }
+                                                                    else if (row.GoalReached)
+                                                                    {
+                                                                        <span class="ti-daily-reached">Cobertura igual ou superior à meta institucional.</span>
+                                                                    }
+                                                                    else if (!row.HasData)
+                                                                    {
+                                                                        <small>@(row.Date > DateTime.Today ? "Dia ainda não ocorrido." : "Nenhuma internação registrada no dia.")</small>
+                                                                    }
+                                                                    @if (hasNote)
+                                                                    {
+                                                                        <div class="ti-daily-saved-note"><strong>Justificativa registrada:</strong> @noteEntry.Data.Reason @if (!string.IsNullOrWhiteSpace(noteEntry.Data.Details)) { <span>· @noteEntry.Data.Details</span> }</div>
+                                                                    }
+                                                                </div>
+                                                                @if (row.HasData && (hasNote || (!row.GoalReached && !row.EarlyDischargeJustified)) && !editing)
+                                                                {
+                                                                    <button type="button" class="ti-daily-note-button" disabled="@(TriageDailyLoading || TriageDailySaving || !string.IsNullOrEmpty(TriageDailyLoadError))" @onclick="() => EditTriageDailyNote(row.Date)">@(hasNote ? "Editar justificativa" : "Justificar")</button>
+                                                                }
+                                                            </div>
                                                         </td>
                                                     </tr>
                                                     @if (editing)
@@ -8084,20 +8088,23 @@
     .ti-daily-filters button.active { background:#e7f2fb; border-color:#bad4e8; color:#124a75; }
     .ti-daily-filters button b { margin-left:4px; font-variant-numeric:tabular-nums; }
     .ti-daily-table-wrap { width:100%; overflow-x:auto; }
-    .ti-daily-table { width:100%; min-width:740px; table-layout:fixed; border-collapse:collapse; color:#243e56; font-size:13px; }
-    .ti-daily-table th { background:#eaf2f9; color:#254761; font-size:11px; font-weight:750; padding:11px 9px; text-align:left; }
-    .ti-daily-table td { border-bottom:1px solid #e7edf2; padding:11px 9px; vertical-align:top; overflow-wrap:anywhere; }
-    .ti-daily-table th:nth-child(-n+4), .ti-daily-table td:nth-child(-n+4) { text-align:center; font-variant-numeric:tabular-nums; }
+    .ti-daily-table { width:100%; min-width:900px; table-layout:fixed; border-collapse:collapse; color:#243e56; font-size:14px; white-space:normal; }
+    .ti-daily-table thead th { background:#eaf2f9; color:#254761; font-size:13px; font-weight:750; letter-spacing:.1px; padding:11px 9px; text-align:left; }
+    .ti-daily-table tbody td { border-bottom:1px solid #e7edf2; padding:11px 9px; vertical-align:middle; font-size:14px; line-height:1.45; color:#334e65; overflow-wrap:anywhere; }
+    .ti-daily-table thead th:nth-child(-n+4), .ti-daily-table tbody td:nth-child(-n+4) { text-align:center; font-variant-numeric:tabular-nums; }
     .ti-daily-date { font-weight:700; }
     .ti-daily-pill { display:inline-block; padding:5px 8px; border-radius:7px; font-size:12px; font-weight:700; line-height:1.35; }
     .ti-daily-pill.good { background:#def3e7; color:#176a43; }
     .ti-daily-pill.bad { background:#fbe1e1; color:#a32232; }
     .ti-daily-pill.neutral { background:#edf1f5; color:#677888; }
-    .ti-daily-table .ti-daily-reasons { line-height:1.5; }
-    .ti-daily-reasons small { display:block; margin-top:2px; }
+    .ti-daily-table tbody .ti-daily-reasons { font-size:14px; line-height:1.45; white-space:normal; }
+    .ti-daily-reason-line { display:flex; align-items:center; gap:12px; min-width:0; }
+    .ti-daily-reason-copy { flex:1 1 0%; min-width:0; overflow-wrap:anywhere; }
+    .ti-daily-table .ti-daily-reasons small { display:block; margin-top:2px; font-size:13px; line-height:1.45; }
     .ti-daily-reached { color:#28714f; }
-    .ti-daily-saved-note { margin-top:6px; padding:7px 9px; border-left:3px solid #76aeda; background:#f1f7fc; border-radius:4px; white-space:pre-wrap; }
-    .ti-daily-note-button { margin-top:7px; background:#f5f9fd; padding:5px 9px; }
+    .ti-daily-saved-note { padding:7px 9px; border-left:3px solid #76aeda; background:#f1f7fc; border-radius:4px; white-space:pre-wrap; }
+    .ti-daily-reason-copy > .ti-daily-saved-note:not(:first-child) { margin-top:6px; }
+    .ti-daily-reason-line .ti-daily-note-button { flex:0 0 auto; margin:0 0 0 auto; align-self:center; white-space:nowrap; background:#f5f9fd; padding:7px 10px; font-size:13px; }
     .ti-daily-table button:hover:not(:disabled), .ti-daily-filters button:hover:not(:disabled) { background:#e5f1fb; }
     .ti-daily-analysis button:disabled { opacity:.55; cursor:not-allowed; }
     .ti-daily-edit-row td { background:#f4f9fd; padding:14px 16px; text-align:left!important; }
