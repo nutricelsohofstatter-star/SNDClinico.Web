@@ -1917,7 +1917,7 @@
                 <div class="adult-modal-title">
                     <h2 id="adult-modal-title">Clínico - @(EditingAdultPatientId == 0 ? "Registrar terapia nutricional" : "Editar terapia nutricional")</h2>
                 </div>
-                <button type="button" class="adult-modal-close" aria-label="Fechar" @onclick="CloseAdultPatientModal">×</button>
+                <button type="button" class="adult-modal-close" aria-label="Fechar" disabled="@SavingAdultPatient" @onclick="CloseAdultPatientModal">×</button>
             </header>
             <div class="adult-modal-body">
                 <section class="adult-patient-summary adult-entry-summary">
@@ -2042,9 +2042,13 @@
                     <p class="adult-calc-note">Os percentuais serão calculados quando os valores recomendados e prescritos estiverem preenchidos corretamente.</p>
                 </section>
             </div>
+            @if (!string.IsNullOrWhiteSpace(AdultSaveError))
+            {
+                <div class="adult-map-save-error" role="alert">@AdultSaveError</div>
+            }
             <footer class="adult-modal-footer">
                 <span>@(EditingAdultPatientId == 0 ? "Nova terapia nutricional" : "Editando terapia nutricional")</span>
-                <div><button type="button" class="adult-cancel" @onclick="CloseAdultPatientModal">Cancelar</button><button type="button" class="adult-save" @onclick="SaveAdultPatient">Salvar e fechar</button><button type="button" class="adult-save-next" @onclick="SaveAdultPatientAndNext">Salvar e próximo</button></div>
+                <div><button type="button" class="adult-cancel" disabled="@SavingAdultPatient" @onclick="CloseAdultPatientModal">Cancelar</button><button type="button" class="adult-save" disabled="@SavingAdultPatient" @onclick="SaveAdultPatient">@(SavingAdultPatient ? "Salvando..." : "Salvar e fechar")</button><button type="button" class="adult-save-next" disabled="@SavingAdultPatient" @onclick="SaveAdultPatientAndNext">Salvar e próximo</button></div>
             </footer>
         </section>
     </div>
@@ -4206,6 +4210,8 @@
     private DateTime? AdultMapDateApplied { get; set; } = DateTime.Today;
     private string AdultMapSearch { get; set; } = "";
     private bool ShowAdultPatientModal { get; set; }
+    private bool SavingAdultPatient;
+    private string AdultSaveError = "";
     private int OpenAdultActionId { get; set; }
     private bool ShowDeleteAdultPatientModal { get; set; }
     private AdultMapPatient? SelectedAdultPatientForDelete { get; set; }
@@ -4367,6 +4373,7 @@
 
     private void ResetAdultPatientForm()
     {
+        AdultSaveError = "";
         EditingAdultPatientId = 0;
         AdultPresetBed = "";
         AdultManual = false;
@@ -4392,7 +4399,7 @@
         ShowAdultPatientModal = true;
     }
 
-    private void CloseAdultPatientModal() => ShowAdultPatientModal = false;
+    private void CloseAdultPatientModal() { if (!SavingAdultPatient) ShowAdultPatientModal = false; }
 
     private void RefreshAdultMap()
     {
@@ -4461,7 +4468,14 @@
     private void CloseSharedDelete() { if (!SharedDeleteBusy) { SharedDeleteId = 0; SharedDeleteError = ""; } }
     private static long SharedExcludedId(string payload)
     {
-        try { using var doc = JsonDocument.Parse(payload); return doc.RootElement.TryGetProperty("registroId", out var id) && id.TryGetInt64(out var value) ? value : 0L; }
+        try
+        {
+            using var doc = JsonDocument.Parse(payload);
+            var root = doc.RootElement;
+            return root.ValueKind == JsonValueKind.Object &&
+                (root.TryGetProperty("registroId", out var id) || root.TryGetProperty("mapaRegistroId", out id)) &&
+                id.ValueKind == JsonValueKind.Number && id.TryGetInt64(out var value) ? value : 0L;
+        }
         catch (JsonException) { return 0L; }
     }
     private async Task<List<RegistroClinico>> LoadSharedActiveRecordsAsync(string module)
@@ -4550,6 +4564,9 @@
 
     private void EditAdultPatient(AdultMapPatient patient)
     {
+        if (SavingAdultPatient) return;
+        AdultSaveError = "";
+        AdultPresetBed = "";
         EditingAdultPatientId = patient.Id;
         AdultManual = patient.ManualEntry;
         AdultFormMapDate = ParseDate(patient.MapDate);
@@ -4622,17 +4639,22 @@
         ProteinAdequacy = CalculateAdequacy(AdultFormProteinPrescribed, AdultFormProteinRecommended)
     };
 
-    private async Task SaveAdultPatient()
+    private Task SaveAdultPatient() => SaveAdultPatientAsync(false);
+    private Task SaveAdultPatientAndNext() => SaveAdultPatientAsync(true);
+
+    private async Task SaveAdultPatientAsync(bool next)
     {
+        if (SavingAdultPatient) return;
+        AdultSaveError = "";
         if (string.IsNullOrWhiteSpace(AdultFormName) || string.IsNullOrWhiteSpace(AdultFormBed))
         {
-            ToastMessage = "Informe o nome completo e o leito do paciente.";
+            AdultSaveError = "Informe o nome completo e o leito do paciente.";
             return;
         }
         if (!AdultFormMapDate.HasValue || AdultFormMapDate.Value.Date > DateTime.Today ||
             (AdultFormBirthDate.HasValue && AdultFormBirthDate.Value.Date > AdultFormMapDate.Value.Date))
         {
-            ToastMessage = "Informe uma data válida para o mapa e nascimento.";
+            AdultSaveError = "Informe uma data válida para o mapa e nascimento.";
             return;
         }
         var mapDate = AdultFormMapDate.Value.Date;
@@ -4643,60 +4665,83 @@
             if (birth.AddYears(age) > mapDate) age--;
             AdultFormAge = $"{age} anos";
         }
-        var item = BuildAdultPatient(EditingAdultPatientId);
-        var admissionId = AdultFormTriageId;
-        if (AdultManual && EditingAdultPatientId == 0)
-        {
-            await using var transaction = await Db.Database.BeginTransactionAsync();
-            var patient = new PacienteClinico
-            {
-                NumeroFia = "M" + Guid.NewGuid().ToString("N").Substring(0, 15),
-                NomeCompleto = AdultFormName.Trim(),
-                DataNascimento = AdultFormBirthDate.HasValue ? DateOnly.FromDateTime(AdultFormBirthDate.Value) : null
-            };
-            Db.PacientesClinicos.Add(patient);
-            await Db.SaveChangesAsync();
-            var admission = new InternacaoClinica
-            {
-                PacienteClinicoId = patient.Id,
-                DataInternacao = DateOnly.FromDateTime(mapDate),
-                Unidade = AdultManualUnit,
-                Ativa = false,
-                ImportadaEm = DateTime.UtcNow,
-                AtualizadaEm = DateTime.UtcNow
-            };
-            Db.InternacoesClinicas.Add(admission);
-            await Db.SaveChangesAsync();
-            item.TriageId = admission.Id;
-            await SaveClinicalRecordAsync(admission.Id, "MAPA_ADULTO", mapDate, item);
-            await transaction.CommitAsync();
-        }
-        else
-        {
-            if (admissionId <= 0 || !await Db.InternacoesClinicas.AnyAsync(x => x.Id == admissionId))
-            {
-                ToastMessage = "Selecione um paciente válido da triagem.";
-                return;
-            }
-            item.TriageId = admissionId;
-            await SaveClinicalRecordAsync(admissionId, "MAPA_ADULTO", mapDate, item, EditingAdultPatientId);
-        }
-        await LoadAdultMapRecordsAsync();
-        MapDate = AdultFormMapDate;
-        AdultMapDateApplied = MapDate;
-        ShowAdultPatientModal = false;
-        ToastMessage = "Terapia nutricional adulta salva no histórico do paciente.";
-    }
 
-    private async Task SaveAdultPatientAndNext()
-    {
         var manual = AdultManual;
-        await SaveAdultPatient();
-        if (!ShowAdultPatientModal)
+        var editingId = EditingAdultPatientId;
+        var item = BuildAdultPatient(editingId);
+        item.Bed = item.Bed.Trim();
+        item.Name = item.Name.Trim();
+        var admissionId = AdultFormTriageId;
+        var committed = false;
+        SavingAdultPatient = true;
+        try
         {
-            OpenAdultPatientModal();
-            AdultManual = manual;
+            if (manual && editingId == 0)
+            {
+                await using var transaction = await Db.Database.BeginTransactionAsync();
+                var patient = new PacienteClinico
+                {
+                    NumeroFia = "M" + Guid.NewGuid().ToString("N").Substring(0, 15),
+                    NomeCompleto = item.Name,
+                    DataNascimento = item.BirthDate.HasValue ? DateOnly.FromDateTime(item.BirthDate.Value) : null
+                };
+                Db.PacientesClinicos.Add(patient);
+                await Db.SaveChangesAsync();
+                var admission = new InternacaoClinica
+                {
+                    PacienteClinicoId = patient.Id,
+                    DataInternacao = DateOnly.FromDateTime(mapDate),
+                    Unidade = AdultManualUnit,
+                    Ativa = false,
+                    ImportadaEm = DateTime.UtcNow,
+                    AtualizadaEm = DateTime.UtcNow
+                };
+                Db.InternacoesClinicas.Add(admission);
+                await Db.SaveChangesAsync();
+                item.TriageId = admission.Id;
+                await SaveClinicalRecordAsync(admission.Id, "MAPA_ADULTO", mapDate, item);
+                await transaction.CommitAsync();
+            }
+            else
+            {
+                if (admissionId <= 0 || !await Db.InternacoesClinicas.AnyAsync(x => x.Id == admissionId))
+                {
+                    AdultSaveError = "Selecione um paciente válido da triagem.";
+                    return;
+                }
+                item.TriageId = admissionId;
+                await SaveClinicalRecordAsync(admissionId, "MAPA_ADULTO", mapDate, item, editingId);
+            }
+            committed = true;
+            MapDate = mapDate;
+            AdultMapDateApplied = mapDate;
+            if (!string.IsNullOrWhiteSpace(AdultMapSearch) &&
+                !$"{item.Name} {item.Bed} {item.Diet} {item.NutritionalState} {item.SupplementSummary}".Contains(AdultMapSearch, StringComparison.OrdinalIgnoreCase))
+                AdultMapSearch = "";
+            await LoadAdultMapRecordsAsync();
+            ShowAdultPatientModal = false;
+            ToastMessage = "Terapia nutricional adulta salva no histórico do paciente.";
+            if (next)
+            {
+                OpenAdultPatientModal();
+                AdultManual = manual;
+            }
         }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Falha ao salvar mapa adulto: {ex.GetType().Name}");
+            Db.ChangeTracker.Clear();
+            if (committed)
+            {
+                ShowAdultPatientModal = false;
+                ToastMessage = "O registro foi salvo, mas não foi possível atualizar a lista. Recarregue a página antes de cadastrar novamente.";
+            }
+            else
+            {
+                AdultSaveError = "Não foi possível confirmar o salvamento. Confira o mapa atualizado antes de tentar novamente; os campos preenchidos foram mantidos.";
+            }
+        }
+        finally { SavingAdultPatient = false; }
     }
 
     private void CopyPreviousAdultPatient()
@@ -5415,13 +5460,32 @@
     private async Task SaveClinicalRecordAsync<T>(int admissionId, string module, DateTime date, T payload, int existingId = 0, bool allowMultiplePerDay = false)
     {
         var referenceDate = DateOnly.FromDateTime(date);
+        var isDietMap = module is "MAPA_ADULTO" or "MAPA_PEDIATRICO";
+        var candidates = Db.RegistrosClinicos.Where(x => x.InternacaoClinicaId == admissionId && x.Modulo == module);
+        if (isDietMap)
+        {
+            // Registros retirados do mapa continuam no histórico. Nunca reutilize seus IDs ao cadastrar novamente.
+            var markerModule = module + "_EXCLUSAO";
+            var markerPayloads = await Db.RegistrosClinicos.AsNoTracking().Where(x => x.Modulo == markerModule)
+                .Select(x => x.ConteudoJson).ToListAsync();
+            var excludedIds = markerPayloads.Select(SharedExcludedId).Where(id => id > 0).Distinct().ToArray();
+            if (excludedIds.Length > 0)
+                candidates = candidates.Where(x => !excludedIds.Contains(x.Id));
+        }
         RegistroClinico? entity = existingId > 0
-            ? await Db.RegistrosClinicos.FirstOrDefaultAsync(x => x.Id == existingId && x.InternacaoClinicaId == admissionId && x.Modulo == module)
+            ? await candidates.FirstOrDefaultAsync(x => x.Id == existingId)
             : null;
 
+        if (isDietMap && existingId > 0 && entity is null)
+            throw new InvalidOperationException("O registro do mapa não está mais ativo para esta internação.");
+
         if (entity is null && !allowMultiplePerDay)
-            entity = await Db.RegistrosClinicos.FirstOrDefaultAsync(x =>
-                x.InternacaoClinicaId == admissionId && x.Modulo == module && x.DataReferencia == referenceDate);
+        {
+            var sameDay = candidates.Where(x => x.DataReferencia == referenceDate);
+            entity = isDietMap
+                ? await sameDay.OrderByDescending(x => x.AtualizadoEm).ThenByDescending(x => x.Id).FirstOrDefaultAsync()
+                : await sameDay.FirstOrDefaultAsync();
+        }
 
         if (entity is null)
         {
@@ -8299,6 +8363,8 @@
     .ti-day.neutral { background:#f0f3f6;color:#8491a0;border-color:#e4e9ef; }
     .ti-calendar-legend { display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:#526c81; }
 
+    .adult-map-save-error { margin:0 20px 8px; border:1px solid #f4c9c9; background:#fff1f2; color:#982b36; padding:10px 14px; border-radius:8px; font-size:13px; font-weight:600; line-height:1.4; }
+    .adult-modal-footer button:disabled { opacity:.6; cursor:not-allowed; }
     .ti-daily-analysis { min-width:0; margin-top:4px; }
     .ti-daily-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap; margin-bottom:16px; }
     .ti-daily-heading h3 { margin:0 0 6px; }
