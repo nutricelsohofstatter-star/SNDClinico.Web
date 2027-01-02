@@ -666,7 +666,7 @@
                                 var monthStart = IndicatorMonth.Date;
                                 var monthEnd = monthStart.AddMonths(1);
                                 var now = DateTime.Now;
-                                var entries = NpoRecords.Select(x => new { Record = x, Hours = NpoIndicatorHours(x, monthStart, monthEnd, now), Patient = x.TriageId > 0 ? "id:" + x.TriageId : "record:" + x.Id, Unit = NpoIndicatorUnit(x.Unit) }).Where(x => x.Hours > 0).ToList();
+                                var entries = NpoRecords.Select(x => new { Hours = NpoIndicatorHours(x, monthStart, monthEnd, now), Patient = x.TriageId > 0 ? "id:" + x.TriageId : "record:" + x.Id, Unit = NpoIndicatorUnit(x.Unit) }).Where(x => x.Hours.HasValue).Select(x => new { x.Patient, x.Unit, Hours = x.Hours.Value }).ToList();
                                 var patients = entries.Select(x => x.Patient).Distinct().Count();
                                 var hours = entries.Sum(x => x.Hours);
                                 double? mediaGeral = patients > 0 ? hours / patients : null;
@@ -676,9 +676,9 @@
                                 var colors = new[] { "#087abd", "#00a6a6", "#48a95e", "#e5a22b", "#ef8733", "#9562d5", "#df5895", "#8293a7" };
                                 <div class="ti-period"><div class="ti-nav"><button type="button" @onclick="() => ShiftIndicatorMonth(-1)">‹</button><strong>@IndicatorMonth.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("pt-BR"))</strong><button type="button" @onclick="() => ShiftIndicatorMonth(1)">›</button></div></div>
                                 <div class="overview-metrics">
-                                    <div class="overview-metric ti-kpi ti-kpi-0 npo-hours-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/icone-npo.png" alt="" /></div><span>Total de horas em NPO</span><strong>@NpoIndicatorFormat(hours)</strong><small>Horas acumuladas no período</small></div>
-                                    <div class="overview-metric ti-kpi ti-kpi-1 npo-patient-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/paciente-npo.png?v=1" alt="" onerror="this.onerror=null;this.src=\x27/images/clinico/internacoes.png\x27;" /></div><span>Total de pacientes em NPO</span><strong>@patients</strong><small>Pacientes registrados no período</small></div>
-                                    <div class="overview-metric ti-kpi npoi-kpi-media @faixaGeral.Classe"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/dias-meta.png" alt="" /></div><span>Média geral por paciente</span><strong>@NpoTextoMedia(mediaGeral)</strong><small><b class="npoi-kpi-classificacao">@faixaGeral.Titulo</b> · Tempo médio em NPO no período</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-0 npo-hours-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/icone-npo.png" alt="" /></div><span>Total de horas em NPO</span><strong>@NpoIndicatorFormat(hours)</strong><small>Duração dos NPO iniciados no mês</small></div>
+                                    <div class="overview-metric ti-kpi ti-kpi-1 npo-patient-indicator-card"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/paciente-npo.png?v=1" alt="" onerror="this.onerror=null;this.src=\x27/images/clinico/internacoes.png\x27;" /></div><span>Total de pacientes em NPO</span><strong>@patients</strong><small>Pacientes com início de NPO no mês</small></div>
+                                    <div class="overview-metric ti-kpi npoi-kpi-media @faixaGeral.Classe"><div class="ti-kpi-icon"><img class="ti-illustration" src="/images/clinico/dias-meta.png" alt="" /></div><span>Média geral por paciente</span><strong>@NpoTextoMedia(mediaGeral)</strong><small><b class="npoi-kpi-classificacao">@faixaGeral.Titulo</b> · Tempo médio dos NPO iniciados no mês</small></div>
                                 </div>
                                 <section class="ti-panel npoi-legend-panel" aria-label="Legenda de classificação institucional">
                                     <h3>Classificação da média de horas por paciente</h3>
@@ -689,6 +689,7 @@
                                         }
                                     </div>
                                     <small>— Sem dados suficientes. As durações são apresentadas em horas e minutos; as faixas utilizam a média não arredondada.</small>
+                                    <small style="display:block;margin-top:6px">Competência pela data de início do NPO. A duração completa é atribuída ao mês de início, mesmo que o NPO termine no mês seguinte. Registros em andamento são calculados até o momento atual.</small>
                                 </section>
                                 <div class="ti-panels">
                                     <div class="ti-panel"><h3>NPO por unidade</h3><small>Distribuição de pacientes em NPO por unidade de internação</small>
@@ -6051,15 +6052,15 @@
         finally { DischargeSaving = false; }
     }
 
-    private static double NpoIndicatorHours(NpoRecord record, DateTime monthStart, DateTime monthEnd, DateTime now)
+    // Competência pelo início do jejum: um registro pertence somente ao mês em que começou.
+    private static double? NpoIndicatorHours(NpoRecord record, DateTime monthStart, DateTime monthEnd, DateTime now)
     {
         var start = BuildNpoDateTime(record.EntryDate, record.EntryTime);
+        if (!start.HasValue || start.Value < monthStart || start.Value >= monthEnd || start.Value > now) return null;
         var end = BuildNpoDateTime(record.ExitDate, record.ExitTime) ?? (record.ExitDate.HasValue ? (DateTime?)null : now);
-        if (!start.HasValue || !end.HasValue) return 0;
-        var from = start.Value > monthStart ? start.Value : monthStart;
-        var to = end.Value < monthEnd ? end.Value : monthEnd;
-        if (to > now) to = now;
-        return Math.Max(0, (to - from).TotalHours);
+        if (!end.HasValue || end.Value < start.Value) return null;
+        var to = end.Value > now ? now : end.Value;
+        return (to - start.Value).TotalHours;
     }
     private static string NpoIndicatorFormat(double hours)
     {
